@@ -1,0 +1,130 @@
+# =============================================================================
+# Проверка бесплатных моделей OpenCode Zen по одной, с отдельным job на модель.
+#
+# Статус каждого job (зелёный/красный) читается через API без доступа к логам:
+# зелёный = модель ответила непустым текстом без ошибки.
+#
+# Запуск только вручную. Параметр apply_tuning=true дополнительно ставит
+# предел ожидания chunkTimeout для провайдера opencode (с откатом при ошибке).
+# Секреты: CODESPACES_PAT, OPENCODE_SERVER_PASSWORD (не печатаются).
+# Порт, туннель, OpenCode, сессии, модели, MCP, Skills, токены не меняются.
+# =============================================================================
+name: opencode-model-check
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_tuning:
+        description: "Применить chunkTimeout для провайдера opencode (с откатом)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+
+env:
+  CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+  OPENCODE_PORT: "4096"
+
+jobs:
+  tune:
+    if: ${{ inputs.apply_tuning }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+    steps:
+      - name: Проверка секретов
+        env:
+          CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$CODESPACES_PAT" ] || { echo "::error::Не задан CODESPACES_PAT"; exit 1; }
+          [ -n "$OPENCODE_SERVER_PASSWORD" ] || { echo "::error::Не задан OPENCODE_SERVER_PASSWORD"; exit 1; }
+          echo "OK: секреты заданы."
+
+      - uses: actions/checkout@v4
+
+      - name: Готовность Codespace и SSH (без изменения порта)
+        run: |
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+
+      - name: Копирование скриптов в Codespace
+        run: |
+          set -euo pipefail
+          REMOTE_DIR="$(tar czf - scripts/opencode-guardian.sh scripts/opencode-tune-free.sh scripts/opencode-model-check.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-tune.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
+            | tail -n1)"
+          case "$REMOTE_DIR" in /tmp/oc-tune.*) ;; *) echo "::error::Неожиданный путь: $REMOTE_DIR"; exit 1 ;; esac
+          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
+
+      - name: Применить chunkTimeout (с откатом при ошибке)
+        run: |
+          set +e
+          gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-tune-free.sh'" 2>&1
+          RC=$?
+          echo "--- код возврата: $RC (0 применено, 3 конфиг не изменён, 4 откат, 5 откат не удался)"
+          [ "$RC" -eq 0 ] || { echo "::error::Настройка не применена (код $RC)"; exit "$RC"; }
+
+      - name: Очистка
+        if: ${{ always() && env.REMOTE_DIR != '' }}
+        run: gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" || true
+
+  check:
+    needs: [tune]
+    if: ${{ always() && needs.tune.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - deepseek-v4.1-flash-free
+          - mimo-v2.6-flash-free
+          - nemotron-3.5-super-vl-free
+          - nemotron-3.5-lightning-free
+          - big-pickle
+          - hy4-flash-free
+    name: модель ${{ matrix.model }}
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+    steps:
+      - name: Проверка секретов
+        env:
+          CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
+        run: |
+          [ -n "$CODESPACES_PAT" ] || { echo "::error::Не задан CODESPACES_PAT"; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - name: Готовность Codespace и SSH (без изменения порта)
+        run: |
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+
+      - name: Копирование скриптов в Codespace
+        run: |
+          set -euo pipefail
+          REMOTE_DIR="$(tar czf - scripts/opencode-guardian.sh scripts/opencode-model-check.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-check.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
+            | tail -n1)"
+          case "$REMOTE_DIR" in /tmp/oc-check.*) ;; *) echo "::error::Неожиданный путь: $REMOTE_DIR"; exit 1 ;; esac
+          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
+
+      - name: Синхронный тест модели ${{ matrix.model }}
+        run: |
+          set +e
+          gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-model-check.sh' '${{ matrix.model }}'" 2>&1
+          RC=$?
+          echo "код возврата: $RC (0 — полноценный текстовый ответ)"
+          exit "$RC"
+
+      - name: Очистка
+        if: ${{ always() && env.REMOTE_DIR != '' }}
+        run: gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" || true
