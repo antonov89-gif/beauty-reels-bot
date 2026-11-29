@@ -74,11 +74,20 @@ jobs:
 
       - name: Применить chunkTimeout (с откатом при ошибке)
         run: |
+          publish() {
+            # Краткая сводка в аннотации (без секретов), читается через API без логов
+            local name="$1" rc="$2" out="$3" sum
+            sum="$(printf '%s\n' "$out" | grep -v '^\s*$' | tail -n 12 \
+              | sed -E 's/(sk-|nvapi-|Bearer )[A-Za-z0-9._~+\/=-]+/\1***/g; s/(password|token|secret)[^ ]*/\1***/Ig' \
+              | tr '\n' '|' | cut -c1-3000)"
+            if [ "$rc" -eq 0 ]; then echo "::notice title=$name rc=$rc::${sum:-пусто}"; else echo "::error title=$name rc=$rc::${sum:-пусто}"; fi
+          }
           set +e
-          gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-tune-free.sh'" 2>&1
+          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-tune-free.sh'" 2>&1)"
           RC=$?
-          echo "--- код возврата: $RC (0 применено, 3 конфиг не изменён, 4 откат, 5 откат не удался)"
-          [ "$RC" -eq 0 ] || { echo "::error::Настройка не применена (код $RC)"; exit "$RC"; }
+          printf '%s\n' "$OUT"
+          publish "tune" "$RC" "$OUT"
+          [ "$RC" -eq 0 ] || exit "$RC"
 
       - name: Очистка
         if: ${{ always() && env.REMOTE_DIR != '' }}
@@ -127,10 +136,19 @@ jobs:
 
       - name: Синхронный тест модели ${{ matrix.model }}
         run: |
+          publish() {
+            # Краткая сводка в аннотации (без секретов), читается через API без логов
+            local name="$1" rc="$2" out="$3" sum
+            sum="$(printf '%s\n' "$out" | grep -v '^\s*$' | tail -n 12 \
+              | sed -E 's/(sk-|nvapi-|Bearer )[A-Za-z0-9._~+\/=-]+/\1***/g; s/(password|token|secret)[^ ]*/\1***/Ig' \
+              | tr '\n' '|' | cut -c1-3000)"
+            if [ "$rc" -eq 0 ]; then echo "::notice title=$name rc=$rc::${sum:-пусто}"; else echo "::error title=$name rc=$rc::${sum:-пусто}"; fi
+          }
           set +e
-          gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-model-check.sh' '${{ matrix.model }}'" 2>&1
+          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-model-check.sh' '${{ matrix.model }}'" 2>&1)"
           RC=$?
-          echo "код возврата: $RC (0 — полноценный текстовый ответ)"
+          printf '%s\n' "$OUT"
+          publish "${{ matrix.model }}" "$RC" "$OUT"
           exit "$RC"
 
       - name: Очистка
