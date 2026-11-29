@@ -113,7 +113,8 @@ Codespace «special halibut»
 
 ## 4. Что агент выполнит автоматически после получения доступа
 
-Запуск: `scripts/remote-apply.sh` (удалённое управление через `gh` — работает
+Изменения применяет workflow `opencode-codespace` (Actions), а не скрипт `remote-apply.sh`
+(тот теперь только читает состояние). Прежнее описание ниже: удалённое управление через `gh` — работает
 из песочницы агента, терминал пользователю не нужен).
 
 1. Диагностика: состояние Codespace, версия opencode, где лежат данные.
@@ -190,5 +191,6 @@ Codespace — учтите расход часов Codespaces.
 
 * `scripts/opencode-guardian.sh` — автозапуск/проверка сервера OpenCode (идемпотентно).
 * `scripts/codespace-apply.sh` — полная настройка внутри Codespace (бэкап, хуки, пароль, проверки).
-* `scripts/remote-apply.sh` — удалённое применение из агента через `gh` CLI.
+* `scripts/remote-apply.sh` — только чтение состояния Codespace (изменения — через workflow).
+* `scripts/check-api.sh` — проверка защиты API (без пароля → 401; с паролем → JSON 200).
 * `.github/workflows/opencode-codespace.yml` — кнопки управления с iPhone.

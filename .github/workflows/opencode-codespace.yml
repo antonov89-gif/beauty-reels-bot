@@ -1,31 +1,30 @@
-# ВНИМАНИЕ: чтобы активировать этот workflow, файл должен лежать по пути
-#   .github/workflows/opencode-codespace.yml
-# в ветке main репозитория beauty-reels-bot. Текущее расположение — только
-# резервная копия (токен Arena без разрешения "workflows" не может заливать
-# файлы в .github/workflows — GitHub отклоняет такие push).
-# Скопировать файл можно через веб-интерфейс GitHub (Add file → Create new file).
-# -----------------------------------------------------------------------------
+# =============================================================================
 # Управление Codespace "special halibut" и сервером OpenCode из GitHub Actions.
 #
-# Кнопки на iPhone: приложение GitHub → beauty-reels-bot → Actions →
+# Запуск с iPhone: приложение GitHub → beauty-reels-bot → Actions →
 #   "opencode-codespace" → Run workflow → действие → Run.
 #
 # Действия:
-#   ensure-running — запустить Codespace (если остановлен), поднять OpenCode,
-#                    сделать порт публичным, проверить JSON-ответ (восстановление);
-#   start          — то же, но принудительно;
+#   ensure-running — запустить Codespace (если остановлен), установить/проверить
+#                    OpenCode с паролем, проверить защиту API до и после открытия
+#                    порта, затем сделать порт public. При ЛЮБОЙ ошибке внешней
+#                    проверки порт автоматически возвращается в private.
+#   start          — то же, что ensure-running (отдельное имя для ясности);
 #   stop           — остановить Codespace (экономия часов);
-#   status         — только показать состояние.
+#   status         — ТОЛЬКО ЧТЕНИЕ: состояние Codespace и список портов.
+#                    Ничего не запускает, не устанавливает и не меняет.
 #
-# Секреты репозитория (Settings → Secrets and variables → Actions):
-#   CODESPACES_PAT          — токен для управления Codespaces (создаётся один раз
-#                             в Safari: github.com/settings/tokens → fine-grained →
-#                             Codespaces: Read and write). НИКОГДА не отправляйте
-#                             токен в чат — только в поле секрета.
-#   OPENCODE_SERVER_PASSWORD — новый пароль OpenCode (ваш собственный; чат не нужен).
+# Секреты репозитория (Settings → Secrets and variables → Actions) — ОБА обязательны:
+#   CODESPACES_PAT           — fine-grained PAT: Codespaces (Read and write),
+#                              доступ к beauty-reels-bot.
+#   OPENCODE_SERVER_PASSWORD — пароль Basic auth для OpenCode (логин opencode).
+# Если любого нет — workflow завершается ошибкой до всех действий.
 #
-# Без CODESPACES_PAT workflow не сможет управлять Codespace (стандартный
-# GITHUB_TOKEN такой возможности не имеет — ограничение GitHub).
+# Безопасность:
+#   * секреты передаются только через env (не подставляются в текст команд);
+#   * пароль передаётся в Codespace через stdin и не сохраняется на раннере;
+#   * порт открывается только после: установки пароля, локальной проверки без
+#     пароля (401), и публичной проверки (без пароля 401, с паролем 200 JSON).
 # =============================================================================
 name: opencode-codespace
 
@@ -41,10 +40,13 @@ on:
           - start
           - stop
           - status
-  # Для автоматического восстановления раскомментируйте cron (учтите расход
-  # часов Codespaces: задание будет «будить» Codespace по расписанию):
+  # Автоматическое восстановление по расписанию (расходует часы Codespaces).
+  # Раскомментируйте при необходимости:
   # schedule:
   #   - cron: "0 */6 * * *"
+
+permissions:
+  contents: read
 
 concurrency:
   group: opencode-codespace
@@ -57,103 +59,146 @@ env:
 jobs:
   control:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACTION: ${{ github.event.inputs.action || 'ensure-running' }}
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+
     steps:
-      - name: Выбор токена доступа
+      - name: Проверка обязательных секретов
+        env:
+          CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
         run: |
-          if [ -n "${{ secrets.CODESPACES_PAT }}" ]; then
-            echo "GH_TOKEN=${{ secrets.CODESPACES_PAT }}" >> "$GITHUB_ENV"
-            echo "Используется CODESPACES_PAT."
-          else
-            echo "GH_TOKEN=${{ github.token }}" >> "$GITHUB_ENV"
-            echo "::warning::Секрет CODESPACES_PAT не задан — управление Codespace не будет работать. Инструкция: docs/opencode-mobile-runbook.md"
+          set -euo pipefail
+          missing=""
+          [ -n "$CODESPACES_PAT" ] || missing="$missing CODESPACES_PAT"
+          [ -n "$OPENCODE_SERVER_PASSWORD" ] || missing="$missing OPENCODE_SERVER_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Не заданы обязательные секреты:$missing. Добавьте их в Settings → Secrets and variables → Actions."
+            exit 1
           fi
+          case "$OPENCODE_SERVER_PASSWORD" in
+            *$'\n'*|*$'\r'*) echo "::error::OPENCODE_SERVER_PASSWORD не может содержать перевод строки"; exit 1 ;;
+          esac
+          echo "OK: оба секрета заданы. Действие: $ACTION"
 
-      - name: Состояние Codespace
+      - name: Состояние Codespace (чтение)
         run: |
-          gh api "/user/codespaces/$CODESPACE_NAME" \
-            --jq '{name, state, machine: .machine.display_name, idle_timeout_minutes, retention_period_minutes}' \
-            || echo "::error::Нет доступа к Codespace. Проверьте секрет CODESPACES_PAT."
+          set -euo pipefail
+          STATE="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          echo "Состояние Codespace: $STATE"
+          echo "STATE=$STATE" >> "$GITHUB_ENV"
 
-      - name: Запуск (если требуется)
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
+      - name: Статус (только чтение, дальше не выполняем)
+        if: ${{ env.ACTION == 'status' }}
         run: |
-          STATE=$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state || echo unknown)
-          echo "Состояние: $STATE"
-          if [ "$STATE" != "Available" ]; then
-            echo "Запускаю Codespace..."
-            gh api -X POST "/user/codespaces/$CODESPACE_NAME/start" --silent || echo "::warning::start не прошёл"
-            for _ in $(seq 1 60); do
-              STATE=$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state || echo unknown)
-              [ "$STATE" = "Available" ] && break
-              echo "  ожидание: $STATE ..."
-              sleep 10
-            done
-            echo "Состояние: $STATE"
-          fi
+          set -euo pipefail
+          gh codespace ports -c "$CODESPACE_NAME"
+          echo "Статус выведен. Ничего не запускалось и не менялось."
 
       - name: Checkout скриптов настройки
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         uses: actions/checkout@v4
 
-      - name: Поднять OpenCode и проверить (guardian)
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
+      - name: Запуск Codespace (если остановлен)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
-          EXTRA_ARGS=""
-          if [ -n "${{ secrets.OPENCODE_SERVER_PASSWORD }}" ]; then
-            umask 077
-            printf '%s\n' "${{ secrets.OPENCODE_SERVER_PASSWORD }}" > /tmp/pw.txt
-            gh codespace cp /tmp/pw.txt "$CODESPACE_NAME:/home/user/.config/.pw-in"
-            rm -f /tmp/pw.txt
-            EXTRA_ARGS="--password-file /home/user/.config/.pw-in"
-            echo "(пароль из секрета OPENCODE_SERVER_PASSWORD передан в Codespace)"
+          set -euo pipefail
+          if [ "$STATE" = "Available" ]; then
+            echo "Codespace уже Available."
+            exit 0
           fi
-          tar czf - -C . scripts/opencode-guardian.sh scripts/codespace-apply.sh | \
-            gh codespace ssh -c "$CODESPACE_NAME" -- 'mkdir -p /tmp/oc-setup && tar xzf - -C /tmp/oc-setup'
-          gh codespace ssh -c "$CODESPACE_NAME" -- "bash /tmp/oc-setup/scripts/codespace-apply.sh $EXTRA_ARGS"
+          case "$STATE" in
+            Starting|Queued|Created|Rebuilding) echo "Codespace уже запускается ($STATE)." ;;
+            Stopping) echo "::error::Codespace сейчас останавливается — повторите запуск через минуту"; exit 1 ;;
+            Shutdown|Stopped) gh api -X POST "/user/codespaces/$CODESPACE_NAME/start" --silent ;;
+            *) echo "::error::Codespace в состоянии '$STATE' — автоматический запуск невозможен"; exit 1 ;;
+          esac
+          for _ in $(seq 1 60); do
+            STATE="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+            echo "  состояние: $STATE"
+            [ "$STATE" = "Available" ] && break
+            case "$STATE" in
+              Failed|Unavailable|Deleted|Archived|Moved|Exporting|Unknown)
+                echo "::error::Codespace перешёл в состояние $STATE"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          [ "$STATE" = "Available" ] || { echo "::error::Codespace не стал Available за 10 минут"; exit 1; }
+          echo "Codespace Available."
 
-      - name: Проверка защиты API без пароля (localhost, до открытия порта)
-        id: authcheck
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
+      - name: Доставка скриптов и пароля в Codespace
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        env:
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
         run: |
-          EPS="/global/health /session /event /file /doc /config /project /path /find /agent /skill"
-          gh codespace ssh -c "$CODESPACE_NAME" -- "
-            bad=0
-            for ep in $EPS; do
-              c=\$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:$OPENCODE_PORT\$ep)
-              echo \"\$ep -> HTTP \$c\"
-              [ \"\$c\" = 401 ] || bad=1
-            done
-            exit \$bad
-          " || { echo "::error::Не все API-эндпоинты закрыты паролем — порт НЕ открыт."; exit 1; }
-          echo "OK: все проверенные эндпоинты без пароля отвечают 401."
+          set -euo pipefail
+          # Скрипты: во временный каталог Codespace (mktemp, права 700)
+          REMOTE_DIR="$(tar czf - scripts/opencode-guardian.sh scripts/codespace-apply.sh scripts/check-api.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-setup.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
+            | tail -n1)"
+          case "$REMOTE_DIR" in /tmp/oc-setup.*) ;; *) echo "::error::Неожиданный путь во временном каталоге: $REMOTE_DIR"; exit 1 ;; esac
+          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
+          # Пароль: через stdin, в командной строке ssh его нет
+          printf '%s\n' "$OPENCODE_SERVER_PASSWORD" \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077 && cat > '$REMOTE_DIR/pw'"
+          echo "OK: скрипты и пароль переданы во временный каталог Codespace."
 
-      - name: Порт 4096 → public (ТОЛЬКО после проверки защиты API)
-        if: ${{ (github.event_name == 'schedule' || github.event.inputs.action != 'stop') && steps.authcheck.outcome == 'success' }}
+      - name: Установка и запуск OpenCode (guardian) с паролем
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
-          gh api -X PATCH "/user/codespaces/$CODESPACE_NAME/ports/$OPENCODE_PORT" \
-            -f visibility=public \
-            --jq '{port, visibility}' || echo "::warning::Не удалось сделать порт публичным"
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- \
+            "bash '$REMOTE_DIR/scripts/codespace-apply.sh' --password-file '$REMOTE_DIR/pw'"
 
-      - name: Проверка публичного URL
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
+      - name: Проверка защиты API до открытия порта (localhost, без пароля → 401)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
-          URL="https://$CODESPACE_NAME-$OPENCODE_PORT.app.github.dev/global/health"
-          if [ -n "${{ secrets.OPENCODE_SERVER_PASSWORD }}" ]; then
-            CODE=$(curl -sS -m 20 -o /tmp/out -w '%{http_code}' \
-              -u "opencode:${{ secrets.OPENCODE_SERVER_PASSWORD }}" "$URL" || echo err)
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- \
+            "CHECK_ATTEMPTS=3 CHECK_DELAY=3 bash '$REMOTE_DIR/scripts/check-api.sh' http://127.0.0.1:$OPENCODE_PORT local"
+
+      - name: Порт 4096 → public (только после всех проверок выше)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        run: |
+          set -euo pipefail
+          gh codespace ports visibility "$OPENCODE_PORT:public" -c "$CODESPACE_NAME"
+          echo "Порт $OPENCODE_PORT: public. Запускаю внешнюю проверку."
+
+      - name: Внешняя проверка API (без пароля → 401, с паролем → JSON 200)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        env:
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CHECK_ATTEMPTS=12 CHECK_DELAY=10 \
+            bash scripts/check-api.sh "https://$CODESPACE_NAME-$OPENCODE_PORT.app.github.dev" external
+
+      - name: Откат — вернуть порт в private при ошибке
+        if: ${{ (failure() || cancelled()) && (env.ACTION == 'ensure-running' || env.ACTION == 'start') && env.STATE != '' }}
+        run: |
+          set -uo pipefail
+          if gh codespace ports visibility "$OPENCODE_PORT:private" -c "$CODESPACE_NAME"; then
+            echo "Порт $OPENCODE_PORT возвращён в private."
           else
-            CODE=$(curl -sS -m 20 -o /tmp/out -w '%{http_code}' "$URL" || echo err)
-          fi
-          echo "HTTP $CODE для $URL"
-          head -c 300 /tmp/out; echo
-          if [ "$CODE" = "200" ] && head -c 1 /tmp/out | grep -q '{'; then
-            echo "OK: API отвечает JSON — мобильное приложение должно подключиться."
-          else
-            echo "::warning::Ответ не похож на JSON API. Проверьте, что пароль совпадает с указанным в приложении."
+            echo "::error::НЕ УДАЛОСЬ вернуть порт в private. Проверьте вручную: gh codespace ports visibility $OPENCODE_PORT:private -c $CODESPACE_NAME"
+            exit 1
           fi
 
       - name: Остановка Codespace
-        if: ${{ github.event.inputs.action == 'stop' }}
+        if: ${{ env.ACTION == 'stop' }}
         run: |
-          gh api -X POST "/user/codespaces/$CODESPACE_NAME/stop" --silent
-          echo "Codespace остановлен."
+          set -euo pipefail
+          if [ "$STATE" = "Shutdown" ]; then
+            echo "Codespace уже остановлен."
+          else
+            gh api -X POST "/user/codespaces/$CODESPACE_NAME/stop" --silent
+            echo "Команда остановки отправлена."
+          fi
+
+      - name: Очистка временного каталога в Codespace
+        if: ${{ always() && env.REMOTE_DIR != '' }}
+        run: |
+          gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" \
+            || echo "::warning::Не удалось удалить $REMOTE_DIR в Codespace (не критично, файл пароля удаляется скриптом)"
