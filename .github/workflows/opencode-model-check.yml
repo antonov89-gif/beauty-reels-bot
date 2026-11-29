@@ -101,14 +101,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model:
-          - deepseek-v4.1-flash-free
-          - mimo-v2.6-flash-free
-          - nemotron-3.5-super-vl-free
-          - nemotron-3.5-lightning-free
-          - big-pickle
-          - hy4-flash-free
-    name: модель ${{ matrix.model }}
+        include:
+          - { model: deepseek-v4.1-flash-free,      mode: plain,   sync: "420" }
+          - { model: deepseek-v4.1-flash-free,      mode: build,   sync: "420" }
+          - { model: deepseek-v4.1-flash-free,      mode: minimal, sync: "420" }
+          - { model: mimo-v2.6-flash-free,          mode: plain,   sync: "420" }
+          - { model: mimo-v2.6-flash-free,          mode: build,   sync: "420" }
+          - { model: mimo-v2.6-flash-free,          mode: minimal, sync: "420" }
+          - { model: nemotron-3.5-super-vl-free,    mode: plain,   sync: "420" }
+          - { model: nemotron-3.5-super-vl-free,    mode: build,   sync: "420" }
+          - { model: nemotron-3.5-super-vl-free,    mode: minimal, sync: "420" }
+          - { model: nemotron-3.5-lightning-free,   mode: build,   sync: "150" }
+    name: ${{ matrix.model }} / ${{ matrix.mode }}
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
     steps:
@@ -134,7 +138,7 @@ jobs:
           case "$REMOTE_DIR" in /tmp/oc-check.*) ;; *) echo "::error::Неожиданный путь: $REMOTE_DIR"; exit 1 ;; esac
           echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
 
-      - name: Синхронный тест модели ${{ matrix.model }}
+      - name: Тест ${{ matrix.model }} (${{ matrix.mode }}, предел ${{ matrix.sync }} с)
         run: |
           publish() {
             # Краткая сводка в аннотации (без секретов), читается через API без логов
@@ -145,10 +149,10 @@ jobs:
             if [ "$rc" -eq 0 ]; then echo "::notice title=$name rc=$rc::${sum:-пусто}"; else echo "::error title=$name rc=$rc::${sum:-пусто}"; fi
           }
           set +e
-          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-model-check.sh' '${{ matrix.model }}'" 2>&1)"
+          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "SYNC_MAX=${{ matrix.sync }} bash '$REMOTE_DIR/scripts/opencode-model-check.sh' '${{ matrix.model }}' '${{ matrix.mode }}'" 2>&1)"
           RC=$?
           printf '%s\n' "$OUT"
-          publish "${{ matrix.model }}" "$RC" "$OUT"
+          publish "${{ matrix.model }}/${{ matrix.mode }}" "$RC" "$OUT"
           exit "$RC"
 
       - name: Очистка

@@ -2,29 +2,24 @@
 # =============================================================================
 # opencode-tune-free.sh — запускается ВНУТРИ Codespace.
 #
-# Ставит предел ожидания между частями потока для провайдера opencode (Zen),
-# чтобы зависший запрос к бесплатной модели завершался ошибкой в интерфейсе,
-# а не висел бесконечно.
+# Задаёт предел ожидания между частями потока для провайдера opencode (Zen):
+#   provider.opencode.options.chunkTimeout = 90000 мс
+# чтобы зависший запрос завершался ошибкой в интерфейсе, а не висел бесконечно.
 #
-# Что меняется: только ключ provider.opencode.options.chunkTimeout, и только
-# если его нет в конфиге. Остальные ключи, сессии, модели, MCP, Skills,
-# плагины и auth.json не трогаются.
+# Как меняется конфиг:
+#   - opencode.json (чистый JSON): ключ добавляется слиянием, остальное не трогается;
+#   - opencode.jsonc (с комментариями): строка вставляется сразу после корневой "{",
+#     весь файл и комментарии сохраняются. Если в файле уже есть ключ "provider",
+#     изменение НЕ делается (код 3) — его нужно добавить вручную.
 #
-# Безопасность:
-#   - перед изменением делается резервная копия конфига;
-#   - если конфиг не является чистым JSON (например, .jsonc с комментариями),
-#     скрипт ничего не меняет и завершается с кодом 3;
-#   - после перезапуска проверяются: health с паролем и число моделей провайдера
-#     opencode. Если что-то не так — конфиг возвращается из копии, сервер
-#     перезапускается, код возврата 4.
-#
-# Пароль не печатается. Код возврата: 0 — применено; 3 — конфиг не изменён;
-# 4 — откат выполнен; 5 — откат не удался (сервер нужно поднять через ensure-running).
+# Безопасность: резервная копия до изменения; после перезапуска проверяются health
+# с паролем и число моделей провайдера opencode. При ошибке — откат из копии и
+# повторный перезапуск (код 4). Если откат не удался — код 5.
+# Пароль не печатается. Код 0 — применено (или уже задано).
 # =============================================================================
 set -uo pipefail
 
 CONF_DIR="$HOME/.config/opencode"
-CONF="$CONF_DIR/opencode.json"
 ENV_FILE="$HOME/.config/opencode-server.env"
 PORT="${OPENCODE_PORT:-4096}"
 BASE="http://127.0.0.1:$PORT"
@@ -34,7 +29,6 @@ GUARDIAN="${GUARDIAN:-$(dirname "$0")/opencode-guardian.sh}"
 log() { echo "[tune] $*"; }
 
 if [ -f "$ENV_FILE" ]; then
-  # shellcheck disable=SC1090  # путь к env-файлу задаётся во время выполнения
   set -a
   # shellcheck disable=SC1090  # путь задаётся во время выполнения
   . "$ENV_FILE"
@@ -47,7 +41,6 @@ api_json() {
 }
 
 opencode_model_count() {
-  # Всегда число: при недоступном сервере или пустом ответе — 0
   local n
   n="$(api_json /config/providers | jq -r '[.providers[]? | select(.id=="opencode") | .models | length] | (.[0] // 0)' 2>/dev/null)"
   case "$n" in
@@ -57,41 +50,109 @@ opencode_model_count() {
 }
 
 healthy() {
-  local out
-  out="$(api_json /global/health)"
-  echo "$out" | jq -e '.healthy == true' >/dev/null 2>&1
+  api_json /global/health | jq -e '.healthy == true' >/dev/null 2>&1
 }
 
 restart_server() {
-  bash "$GUARDIAN" --force-restart >/tmp/oc-tune-restart.$$ 2>&1
+  local out
+  out="$(bash "$GUARDIAN" --force-restart 2>&1)"
   local rc=$?
-  tail -n 3 /tmp/oc-tune-restart.$$ | sed 's/^/[guardian] /'
-  rm -f /tmp/oc-tune-restart.$$
+  echo "$out" | tail -n 2 | sed 's/^/[guardian] /'
   return $rc
 }
 
-# 1. Конфиг должен быть чистым JSON
-if [ ! -f "$CONF" ]; then
-  if [ -f "$CONF_DIR/opencode.jsonc" ]; then
-    log "конфиг в формате .jsonc — автоматическое изменение пропущено (код 3)"
-  else
-    log "файл конфига не найден: $CONF (код 3)"
-  fi
+# Выбор файла конфига
+if [ -f "$CONF_DIR/opencode.json" ]; then
+  CONF="$CONF_DIR/opencode.json"; KIND=json
+elif [ -f "$CONF_DIR/opencode.jsonc" ]; then
+  CONF="$CONF_DIR/opencode.jsonc"; KIND=jsonc
+else
+  log "конфиг opencode.json / opencode.jsonc не найден (код 3)"
   exit 3
 fi
-if ! jq -e 'type=="object"' "$CONF" >/dev/null 2>&1; then
-  log "конфиг $CONF не читается как чистый JSON (комментарии?) — ничего не изменено (код 3)"
-  exit 3
-fi
+log "файл конфига: $CONF (формат: $KIND)"
 
-# 2. Уже задано — ничего не делаем
-CURRENT="$(jq -r '.provider.opencode.options.chunkTimeout // empty' "$CONF")"
+# Уже задано — выходим
+if [ "$KIND" = json ]; then
+  CURRENT="$(jq -r '.provider.opencode.options.chunkTimeout // empty' "$CONF" 2>/dev/null)"
+else
+  CURRENT=""
+  if grep -q 'chunkTimeout' "$CONF"; then CURRENT="yes"; fi
+fi
 if [ -n "$CURRENT" ]; then
-  log "chunkTimeout уже задан ($CURRENT мс) — изменений нет"
+  log "chunkTimeout уже задан в конфиге — изменений нет"
   exit 0
 fi
 
-# 3. Резервная копия и базовые показатели
+# Готовим новое содержимое во временном файле
+TMP="$(mktemp "$CONF_DIR/.tune.XXXXXX")"
+if [ "$KIND" = json ]; then
+  if ! jq -e 'type=="object"' "$CONF" >/dev/null 2>&1; then
+    rm -f "$TMP"; log "конфиг не читается как JSON (код 3)"; exit 3
+  fi
+  jq --argjson t "$CHUNK_TIMEOUT_MS" '
+    .provider = (.provider // {})
+    | .provider.opencode = (.provider.opencode // {})
+    | .provider.opencode.options = (.provider.opencode.options // {})
+    | .provider.opencode.options.chunkTimeout = $t' "$CONF" > "$TMP" \
+    && jq -e 'type=="object"' "$TMP" >/dev/null 2>&1 \
+    || { rm -f "$TMP"; log "не удалось сформировать конфиг (код 3)"; exit 3; }
+else
+  if grep -qE '"provider"[[:space:]]*:' "$CONF"; then
+    rm -f "$TMP"
+    log "в jsonc уже есть ключ provider — автоматическое изменение пропущено, добавьте вручную (код 3)"
+    exit 3
+  fi
+  python3 - "$CONF" "$TMP" "$CHUNK_TIMEOUT_MS" <<'PYEOF' || { rm -f "$TMP"; log "вставка не выполнена (код 3)"; exit 3; }
+import json, re, sys
+src, dst, t = sys.argv[1], sys.argv[2], int(sys.argv[3])
+text = open(src, encoding="utf-8").read()
+def strip(s):
+    # удаляем // и /* */ комментарии вне строк, и запятые перед } или ]
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == '"':
+            j = i + 1
+            while j < n and s[j] != '"':
+                j += 2 if s[j] == "\\" else 1
+            out.append(s[i:j+1]); i = j + 1
+        elif s.startswith("//", i):
+            j = s.find("\n", i); i = n if j < 0 else j
+        elif s.startswith("/*", i):
+            j = s.find("*/", i + 2); i = n if j < 0 else j + 2
+        else:
+            out.append(c); i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+# корневая "{": первая фигурная скобка вне комментариев
+clean = strip(text)
+if not clean.lstrip().startswith("{"):
+    sys.exit(2)
+json.loads(clean)  # исходный файл должен быть разбираемым
+# позиция первой '{' в исходном тексте, не внутри комментария
+pos, i, n = None, 0, len(text)
+while i < n:
+    if text.startswith("//", i):
+        j = text.find("\n", i); i = n if j < 0 else j
+    elif text.startswith("/*", i):
+        j = text.find("*/", i + 2); i = n if j < 0 else j + 2
+    elif text[i] == "{":
+        pos = i; break
+    else:
+        i += 1
+if pos is None:
+    sys.exit(2)
+rest = text[pos+1:]
+empty = re.match(r"\s*(//[^\n]*\n\s*|/\*.*?\*/\s*)*\}", rest, re.S) is not None
+ins = '\n  "provider": { "opencode": { "options": { "chunkTimeout": %d } } }%s' % (t, "" if empty else ",")
+new = text[:pos+1] + ins + text[pos+1:]
+json.loads(strip(new))  # результат тоже должен разбираться
+open(dst, "w", encoding="utf-8").write(new)
+PYEOF
+fi
+chmod --reference="$CONF" "$TMP" 2>/dev/null || chmod 600 "$TMP"
+
+# Резервная копия и показатели до изменения
 TS="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$CONF.bak-$TS"
 cp -p "$CONF" "$BACKUP"
@@ -99,20 +160,9 @@ log "резервная копия: $BACKUP"
 COUNT_BEFORE="$(opencode_model_count)"
 log "моделей провайдера opencode до изменения: $COUNT_BEFORE"
 
-# 4. Слияние без удаления существующих ключей
-TMP="$(mktemp "$CONF_DIR/opencode.json.XXXXXX")"
-jq --argjson t "$CHUNK_TIMEOUT_MS" '
-  .provider = (.provider // {})
-  | .provider.opencode = (.provider.opencode // {})
-  | .provider.opencode.options = (.provider.opencode.options // {})
-  | .provider.opencode.options.chunkTimeout = $t' "$CONF" > "$TMP" \
-  && jq -e 'type=="object"' "$TMP" >/dev/null 2>&1 \
-  || { rm -f "$TMP"; log "не удалось сформировать конфиг (код 3)"; exit 3; }
-chmod --reference="$CONF" "$TMP" 2>/dev/null || chmod 600 "$TMP"
 mv -f "$TMP" "$CONF"
 log "chunkTimeout=$CHUNK_TIMEOUT_MS мс записан в provider.opencode.options"
 
-# 5. Перезапуск и проверка
 restart_server
 if healthy && [ "$(opencode_model_count)" -gt 0 ] && [ "$(opencode_model_count)" -ge "$COUNT_BEFORE" ]; then
   log "проверка пройдена: health с паролем OK, моделей $(opencode_model_count)"
