@@ -3,7 +3,8 @@
 # check-api.sh — проверка защиты API OpenCode.
 #
 # Использование:
-#   check-api.sh BASE_URL local      # только без пароля: все эндпоинты -> 401
+#   check-api.sh BASE_URL local      # без пароля: все эндпоинты -> 401;
+#                                    # если OPENCODE_SERVER_PASSWORD задан — ещё и с паролем: JSON 200
 #   check-api.sh BASE_URL external   # без пароля -> 401 на всех эндпоинтах,
 #                                    # с паролем -> 200 и JSON на /global/health
 #
@@ -52,7 +53,8 @@ check_auth() {
 run_once() {
   local rc=0
   check_noauth || rc=1
-  if [ "$MODE" = "external" ]; then
+  # С паролем проверяем в режиме external всегда, в режиме local — если пароль задан
+  if [ "$MODE" = "external" ] || [ -n "${OPENCODE_SERVER_PASSWORD:-}" ]; then
     check_auth || rc=1
   fi
   return $rc
