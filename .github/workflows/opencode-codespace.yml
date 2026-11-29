@@ -15,8 +15,11 @@
 #                    Ничего не запускает, не устанавливает и не меняет.
 #
 # Секреты репозитория (Settings → Secrets and variables → Actions) — ОБА обязательны:
-#   CODESPACES_PAT           — fine-grained PAT: Codespaces (Read and write),
-#                              доступ к beauty-reels-bot.
+#   CODESPACES_PAT           — fine-grained PAT (владелец antonov89-gif), доступ
+#                              «All repositories», Repository permissions:
+#                              «Codespaces» = Read and write,
+#                              «Codespaces lifecycle admin» = Read and write.
+#                              (classic-альтернатива: scope «codespace»).
 #   OPENCODE_SERVER_PASSWORD — пароль Basic auth для OpenCode (логин opencode).
 # Если любого нет — workflow завершается ошибкой до всех действий.
 #
@@ -128,6 +131,13 @@ jobs:
           [ "$STATE" = "Available" ] || { echo "::error::Codespace не стал Available за 10 минут"; exit 1; }
           echo "Codespace Available."
 
+      - name: Принудительно порт 4096 → private (до смены пароля)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        run: |
+          set -euo pipefail
+          gh codespace ports visibility "$OPENCODE_PORT:private" -c "$CODESPACE_NAME"
+          echo "Порт $OPENCODE_PORT: private. Пароль можно менять безопасно."
+
       - name: Доставка скриптов и пароля в Codespace
         if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         env:
@@ -193,6 +203,9 @@ jobs:
           if [ "$STATE" = "Shutdown" ]; then
             echo "Codespace уже остановлен."
           else
+            if [ "$STATE" = "Available" ]; then
+              gh codespace ports visibility "$OPENCODE_PORT:private" -c "$CODESPACE_NAME"
+            fi
             gh api -X POST "/user/codespaces/$CODESPACE_NAME/stop" --silent
             echo "Команда остановки отправлена."
           fi

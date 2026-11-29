@@ -79,13 +79,19 @@ Codespace «special halibut»
 
 **Секрет 1 — токен управления Codespaces (`CODESPACES_PAT`):**
 
-1. Открыть **https://github.com/settings/tokens?type=beta** → **Generate new token**
-2. Note: `opencode-codespace`; Expiration: 90 дней (затем создать новый тем же способом)
-3. **Repository access** → *Only select repositories* → **antonov89-gif/beauty-reels-bot**
-4. **Account permissions** → **Codespaces**: *Read and write*
-   (если такого пункта нет — альтернатива: «классический» токен на
-   **https://github.com/settings/tokens/new** с единственной галочкой **codespace**)
-5. **Generate token** → скопировать значение
+1. Открыть в Safari: **https://github.com/settings/personal-access-tokens/new**
+   (владелец должен быть **antonov89-gif**; Codespace создан из шаблона `github/codespaces-blank`,
+   поэтому токен НЕ привязан к beauty-reels-bot — нужен доступ ко всем репозиториям аккаунта, см. п. 3)
+2. Token name: `opencode-codespace`; Expiration: 90 дней (затем создать новый тем же способом)
+3. **Repository access** → **All repositories** (токен получает права только на перечисленные ниже
+   разрешения Codespaces; доступа к коду это не даёт)
+4. **Repository permissions** (не Account permissions):
+   * **Codespaces** → *Read and write* (список, чтение, изменение Codespace, видимость портов)
+   * **Codespaces lifecycle admin** → *Read and write* (запуск и остановка: `start`, `stop`)
+   * Остальное оставить *No access*
+   (классический вариант, если fine-grained не подходит: **https://github.com/settings/tokens/new**,
+   единственная галочка **codespace**; у классического токена доступ шире — предпочтительнее fine-grained)
+5. **Generate token** → скопировать значение (показывается один раз)
 6. Открыть **https://github.com/antonov89-gif/beauty-reels-bot/settings/secrets/actions**
    → **New repository secret** → Name: `CODESPACES_PAT` → Secret: вставить токен → **Add secret**
 
