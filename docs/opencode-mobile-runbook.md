@@ -79,13 +79,19 @@ Codespace «special halibut»
 
 **Секрет 1 — токен управления Codespaces (`CODESPACES_PAT`):**
 
-1. Открыть **https://github.com/settings/tokens?type=beta** → **Generate new token**
-2. Note: `opencode-codespace`; Expiration: 90 дней (затем создать новый тем же способом)
-3. **Repository access** → *Only select repositories* → **antonov89-gif/beauty-reels-bot**
-4. **Account permissions** → **Codespaces**: *Read and write*
-   (если такого пункта нет — альтернатива: «классический» токен на
-   **https://github.com/settings/tokens/new** с единственной галочкой **codespace**)
-5. **Generate token** → скопировать значение
+1. Открыть в Safari: **https://github.com/settings/personal-access-tokens/new**
+   (владелец должен быть **antonov89-gif**; Codespace создан из шаблона `github/codespaces-blank`,
+   поэтому токен НЕ привязан к beauty-reels-bot — нужен доступ ко всем репозиториям аккаунта, см. п. 3)
+2. Token name: `opencode-codespace`; Expiration: 90 дней (затем создать новый тем же способом)
+3. **Repository access** → **All repositories** (токен получает права только на перечисленные ниже
+   разрешения Codespaces; доступа к коду это не даёт)
+4. **Repository permissions** (не Account permissions):
+   * **Codespaces** → *Read and write* (список, чтение, изменение Codespace, видимость портов)
+   * **Codespaces lifecycle admin** → *Read and write* (запуск и остановка: `start`, `stop`)
+   * Остальное оставить *No access*
+   (классический вариант, если fine-grained не подходит: **https://github.com/settings/tokens/new**,
+   единственная галочка **codespace**; у классического токена доступ шире — предпочтительнее fine-grained)
+5. **Generate token** → скопировать значение (показывается один раз)
 6. Открыть **https://github.com/antonov89-gif/beauty-reels-bot/settings/secrets/actions**
    → **New repository secret** → Name: `CODESPACES_PAT` → Secret: вставить токен → **Add secret**
 
@@ -113,7 +119,8 @@ Codespace «special halibut»
 
 ## 4. Что агент выполнит автоматически после получения доступа
 
-Запуск: `scripts/remote-apply.sh` (удалённое управление через `gh` — работает
+Изменения применяет workflow `opencode-codespace` (Actions), а не скрипт `remote-apply.sh`
+(тот теперь только читает состояние). Прежнее описание ниже: удалённое управление через `gh` — работает
 из песочницы агента, терминал пользователю не нужен).
 
 1. Диагностика: состояние Codespace, версия opencode, где лежат данные.
@@ -190,5 +197,6 @@ Codespace — учтите расход часов Codespaces.
 
 * `scripts/opencode-guardian.sh` — автозапуск/проверка сервера OpenCode (идемпотентно).
 * `scripts/codespace-apply.sh` — полная настройка внутри Codespace (бэкап, хуки, пароль, проверки).
-* `scripts/remote-apply.sh` — удалённое применение из агента через `gh` CLI.
+* `scripts/remote-apply.sh` — только чтение состояния Codespace (изменения — через workflow).
+* `scripts/check-api.sh` — проверка защиты API (без пароля → 401; с паролем → JSON 200).
 * `.github/workflows/opencode-codespace.yml` — кнопки управления с iPhone.
