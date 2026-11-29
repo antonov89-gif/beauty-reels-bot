@@ -50,7 +50,7 @@ hr "3. Лог сервера: ошибки и предупреждения (по
 if [ -f "$LOG_FILE" ]; then
   echo "размер лога: $(wc -c < "$LOG_FILE") байт"
   tail -n 2000 "$LOG_FILE" | redact \
-    | grep -iE "error|warn|unauthori|forbidden|401|403|429|rate|quota|timeout|timed out|fail|ECONN|ENOTFOUND|ETIMEDOUT|overload|invalid|denied" \
+    | grep -iE "error|warn|unauthori|forbidden|401|403|429|rate|quota|timeout|timed out|fail|ECONN|ENOTFOUND|ETIMEDOUT|overload|invalid|denied|retry|retrying|free.?tier|limit|cooldown|abort|network|session.error|unknownerror" \
     | tail -n 60 || echo "(совпадений нет)"
   hr "3b. Последние 30 строк лога (без фильтра)"
   tail -n 30 "$LOG_FILE" | redact
@@ -101,40 +101,62 @@ echo "$URLS" | sort -u | while read -r u; do
   echo "$u | DNS=${dns:-НЕТ} | HTTP $code"
 done
 
-hr "8. Локальная генерация ответа (синхронный запрос) для моделей Nemotron и DeepSeek"
+hr "8. Поочерёдный тест моделей: синхронный запрос, полный текст ответа"
+# Целевые модели. Каждая тестируется отдельно, с собственной сессией.
+# DeepSeek V4.1 Flash Free (бесплатная, лимитированная) и платная версия для сравнения,
+# Nemotron 3.5 Lightning Free (работает — эталон), GPT 6.2 Sol и GPT 6.2 Astra
+# (ищутся у любого провайдера, через который уже настроена авторизация OpenAI).
+TARGET_RE='deepseek-v4\.1-flash|nemotron-3\.5-lightning|gpt-6\.2-(sol|astra)'
+SYNC_MAX="${SYNC_MAX:-150}"
 CANDIDATES=""
 if echo "$PROVS" | jq -e '.providers' >/dev/null 2>&1; then
-  CANDIDATES="$(echo "$PROVS" | jq -r '.providers[] as $p | $p.models | to_entries[]
-      | select((.key + " " + (.value.name // "")) | test("nemotron|deepseek"; "i"))
-      | "\($p.id)|\(.key)"' | head -n 4)"
+  CANDIDATES="$(echo "$PROVS" | jq -r --arg re "$TARGET_RE" '.providers[] as $p | $p.models | keys[]
+      | select(test($re; "i")) | "\($p.id)|\(.)"' | head -n 12)"
 fi
 if [ -z "$CANDIDATES" ]; then
-  echo "Модели Nemotron/DeepSeek в списке провайдеров не найдены."
+  echo "Целевые модели не найдены в /config/providers. Смотрите список моделей в разделе 6."
 else
   echo "DIAG_MODELS=$(echo "$CANDIDATES" | paste -sd';' -)"
 fi
 
+RESULTS=""
 while IFS='|' read -r prov model; do
   [ -n "${prov:-}" ] || continue
   echo
   echo "--- модель $prov/$model"
   sid="$(api -m 20 -H 'Content-Type: application/json' -X POST "$BASE/session" \
-        -d "{\"title\":\"DIAG local $model\"}" | jq -r '.id // empty')"
-  if [ -z "$sid" ]; then echo "ОШИБКА: не удалось создать тестовую сессию"; continue; fi
+        -d "{\"title\":\"DIAG sync $model\"}" | jq -r '.id // empty')"
+  if [ -z "$sid" ]; then
+    echo "ОШИБКА: не удалось создать тестовую сессию"
+    RESULTS="$RESULTS\nMODEL_RESULT $prov/$model=SESSION_FAILED"
+    continue
+  fi
   body="$(jq -nc --arg p "$prov" --arg m "$model" --arg t "$PROMPT" \
         '{model:{providerID:$p, modelID:$m}, parts:[{type:"text", text:$t}]}')"
   start="$(date +%s)"
-  out="$(api -m 240 -w '\n%{http_code}' -H 'Content-Type: application/json' -X POST \
+  out="$(api -m "$SYNC_MAX" -w '\n%{http_code}' -H 'Content-Type: application/json' -X POST \
         "$BASE/session/$sid/message" -d "$body" 2>&1)"
   code="${out##*$'\n'}"
   json="${out%$'\n'*}"
-  echo "HTTP $code за $(( $(date +%s) - start )) с, сессия $sid"
-  echo "ответ-текст: $(echo "$json" | jq -r '[.parts[]? | select(.type=="text") | .text] | join(" ") | .[0:300]' 2>/dev/null)"
-  echo "ошибка в ответе: $(echo "$json" | jq -c '.info.error // "нет"' 2>/dev/null)"
-  echo "--- сохранённые сообщения сессии (роль, завершено, ошибка, длина текста):"
+  el=$(( $(date +%s) - start ))
+  text="$(echo "$json" | jq -r '[.parts[]? | select(.type=="text") | .text] | join(" ")' 2>/dev/null)"
+  err="$(echo "$json" | jq -c '.info.error // null' 2>/dev/null)"
+  echo "HTTP $code за ${el} с, сессия $sid"
+  echo "текст (${#text} симв.): $(echo "$text" | head -c 300)"
+  echo "ошибка в ответе: ${err:-нет}" | redact
+  echo "--- состояние сессии через API:"
   api -m 20 "$BASE/session/$sid/message" 2>/dev/null \
-    | jq -r '.[] | "\(.info.role) завершено=\(.info.time.completed // "нет") ошибка=\(.info.error // "нет") текст=\([.parts[]? | select(.type=="text") | .text] | join("") | length)"' \
+    | jq -r '.[] | "\(.info.role) завершено=\(.info.time.completed // "нет") ошибка=\((.info.error // null) | tostring | .[0:200]) текст=\([.parts[]? | select(.type=="text") | .text] | join("") | length)"' \
     2>/dev/null | redact
+  if [ -n "$text" ] && [ "$err" = "null" ] && [ "$code" = "200" ]; then status="OK"
+  elif [ "$code" = "000" ]; then status="TIMEOUT_${SYNC_MAX}s"
+  elif [ "$err" != "null" ] && [ -n "$err" ]; then status="MODEL_ERROR"
+  elif [ -z "$text" ]; then status="EMPTY_TEXT_HTTP_$code"
+  else status="HTTP_$code"; fi
+  RESULTS="$RESULTS\nMODEL_RESULT $prov/$model=$status (за ${el} с)"
 done <<< "$CANDIDATES"
+
+hr "ИТОГ ПО МОДЕЛЯМ (синхронно, по одной модели)"
+printf '%b\n' "$RESULTS" | sed '/^$/d'
 
 hr "Диагностика локальной части завершена"

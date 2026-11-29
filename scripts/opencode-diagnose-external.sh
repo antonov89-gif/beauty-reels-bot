@@ -17,6 +17,7 @@ BASE="${BASE%/}"
 PROMPT="Ответь одним коротким предложением: какая столица Франции?"
 WAIT_MAX="${WAIT_MAX:-180}"
 PASS_COUNT=0
+SUMMARY=""
 
 hr() { echo; echo "===== $* ====="; }
 
@@ -93,6 +94,7 @@ for pair in "${MODELS[@]}"; do
   echo "--- SSE через туннель: событий всего=$(grep -c '^data:' "$EVENTS" 2>/dev/null || echo 0)"
   grep '^data:' "$EVENTS" 2>/dev/null | sed 's/^data: *//' | jq -r '.type // "без типа"' 2>/dev/null \
     | sort | uniq -c | sed 's/^/  /' || true
+  grep -iE 'session\.error|"error"' "$EVENTS" 2>/dev/null | head -n 3 | cut -c1-300 | sed 's/^/  ошибка в SSE: /' || true
   if [ "$(grep -c '^data:' "$EVENTS" 2>/dev/null || echo 0)" -eq 0 ]; then
     echo "  SSE-события не получены. Первые строки ответа потока:"
     head -c 400 "$EVENTS" | sed 's/^/  /'; echo
@@ -101,7 +103,7 @@ for pair in "${MODELS[@]}"; do
 
   hr "2.$i.b Модель $prov/$model: синхронный запрос через туннель"
   start="$(date +%s)"
-  out="$(api -m 240 -w '\n%{http_code}' -H 'Content-Type: application/json' -X POST \
+  out="$(api -m 150 -w '\n%{http_code}' -H 'Content-Type: application/json' -X POST \
         "$BASE/session/$sid/message" -d "$body" 2>&1 || echo "\nerr")"
   scode="${out##*$'\n'}"
   sjson="${out%$'\n'*}"
@@ -109,12 +111,15 @@ for pair in "${MODELS[@]}"; do
   echo "текст: $(echo "$sjson" | jq -r '[.parts[]? | select(.type=="text") | .text] | join(" ") | .[0:300]' 2>/dev/null)"
   echo "ошибка: $(echo "$sjson" | jq -c '.info.error // "нет"' 2>/dev/null)"
 
-  if [ "$result" = "УСПЕХ" ]; then
+  SUMMARY="$SUMMARY\nEXTERNAL_RESULT $prov/$model=${result:-НЕТ} sync=${scode:-?} async=$result"
+  if [ "$result" = "УСПЕХ" ] && [ "$scode" = "200" ] && [ -n "$(echo "$sjson" | jq -r '[.parts[]?|select(.type=="text")|.text]|join("")' 2>/dev/null)" ]; then
     PASS_COUNT=$((PASS_COUNT + 1))
   fi
 done
 
-hr "Итог внешнего теста"
+hr "Итог внешнего теста (по каждой модели отдельно)"
+printf '%b\n' "$SUMMARY" | sed '/^$/d'
+
 if [ "$PASS_COUNT" -gt 0 ]; then
   echo "РЕЗУЛЬТАТ: полноценный текстовый ответ получен через внешний API для $PASS_COUNT из ${#MODELS[@]} моделей."
   exit 0
