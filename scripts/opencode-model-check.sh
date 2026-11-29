@@ -111,7 +111,10 @@ OC_LOG_DIR="$HOME/.local/share/opencode/log"
 LATEST="$(ls -t "$OC_LOG_DIR"/*.log 2>/dev/null | head -n1)"
 if [ -n "$LATEST" ]; then
   echo "файл: $(basename "$LATEST"), строк по сессии: $(grep -c -F "$SID" "$LATEST" 2>/dev/null || echo 0)"
-  grep -F "$SID" "$LATEST" 2>/dev/null | sanitize | tail -n 12 | cut -c1-240
+  # Строки ERROR по этой сессии — полностью (текст ошибки провайдера)
+  grep -F "$SID" "$LATEST" 2>/dev/null | grep -E 'level=(ERROR|WARN)' | sanitize | tail -n 3 | cut -c1-900
+  echo "--- все строки сессии (обрезано):"
+  grep -F "$SID" "$LATEST" 2>/dev/null | sanitize | tail -n 8 | cut -c1-200
 else
   echo "логи не найдены в $OC_LOG_DIR"
 fi
