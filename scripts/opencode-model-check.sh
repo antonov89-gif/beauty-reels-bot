@@ -10,7 +10,6 @@
 # Выводит:
 #   - ответ OpenCode (HTTP, время, текст, поле ошибки);
 #   - строки лога сервера OpenCode по моделям/ошибкам за время теста (без секретов);
-#   - прямой зонд к Zen (chat/completions) тем же ключом: HTTP-код и начало тела ответа.
 #
 # Код 0 только если: HTTP 200, непустой текст, поля ошибки нет. Иначе 1. Не найдено — 2.
 # Платные модели не вызываются: id должен быть бесплатным.
@@ -30,7 +29,6 @@ PORT="${OPENCODE_PORT:-4096}"
 BASE="http://127.0.0.1:$PORT"
 ENV_FILE="$HOME/.config/opencode-server.env"
 LOG_FILE="${OPENCODE_LOG_FILE:-$HOME/.opencode-serve.log}"
-AUTH_FILE="$HOME/.local/share/opencode/auth.json"
 PROMPT="Ответь одним коротким предложением: какая столица Франции?"
 SYNC_MAX="${SYNC_MAX:-150}"
 
@@ -113,31 +111,11 @@ OC_LOG_DIR="$HOME/.local/share/opencode/log"
 LATEST="$(ls -t "$OC_LOG_DIR"/*.log 2>/dev/null | head -n1)"
 if [ -n "$LATEST" ]; then
   echo "файл: $(basename "$LATEST"), строк по сессии: $(grep -c -F "$SID" "$LATEST" 2>/dev/null || echo 0)"
-  grep -E -F -e "$SID" -e "$MODEL_ID" "$LATEST" 2>/dev/null | sanitize | tail -n 25 | cut -c1-260
+  grep -F "$SID" "$LATEST" 2>/dev/null | sanitize | tail -n 12 | cut -c1-240
 else
   echo "логи не найдены в $OC_LOG_DIR"
 fi
 
-# Имена полей auth.json (значения не печатаются)
-echo "--- поля auth.json (имена провайдеров и полей, без значений):"
-jq -r 'to_entries[] | "\(.key): \(.value | keys | join(","))"' "$AUTH_FILE" 2>/dev/null | head -n 20 || echo "auth.json не читается"
-
-# Прямой зонд к Zen тем же ключом, минуя сервер OpenCode (ключ не печатается)
-echo "--- прямой зонд Zen (chat/completions, без сервера OpenCode):"
-ZKEY="$(jq -r '[.. | objects | (.key? // .apiKey? // .access? // empty) | select(type=="string" and length>0)] | .[0] // empty' "$AUTH_FILE" 2>/dev/null)"
-if [ -z "$ZKEY" ]; then
-  echo "ключ Zen в auth.json не найден (зонд пропущен)"
-else
-  ZBODY="$(jq -nc --arg m "$MODEL_ID" --arg t "$PROMPT" '{model:$m, messages:[{role:"user", content:$t}], max_tokens:40}')"
-  ZBODY_FILE="$(mktemp)"
-  ZCODE="$(printf 'header = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$ZKEY" \
-    | curl -sS -m 60 -K - -X POST https://opencode.ai/zen/v1/chat/completions -d "$ZBODY" \
-      -o "$ZBODY_FILE" -w '%{http_code} за %{time_total} с' 2>&1 || echo "сбой соединения")"
-  echo "HTTP $ZCODE"
-  head -c 400 "$ZBODY_FILE" | sanitize
-  rm -f "$ZBODY_FILE"
-  echo
-fi
 
 if [ "$CODE" = "200" ] && [ -n "$TEXT" ] && { [ "$ERR" = "null" ] || [ -z "$ERR" ]; }; then
   echo "RESULT $MODEL_ID/$MODE=OK"
