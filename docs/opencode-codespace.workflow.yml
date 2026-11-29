@@ -1,9 +1,8 @@
 # ВНИМАНИЕ: чтобы активировать этот workflow, файл должен лежать по пути
 #   .github/workflows/opencode-codespace.yml
-# в ветке main репозитория beauty-reels-bot. Текущее расположение — только
-# резервная копия (токен Arena без разрешения "workflows" не может заливать
-# файлы в .github/workflows — GitHub отклоняет такие push).
-# Скопировать файл можно через веб-интерфейс GitHub (Add file → Create new file).
+# в ветке main репозитория beauty-reels-bot (кнопка Run workflow появляется только
+# для workflow из ветки по умолчанию). Копия здесь — резервная; рабочая версия
+# уже лежит в .github/workflows/ на рабочей ветке.
 # -----------------------------------------------------------------------------
 # Управление Codespace "special halibut" и сервером OpenCode из GitHub Actions.
 #
@@ -91,13 +90,6 @@ jobs:
             echo "Состояние: $STATE"
           fi
 
-      - name: Порт 4096 → public
-        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
-        run: |
-          gh api -X PATCH "/user/codespaces/$CODESPACE_NAME/ports/$OPENCODE_PORT" \
-            -f visibility=public \
-            --jq '{port, visibility}' || echo "::warning::Не удалось сделать порт публичным"
-
       - name: Checkout скриптов настройки
         if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
         uses: actions/checkout@v4
@@ -117,6 +109,29 @@ jobs:
           tar czf - -C . scripts/opencode-guardian.sh scripts/codespace-apply.sh | \
             gh codespace ssh -c "$CODESPACE_NAME" -- 'mkdir -p /tmp/oc-setup && tar xzf - -C /tmp/oc-setup'
           gh codespace ssh -c "$CODESPACE_NAME" -- "bash /tmp/oc-setup/scripts/codespace-apply.sh $EXTRA_ARGS"
+
+      - name: Проверка защиты API без пароля (localhost, до открытия порта)
+        id: authcheck
+        if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
+        run: |
+          EPS="/global/health /session /event /file /doc /config /project /path /find /agent /skill"
+          gh codespace ssh -c "$CODESPACE_NAME" -- "
+            bad=0
+            for ep in $EPS; do
+              c=\$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:$OPENCODE_PORT\$ep)
+              echo \"\$ep -> HTTP \$c\"
+              [ \"\$c\" = 401 ] || bad=1
+            done
+            exit \$bad
+          " || { echo "::error::Не все API-эндпоинты закрыты паролем — порт НЕ открыт."; exit 1; }
+          echo "OK: все проверенные эндпоинты без пароля отвечают 401."
+
+      - name: Порт 4096 → public (ТОЛЬКО после проверки защиты API)
+        if: ${{ (github.event_name == 'schedule' || github.event.inputs.action != 'stop') && steps.authcheck.outcome == 'success' }}
+        run: |
+          gh api -X PATCH "/user/codespaces/$CODESPACE_NAME/ports/$OPENCODE_PORT" \
+            -f visibility=public \
+            --jq '{port, visibility}' || echo "::warning::Не удалось сделать порт публичным"
 
       - name: Проверка публичного URL
         if: ${{ github.event_name == 'schedule' || github.event.inputs.action != 'stop' }}
