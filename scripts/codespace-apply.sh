@@ -59,7 +59,7 @@ TS="$(date -u +%Y%m%d-%H%M%S)"
 BACKUP_FILE="$BACKUP_DIR/opencode-data-$TS.tar.gz"
 # Файл server.env с паролем в бэкап не кладём: пароль меняется, старый не нужен.
 SOURCES=()
-for d in .config/opencode .local/share/opencode .opencode; do
+for d in .config/opencode .local/share/opencode .local/state/opencode .opencode; do
   if [ -e "$HOME/$d" ]; then SOURCES+=("$d"); fi
 done
 if [ "${#SOURCES[@]}" -gt 0 ]; then
