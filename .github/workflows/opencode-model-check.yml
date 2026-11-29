@@ -12,6 +12,13 @@
 name: opencode-model-check
 
 on:
+  push:
+    branches:
+      - arena/a6df2069-beauty-reels-bot
+    paths:
+      - ".github/workflows/opencode-model-check.yml"
+      - "scripts/opencode-model-check.sh"
+      - "scripts/opencode-tune-free.sh"
   workflow_dispatch:
     inputs:
       apply_tuning:
@@ -32,7 +39,8 @@ env:
 
 jobs:
   tune:
-    if: ${{ inputs.apply_tuning }}
+    # Применение: вручную (apply_tuning) или коммит с меткой [apply-tuning] в сообщении
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply_tuning) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[apply-tuning]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
