@@ -107,9 +107,24 @@ else
   echo "лог не найден: $LOG_FILE"
 fi
 
+# Внутренний лог OpenCode (пишется в каталог log, а не в файл сервера)
+echo "--- внутренний лог OpenCode по сессии и модели:"
+OC_LOG_DIR="$HOME/.local/share/opencode/log"
+LATEST="$(ls -t "$OC_LOG_DIR"/*.log 2>/dev/null | head -n1)"
+if [ -n "$LATEST" ]; then
+  echo "файл: $(basename "$LATEST"), строк по сессии: $(grep -c -F "$SID" "$LATEST" 2>/dev/null || echo 0)"
+  grep -E -F -e "$SID" -e "$MODEL_ID" "$LATEST" 2>/dev/null | sanitize | tail -n 25 | cut -c1-260
+else
+  echo "логи не найдены в $OC_LOG_DIR"
+fi
+
+# Имена полей auth.json (значения не печатаются)
+echo "--- поля auth.json (имена провайдеров и полей, без значений):"
+jq -r 'to_entries[] | "\(.key): \(.value | keys | join(","))"' "$AUTH_FILE" 2>/dev/null | head -n 20 || echo "auth.json не читается"
+
 # Прямой зонд к Zen тем же ключом, минуя сервер OpenCode (ключ не печатается)
 echo "--- прямой зонд Zen (chat/completions, без сервера OpenCode):"
-ZKEY="$(jq -r '.opencode.key // .opencode.apiKey // .opencode.access // empty' "$AUTH_FILE" 2>/dev/null)"
+ZKEY="$(jq -r '[.. | objects | (.key? // .apiKey? // .access? // empty) | select(type=="string" and length>0)] | .[0] // empty' "$AUTH_FILE" 2>/dev/null)"
 if [ -z "$ZKEY" ]; then
   echo "ключ Zen в auth.json не найден (зонд пропущен)"
 else

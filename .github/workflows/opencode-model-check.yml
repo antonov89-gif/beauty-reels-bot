@@ -102,16 +102,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { model: deepseek-v4.1-flash-free,      mode: plain,   sync: "420" }
-          - { model: deepseek-v4.1-flash-free,      mode: build,   sync: "420" }
-          - { model: deepseek-v4.1-flash-free,      mode: minimal, sync: "420" }
-          - { model: mimo-v2.6-flash-free,          mode: plain,   sync: "420" }
-          - { model: mimo-v2.6-flash-free,          mode: build,   sync: "420" }
-          - { model: mimo-v2.6-flash-free,          mode: minimal, sync: "420" }
-          - { model: nemotron-3.5-super-vl-free,    mode: plain,   sync: "420" }
-          - { model: nemotron-3.5-super-vl-free,    mode: build,   sync: "420" }
-          - { model: nemotron-3.5-super-vl-free,    mode: minimal, sync: "420" }
-          - { model: nemotron-3.5-lightning-free,   mode: build,   sync: "150" }
+          - { model: deepseek-v4.1-flash-free,      mode: plain,   sync: "300" }
+          - { model: mimo-v2.6-flash-free,          mode: plain,   sync: "300" }
+          - { model: nemotron-3.5-super-vl-free,    mode: plain,   sync: "300" }
+          - { model: nemotron-3.5-lightning-free,   mode: plain,   sync: "150" }
+          - { model: big-pickle,                    mode: plain,   sync: "150" }
     name: ${{ matrix.model }} / ${{ matrix.mode }}
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
