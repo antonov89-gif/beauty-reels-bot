@@ -61,6 +61,25 @@ restart_server() {
   return $rc
 }
 
+# Режим отката: --revert восстанавливает конфиг из последней резервной копии
+if [ "${1:-}" = "--revert" ]; then
+  BAK="$(ls -t "$CONF_DIR"/opencode.json.bak-* "$CONF_DIR"/opencode.jsonc.bak-* 2>/dev/null | head -n1)"
+  if [ -z "$BAK" ]; then
+    log "резервная копия не найдена (код 3)"
+    exit 3
+  fi
+  TARGET="${BAK%.bak-*}"
+  cp -p "$BAK" "$TARGET"
+  log "восстановлено: $TARGET из $BAK"
+  restart_server
+  if healthy && [ "$(opencode_model_count)" -gt 0 ]; then
+    log "откат конфига выполнен, сервер отвечает, моделей $(opencode_model_count) (код 0)"
+    exit 0
+  fi
+  log "ОШИБКА: после отката сервер не отвечает (код 5)"
+  exit 5
+fi
+
 # Выбор файла конфига
 if [ -f "$CONF_DIR/opencode.json" ]; then
   CONF="$CONF_DIR/opencode.json"; KIND=json
