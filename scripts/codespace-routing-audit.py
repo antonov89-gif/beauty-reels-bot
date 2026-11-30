@@ -74,3 +74,24 @@ try:
  emit('added_unique_message_count',len(unique));emit('added_unique_messages_in_compiled',sum(x in compiled for x in unique))
  for label,pat in {'requested_model':r'requestedModel','is_auto':r'isAutoModel','model_database':r'getDb\(|SELECT|model_db','explicit_deny':r'403|forbidden','return':r'\breturn\b','request_body':r'req\.body','chat_completions':r'chat/completions','default_model':r'defaultModel','pricing':r'pric','free':r'free','kimi':r'kimi'}.items():emit('added_flow_'+label,bool(re.search(pat,added,re.I)))
 except Exception:emit('compiled_patch_compare_error',True)
+try:
+ inodes=set()
+ for f in ('/proc/net/tcp','/proc/net/tcp6'):
+  try:
+   for line in Path(f).read_text().splitlines()[1:]:
+    a=line.split()
+    if a[1].split(':')[-1].upper()=='0BB9' and a[3]=='0A':inodes.add(a[9])
+  except OSError:pass
+ owners=[]
+ for p in Path('/proc').iterdir():
+  if not p.name.isdigit():continue
+  try:
+   if any(os.readlink(fd).startswith('socket:[') and os.readlink(fd)[8:-1] in inodes for fd in (p/'fd').iterdir()):owners.append(p)
+  except OSError:pass
+ emit('listener_owner_count',len(owners))
+ if len(owners)==1:
+  p=owners[0];cwd=Path(os.readlink(p/'cwd')).resolve();args=(p/'cmdline').read_bytes().split(b'\0');env=(p/'environ').read_bytes().split(b'\0')
+  emit('listener_cwd_tree',cwd==T.resolve());emit('listener_cwd_server',cwd==(T/'server').resolve());emit('listener_cwd_factory',cwd==T.parent.parent.resolve())
+  emit('listener_arg_server_dist_index',any(b'server/dist/index.js' in a for a in args));emit('listener_arg_dist_index',any(b'dist/index.js' in a for a in args));emit('listener_arg_index_js',any(a.endswith(b'/index.js') or a==b'index.js' for a in args))
+  emit('listener_nonempty_db_override',any(x.startswith(b'FREEAPI_DB_PATH=') and bool(x.partition(b'=')[2].strip()) for x in env))
+except Exception:emit('listener_detail_error',True)
