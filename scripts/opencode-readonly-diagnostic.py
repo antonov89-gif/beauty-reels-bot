@@ -80,8 +80,8 @@ try:
         emit('target_exact_model_list',set(cprovider.get('models',{}))=={'nvidia/nemotron-3.5-super-vl:free'})
         emit('configured_plugin_count',len(cfg.get('plugin',[])) if isinstance(cfg.get('plugin',[]),list) else 'unknown')
         pspec=' '.join(x.lower() for x in cfg.get('plugin',[]) if isinstance(x,str)) if isinstance(cfg.get('plugin',[]),list) else ''
-        for label in ('antigravity','auth','kilo','kimi','freellm'):
-            emit('plugin_mentions_'+label,label in pspec)
+        for label in ('antigravity','auth','kilo','kimi','freellm','oh-my-opencode','dcp','superpowers','plugin'):
+            emit('plugin_mentions_'+label.replace('-','_'),label in pspec)
         ps,pct,_,pb=req(4096,'/provider?directory='+quote('/workspaces/codespaces-blank',safe=''))
         emit('provider_response_status',ps);emit('provider_response_type',pct.split(';')[0]);emit('provider_response_bytes',len(pb))
         try:
