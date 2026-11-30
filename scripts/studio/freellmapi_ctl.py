@@ -170,12 +170,26 @@ def doctor() -> dict:
             "recovery": "bash vendor/fetch-freellmapi.sh   (generates a local key, chmod 600, never printed)"})
     if not checks["native_sqlite_functional"]:
         pkg_dir = TREE / "node_modules" / "better-sqlite3"
-        bin_rel = os.path.relpath(TREE / "node_modules" / "prebuild-install" / "bin.js", pkg_dir)
-        _, out = _run(["node", bin_rel, "-r", "napi"], cwd=str(pkg_dir), timeout=240)
-        cause = "prebuilt binary download blocked"
-        m = re.search(r"(unable to verify the first certificate|ENOTFOUND|ECONNREFUSED|getaddrinfo|SSL|certificate)", out)
+        prebuild = TREE / "node_modules" / "prebuild-install" / "bin.js"
+        if not pkg_dir.exists():
+            # npm removes the package when its install script fails: the module is simply absent.
+            cause = ("better-sqlite3 is not in node_modules at all (npm drops a package whose install "
+                     "script fails); its build needs a prebuilt binary download or Node headers")
+            out = ""
+        elif not prebuild.exists():
+            cause = "prebuild-install is not installed, so the prebuilt-binary route cannot even be attempted"
+            out = ""
+        else:
+            bin_rel = os.path.relpath(prebuild, pkg_dir)
+            rc, out = _run(["node", bin_rel, "-r", "napi"], cwd=str(pkg_dir), timeout=240)
+        m = re.search(r"(unable to verify the first certificate|ENOTFOUND|ECONNREFUSED|getaddrinfo|"
+                      r"SSL|certificate|self.signed|timed? ?out)", out) if out else None
         if m:
             cause = m.group(1)
+        elif out:
+            # Never invent a cause: quote what the tool actually printed (last meaningful lines).
+            tail = [l.strip() for l in out.splitlines() if l.strip() and "warn" not in l.lower()][-2:]
+            cause = "; ".join(tail)[:120] if tail else f"prebuild-install produced no usable output (rc={rc})"
         blockers.append({
             "what": "better-sqlite3 (native SQLite driver required by server/src/db/index.ts on linux)",
             "observed": f"prebuild-install: {cause}; node-gyp fallback needs Node headers from nodejs.org; "

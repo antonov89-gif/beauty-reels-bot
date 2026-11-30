@@ -138,6 +138,11 @@
 | 21 | Поле `fetch` в манифесте писали в двух форматах (`vendor/fetch-openmontage.sh` и `bash vendor/fetch-rtk.sh`); `ROOT / fetch` для второго никогда не существовал → шаг 4 молча пропускался | `fetch_script()` нормализует оба формата (снимает `bash`/`sh`/`./`) | тест `test_fetch_field_is_normalized_from_both_forms`; 4 компонента → все скрипты существуют |
 | 22 | `install` как **строка** (upstream-однострочник `curl … \| sh`) попадал в `subprocess` как argv и в `" ".join(...)` → вывод «c u r l - f s S L …» (склейка по буквам) | `install_cmd()`: строка = документированная команда (не исполняется вслепую), список = argv; добавлено `install_upstream` | тест `test_install_string_is_never_argv_and_never_char_joined`; `--allow-install --only rtk` → `FETCHED_BUT_NOT_VERIFIED` + `why_not_verified: verify \`rtk gain\` still fails: not found: rtk` |
 | 23 | Список файлов постоянной памяти в `memory_unified.py register-all` был **захардкожен** → новые контроллеры не попадали в индекс (дрейф) | `default_paths()`: все `scripts/studio/*.py` + реестры, выводимо, `--paths` переопределяет | 13 → **39** зарегистрированных активов; `verify-assets --strict` PASS; реестр сам поймал правку `system_check.py` (MISMATCH) до повторной регистрации |
+| 24 | `freellmapi_ctl.doctor()` возвращал **статический** список «что здесь работает» (адаптер проверен, 548 пакетов, upstream-тесты) — то есть утверждал работу, которой в текущем окружении не было | список собирается из реальных проверок: адаптер `node-sqlite.ts` действительно исполняется (tsx, CREATE/INSERT/SELECT), число пакетов читается из `node_modules`, состояние `.env`/сервера — из замеров | две разные базы: arena → 575 пакетов, симуляция → 548; тест `test_doctor_claims_are_measured_not_static` |
+| 25 | Зонд адаптера писал временный файл **внутрь** `vendor/freellmapi` (изменение оригинального дерева) | зонд создаётся во временном каталоге, импорт по абсолютному пути | тест `test_probe_never_writes_into_the_upstream_tree` (снимок каталога до/после) |
+| 26 | На свежей базе (без `node_modules`) doctor ставил диагноз «prebuild-install: загрузка заблокирована», хотя до загрузки дело не доходило; при отсутствующем каталоге пакета `_run` падал в `FileNotFoundError` | отдельные ветки: «зависимости не установлены» → `bash vendor/fetch-freellmapi.sh`; «npm удалил пакет после падения сборочного скрипта»; иначе — цитата реального вывода, а не типовая фраза | тест `test_doctor_separates_missing_deps_from_blocked_native_build`; в симуляции: «better-sqlite3 is not in node_modules at all» |
+| 27 | `status()` падал с `ValueError`, если дерево лежало вне репозитория (`TREE.relative_to(ROOT)`) | `_rel()`: относительный путь, когда возможно, иначе абсолютный | тот же тест (doctor на временном каталоге) |
+| 28 | Два теста были привязаны к базе Arena: `.mcp.json` ожидал ключ в `env` (у Kimi — `${FIRECRAWL_API_KEY}` внутри URL) и `freellmapi-source` ожидался present (дерево gitignored, на перенесённую базу не попадает) | инварианты вместо конкретики: «ключ = `${VAR}`-плейсхолдер в любой форме», «present → NONE, absent → реальный маршрут, никогда не repo-патч» | симуляция factory: 90 тестов OK (skipped=7), verify 28/28 |
 
 ## 7. Ограничения соблюдены
 
@@ -199,9 +204,35 @@
   freellmapi помечен `SOURCE INSTALLED — SERVICE BLOCKED (native dep; see blockers)` — не «INSTALL REQUIRED».
 * `recover.py --report` → missing: `rtk`, `freellmapi-server`; `freellmapi-source` и `opencode` — present, rc=0.
 * `COMPONENT_MANIFEST.json` → **16 компонентов**; `memory_unified.py register-all` → **39 активов**, `verify-assets --strict` PASS.
-* Тесты: **87/87 OK** (добавлены 11: контроллеры оригиналов, маршруты восстановления, нормализация `fetch`/`install`).
-* Совместный прогон `system_check.py`: 12 PASS / 2 NOT VERIFIED (lipsync — веса Whisper; freellmapi_health — native-драйвер),
-  token economy **3125 → 1316 (57.9 %)**, JSON остаётся валидным, `paid_spend: 0`.
+* Тесты: **90/90 OK** (добавлены 14: контроллеры оригиналов, маршруты восстановления, нормализация `fetch`/`install`,
+  измеряемые утверждения doctor, неизменность оригинального дерева).
+* Совместный прогон `system_check.py`: **PASS 13 / 2 NOT VERIFIED** (lipsync — веса Whisper; freellmapi_health — native-драйвер),
+  FAIL 0, token economy **3124 → 1316 (57.9 %)**, JSON остаётся валидным, `paid_spend: 0`.
+* `transfer/verify.sh`: **28 проверок, 28 PASS / 0 FAIL** (добавлены: честность контроллера FreeLLMAPI, `.env` никогда
+  не в git, маршрут OpenCode-скиллов, внешние компоненты в recovery, строковый `install` не argv, выводимый индекс памяти).
+
+### 9.5 Финальная симуляция factory-базы (маршрут bootstrap/codeload, `/tmp/ffin4`)
+
+База — чужой Kimi-репозиторий: свой `.gitignore` (`pipeline/`, `*.log`, `node_modules/`), king `.claude/settings.json`
+(7 permissions, 2 plugins, PreToolUse-хук), `.mcp.json` с `${FIRECRAWL_API_KEY}` **внутри URL**, `scripts/memory_engine.py`,
+скилл `hyperframes-2d`, видеофайл, `ASSETS.json` версии 7.4.0 с чужой записью.
+
+| Проверка | Результат |
+|---|---|
+| `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8` | rc=0; скачан запушенный пакет, `apply.sh` прошёл все шаги |
+| Чужие пути сохранены | **53 пути** оставлены в версии factory (Kimi-база выигрывает конфликты) |
+| `bash transfer/verify.sh` | **28 PASS / 0 FAIL** |
+| Тесты на чужой базе | **90 OK (skipped=7)** |
+| Удаления | **0** (`git status` не содержит `^ D`) |
+| `.claude/settings.json` | permissions/plugins/PreToolUse **байт-в-байт**; добавлен только SessionStart-хук (автоактивация), бэкап `.bak-*` в gitignore |
+| `.mcp.json`, `memory_engine.py`, видео, `ASSETS.json` (7.4.0, чужая запись `deadbeef…`), `knowledge.md`, чужой `.gitignore` | **без изменений** (sha256 совпал) |
+| `integration.py` до загрузки оригиналов → после | 10/13 → **11/13**, `reinstalls_performed: 0` |
+| `bash vendor/fetch-freellmapi.sh` на свежей базе | clone pin 6a5705a, `npm install` → **776 пакетов за 12 с**, `.env` 0600 создан, ключ не напечатан |
+| `bash vendor/fetch-rtk.sh` | исходник + `rtk 0.49.0 / Apache-2.0 / rust-version 1.91`; бинарник — NOT VERIFIED |
+| OpenMontage (AGPL) | адаптер PASS, pin-match true, 13 pipelines; preflight PASS: 27 capabilities / 16 key-free / **0 paid** |
+| Деревья upstream и `.env` в git | **невидимы** (0 записей в `git status`, `git check-ignore` → IGNORED для всех трёх) |
+| `freellmapi_ctl.py doctor` на второй базе | замер на месте: 548 пакетов (не 575), адаптер исполнен (`{"a":7,"b":"arena"}`), причина блокера — «better-sqlite3 is not in node_modules at all» |
+| `opencode_skills.py drift` | 10/12 файлов идентичны вендорной копии; отличаются `scripts/analyze.py` (= ARENA_PATCH.diff) и upstream `.gitignore` |
 
 ## 8. Что сделать на factory-хосте (закроет оставшиеся NOT VERIFIED)
 

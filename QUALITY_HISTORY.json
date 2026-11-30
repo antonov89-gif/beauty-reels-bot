@@ -40,7 +40,7 @@
   {
    "date": "2026-11-30",
    "item": "V8.2 second round: real installs (OpenCode, skills CLI, FreeLLMAPI source, RTK source) + recovery fixes",
-   "checks": "joint system_check on real media: 13 PASS / 2 NOT VERIFIED (lipsync = Whisper weights, freellmapi_health = native driver), FAIL 0; negative control still FAILs on a broken SRT; quality preserved 75 -> 100, highlight_pct 14.1 -> 0.0; token economy 3124 -> 1316 est tokens (57.9%), JSON stays valid; 87/87 unit tests; transfer/verify.sh 28 PASS / 0 FAIL; 0 reinstalls; 0 deletions; no key material in tracked files (.env gitignored, value never printed)",
+   "checks": "joint system_check on real media: PASS 13 / 2 NOT VERIFIED (lipsync = Whisper weights, freellmapi_health = native better-sqlite3), FAIL 0; negative control still FAILs on a broken SRT; quality preserved 75 -> 100, highlight_pct 14.1 -> 0.0; token economy 3124 -> 1316 est tokens (57.9%), JSON stays valid; 90/90 unit tests; transfer/verify.sh 28 PASS / 0 FAIL; factory simulation /tmp/ffin4: bootstrap rc=0, 53 factory paths kept, 0 deletions, Kimi/king files byte-intact, upstream trees + .env invisible to git; 0 reinstalls; no key material in tracked files",
    "result": "SYSTEM_CHECK.json verdict PASS, paid_spend 0",
    "paid_spend": 0
   }

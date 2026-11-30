@@ -28,8 +28,8 @@
     },
     {
       "path": "scripts/studio/freellmapi_ctl.py",
-      "sha256": "513a7a01cf04ecdc41e54fbe69dbe933ac53c051085677abdb0af223b1660ef0",
-      "bytes": 12676
+      "sha256": "f9486e39b5b26a934d66154247811318a753422fb82741f2e33565dec840234d",
+      "bytes": 13595
     },
     {
       "path": "scripts/studio/graph.py",
@@ -153,8 +153,8 @@
     },
     {
       "path": "TOOL_INTEGRATION.json",
-      "sha256": "45c9cae94b6df49e8ae780328ff7f550613c29b2f7ca279909036a9b08060979",
-      "bytes": 18463
+      "sha256": "5602ee4efbb4b5731728f95f1bd950082d67db0b886a7d905b58dc6db090ce12",
+      "bytes": 19252
     },
     {
       "path": "SKILL_UNION.json",

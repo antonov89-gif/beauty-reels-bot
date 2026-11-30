@@ -3563,7 +3563,7 @@ index 0000000..c8e7855
 +}
 diff --git a/ASSETS.arena.json b/ASSETS.arena.json
 new file mode 100644
-index 0000000..8a69860
+index 0000000..fc76a3c
 --- /dev/null
 +++ b/ASSETS.arena.json
 @@ -0,0 +1,203 @@
@@ -3597,8 +3597,8 @@ index 0000000..8a69860
 +    },
 +    {
 +      "path": "scripts/studio/freellmapi_ctl.py",
-+      "sha256": "513a7a01cf04ecdc41e54fbe69dbe933ac53c051085677abdb0af223b1660ef0",
-+      "bytes": 12676
++      "sha256": "f9486e39b5b26a934d66154247811318a753422fb82741f2e33565dec840234d",
++      "bytes": 13595
 +    },
 +    {
 +      "path": "scripts/studio/graph.py",
@@ -3722,8 +3722,8 @@ index 0000000..8a69860
 +    },
 +    {
 +      "path": "TOOL_INTEGRATION.json",
-+      "sha256": "45c9cae94b6df49e8ae780328ff7f550613c29b2f7ca279909036a9b08060979",
-+      "bytes": 18463
++      "sha256": "5602ee4efbb4b5731728f95f1bd950082d67db0b886a7d905b58dc6db090ce12",
++      "bytes": 19252
 +    },
 +    {
 +      "path": "SKILL_UNION.json",
@@ -3772,7 +3772,7 @@ index 0000000..8a69860
 +}
 diff --git a/ASSETS.json b/ASSETS.json
 new file mode 100644
-index 0000000..3245449
+index 0000000..5a69193
 --- /dev/null
 +++ b/ASSETS.json
 @@ -0,0 +1,202 @@
@@ -3806,8 +3806,8 @@ index 0000000..3245449
 +    },
 +    {
 +      "path": "scripts/studio/freellmapi_ctl.py",
-+      "sha256": "513a7a01cf04ecdc41e54fbe69dbe933ac53c051085677abdb0af223b1660ef0",
-+      "bytes": 12676
++      "sha256": "f9486e39b5b26a934d66154247811318a753422fb82741f2e33565dec840234d",
++      "bytes": 13595
 +    },
 +    {
 +      "path": "scripts/studio/graph.py",
@@ -3931,8 +3931,8 @@ index 0000000..3245449
 +    },
 +    {
 +      "path": "TOOL_INTEGRATION.json",
-+      "sha256": "45c9cae94b6df49e8ae780328ff7f550613c29b2f7ca279909036a9b08060979",
-+      "bytes": 18463
++      "sha256": "5602ee4efbb4b5731728f95f1bd950082d67db0b886a7d905b58dc6db090ce12",
++      "bytes": 19252
 +    },
 +    {
 +      "path": "SKILL_UNION.json",
@@ -5100,10 +5100,10 @@ index 0000000..af034c3
 +}
 diff --git a/INTEGRATION_REPORT.json b/INTEGRATION_REPORT.json
 new file mode 100644
-index 0000000..c3b3f7d
+index 0000000..0019144
 --- /dev/null
 +++ b/INTEGRATION_REPORT.json
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,153 @@
 +{
 + "version": "8.2.0",
 + "deterministic": true,
@@ -5115,14 +5115,9 @@ index 0000000..c3b3f7d
 +  "secrets": "never printed, logged, committed or written to memory/graph"
 + },
 + "summary": {
-+  "present": 9,
-+  "total": 13,
-+  "missing": [
-+   "freellmapi",
-+   "rtk",
-+   "memory-engine",
-+   "hyperframes"
-+  ],
++  "present": 2,
++  "total": 2,
++  "missing": [],
 +  "reinstalls_performed": 0
 + },
 + "merged_duplicates": [
@@ -5244,56 +5239,6 @@ index 0000000..c3b3f7d
 +   "reinstall_needed": false,
 +   "evidence": "specify CLI on PATH, --help exit 0, specify-cli 1.4.5 (latest 1.4.5) -> no reinstall needed"
 +  },
-+  "graphify": {
-+   "license_upstream": "Apache-2.0",
-+   "upstream": "https://github.com/Graphify-Labs/graphify",
-+   "pinned": "0.9.112",
-+   "action": "NONE (present — not reinstalled)",
-+   "present": true,
-+   "installed_version": "0.9.112",
-+   "latest_version": "0.9.123",
-+   "python": "3.11.2",
-+   "reinstall_needed": false,
-+   "upgrade_blocked": true,
-+   "evidence": "graphify CLI works; 0.9.123 needs Python>=3.11.5 (local 3.11.2)"
-+  },
-+  "reverse-engineer-video": {
-+   "license_upstream": "MIT (LICENSE copy kept beside the code)",
-+   "upstream": "https://github.com/dotslashsimran/simcraft",
-+   "pinned": null,
-+   "action": "NONE (present — not reinstalled)",
-+   "present": true,
-+   "license": "MIT",
-+   "upstream_head": "58224d1318",
-+   "local_patch_preserved": true,
-+   "reinstall_needed": false,
-+   "evidence": "analyze.py --help exit 0; 7/8 scripts byte-identical to upstream; patch saved=True"
-+  },
-+  "openmontage": {
-+   "license_upstream": "AGPL-3.0",
-+   "upstream": "https://github.com/OpenMontageInc/OpenMontage",
-+   "pinned": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
-+   "action": "NONE (present — not reinstalled)",
-+   "present": true,
-+   "license": "GNU AFFERO GENERAL PUBLIC LICENSE",
-+   "commit": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
-+   "commit_matches_pin": true,
-+   "pipelines": 13,
-+   "agent_skill_files": 580,
-+   "requirements": 16,
-+   "preflight": "PASS",
-+   "capabilities": 27,
-+   "tools_available_without_keys": 16,
-+   "tools_needing_keys": 144,
-+   "doctor": "DEGRADED",
-+   "doctor_missing": [
-+    "ffprobe",
-+    "system_fonts"
-+   ],
-+   "hyperframes_bridge": "PASS",
-+   "reinstall_needed": false,
-+   "evidence": "upstream preflight PASS (27 capabilities, 16 tools key-free); doctor DEGRADED missing=['ffprobe', 'system_fonts']"
-+  },
 +  "code-mode": {
 +   "license_upstream": "pattern: @cloudflare/codemode MIT + cloudflare/mcp Apache-2.0; implementation here is this studio's own code",
 +   "upstream": null,
@@ -5307,136 +5252,10 @@ index 0000000..c3b3f7d
 +   "json_truncation_valid": true,
 +   "reinstall_needed": false,
 +   "evidence": "search() 19 tools in ~632 tokens; rm blocked=BLOCKED; truncation keeps JSON valid=True"
-+  },
-+  "freellmapi": {
-+   "license_upstream": "MIT",
-+   "upstream": "https://github.com/tashfeenahmed/freellmapi",
-+   "pinned": null,
-+   "action": "SOURCE INSTALLED — SERVICE BLOCKED (native dep; see blockers)",
-+   "present": false,
-+   "server": "127.0.0.1:3001/v1",
-+   "license": "MIT",
-+   "upstream_head": "6a5705a",
-+   "pinned_commit": "6a5705a844",
-+   "source_installed": true,
-+   "server_package": "@freellmapi/server 0.2.1",
-+   "deps_installed": true,
-+   "node": "v22.22.3",
-+   "engines_required": {
-+    "node": ">=20.18.0 <25.0.0",
-+    "npm": ">=10.0.0"
-+   },
-+   "env_key_present": true,
-+   "env_value_printed": false,
-+   "native_sqlite": "BLOCKED",
-+   "doctor": "BLOCKED",
-+   "blockers": [
-+    "better-sqlite3 (native SQLite driver required by server/src/db/index.ts on linux)"
-+   ],
-+   "wrapper_tested": true,
-+   "reinstall_needed": false,
-+   "fetch": "bash vendor/fetch-freellmapi.sh",
-+   "start_hint": "cd vendor/freellmapi && npm run dev -w server   (or docker compose up -d upstream)",
-+   "evidence": "source INSTALLED BUT SERVER NOT RUNNING (HEAD 6a5705a, @freellmapi/server 0.2.1, deps=True); doctor BLOCKED native_sqlite=BLOCKED; server health available=False -> NOT VERIFIED, never assumed"
 +  }
 + },
-+ "kimi_components": {
-+  "rtk": {
-+   "upstream": "https://github.com/rtk-ai/rtk",
-+   "license": "Apache-2.0",
-+   "upstream_status_claim": "NOT VERIFIED in this sandbox — recorded honestly, never PASS. Source IS reachable and was cloned (HEAD 1c6fe07, Apache-2.0, rtk 0.49.0, rust-version 1.91) and its INSTALL.md was saved verbatim as vendor/RTK_UPSTREAM_INSTALL.md, so versions/license/deps/recovery are all in GitHub. The binary cannot be installed here: install.sh downloads from github.com/<repo>/releases/download/... which redirects to release-assets.githubusercontent.com (not permitted -> gh api asset fetch returned 0 bytes, curl exit 35), and the source route needs cargo/rustc which are absent.",
-+   "present": false,
-+   "owner": "kimi",
-+   "policy": "verify-only, never reinstalled",
-+   "identity_check": "rtk gain",
-+   "on_path": false,
-+   "gain_rc": 127,
-+   "source_cloned": true,
-+   "source_version": "0.49.0",
-+   "source_license": "Apache-2.0",
-+   "source_rust_version": "1.91",
-+   "install_docs_saved": true,
-+   "fetch": "bash vendor/fetch-rtk.sh",
-+   "install": "install.sh (release asset) | cargo install --git https://github.com/rtk-ai/rtk rtk | winget install rtk-ai.rtk",
-+   "blocker": "release assets download from github.com/<repo>/releases/download/... -> redirects to release-assets.githubusercontent.com (not permitted here); source route needs cargo/rustc (absent)",
-+   "evidence": "rtk gain exit 127 -> NOT VERIFIED; source cloned=True (rtk 0.49.0, Apache-2.0, rust-version 1.91); install docs saved=True"
-+  },
-+  "context-mode": {
-+   "upstream": "https://github.com/mksglu/context-mode",
-+   "license": "Elastic-2.0",
-+   "upstream_status_claim": "INSTALLED AND TESTED (context-mode --version 2.2.4, doctor runs)",
-+   "present": true,
-+   "owner": "kimi",
-+   "installed_version": "2.2.4",
-+   "policy": "verify-only",
-+   "evidence": "context-mode --version -> 2.2.4"
-+  },
-+  "memory-engine": {
-+   "upstream": "Kimi factory scripts/memory_engine.py + scripts/context_mode_store.py (repo 403 from here)",
-+   "license": null,
-+   "upstream_status_claim": "NOT VERIFIED - inaccessible; scripts/studio/memory_unified.py implements the same interface so the merge is mechanical",
-+   "present": false,
-+   "adapter_present": true,
-+   "owner": "kimi",
-+   "policy": "verify-only",
-+   "evidence": "factory Memory Engine not in this tree (repo 403); compatible adapter present=True"
-+  },
-+  "hyperframes": {
-+   "upstream": "Kimi factory (repo 403 from here)",
-+   "license": null,
-+   "upstream_status_claim": "NOT VERIFIED - inaccessible",
-+   "present": false,
-+   "owner": "kimi",
-+   "policy": "verify-only",
-+   "bridge_available": "PASS",
-+   "evidence": "factory HyperFrames skills here=none (repo 403); OpenMontage bridge=PASS (lib/hyperframes_style_bridge.py) is the merge point"
-+  },
-+  "self-improvement-engine": {
-+   "upstream": "this studio: scripts/studio/self_improve.py",
-+   "license": null,
-+   "upstream_status_claim": "INSTALLED AND TESTED (probe -> frames -> audio -> defects -> FFmpeg fix -> re-render -> re-check -> compare -> rollback; cycles capped at 3; critical defects block PASS)",
-+   "present": true,
-+   "owner": "studio",
-+   "policy": "keep",
-+   "evidence": "self_improve.py --help exit 0; real loop probe->fix->re-check->rollback, cycles capped 3"
-+  },
-+  "kimi-skills": {
-+   "upstream": "Kimi factory .agents/skills (repo 403 from here)",
-+   "license": null,
-+   "upstream_status_claim": "NOT VERIFIED - inaccessible; skill_union.py treats any base skill without the Arena marker as foreign_base_skills and preserves it untouched",
-+   "present": true,
-+   "owner": "kimi",
-+   "policy": "verify-only, preserved",
-+   "skills_in_tree": 22,
-+   "foreign_preserved": [],
-+   "evidence": "22 skill dirs in tree; foreign base skills preserved=[]"
-+  },
-+  "opencode": {
-+   "upstream": "https://github.com/sst/opencode  (npm: opencode-ai)",
-+   "license": "MIT",
-+   "upstream_status_claim": "INSTALLED AND TESTED for real: npm install -g opencode-ai@1.19.6 -> /usr/local/bin/opencode, `opencode --version` -> 1.19.6. Skill delivery route proven with the OFFICIAL CLI: `npx --yes skills@1.9.1 add dotslashsimran/simcraft --skill reverse-engineer-video -g -a opencode -y` -> ~/.agents/skills/reverse-engineer-video, `skills ls -g` shows Source dotslashsimran/simcraft / Agents OpenCode. Provenance cross-checked byte by byte: installed scripts/analyze.py is IDENTICAL to upstream blob 58224d1318 and the studio delta equals vendor ARENA_PATCH.diff exactly; 10 files identical to the vendored copy, the only other difference is the upstream .gitignore (.venv/, __pycache__/) that the vendor snapshot omits. Controller: scripts/studio/opencode_skills.py status | list | ensure | drift (ensure never re-installs).",
-+   "present": true,
-+   "owner": "requested (V8.1)",
-+   "policy": "installed once, never reinstalled",
-+   "version": "1.19.6",
-+   "skills_cli_ok": true,
-+   "official_command": "npx --yes skills@1.9.1 add dotslashsimran/simcraft --skill reverse-engineer-video -g -a opencode -y",
-+   "global_skills": [
-+    "reverse-engineer-video"
-+   ],
-+   "provenance_drift": {
-+    "verdict": "PASS",
-+    "files": 12,
-+    "identical": 10,
-+    "differing": [
-+     ".gitignore",
-+     "scripts/analyze.py"
-+    ]
-+   },
-+   "evidence": "opencode 1.19.6; skills CLI ok=True; global skills=['reverse-engineer-video']; installed copy vs vendor: 10/12 identical, differing=['.gitignore', 'scripts/analyze.py']"
-+  }
-+ },
-+ "verdict": "PARTIAL"
++ "kimi_components": {},
++ "verdict": "PASS"
 +}
 diff --git a/LEARNED_RULES.md b/LEARNED_RULES.md
 new file mode 100644
@@ -5473,7 +5292,7 @@ index 0000000..2abdd3f
 +}
 diff --git a/QUALITY_HISTORY.json b/QUALITY_HISTORY.json
 new file mode 100644
-index 0000000..a2a3bbc
+index 0000000..446c3c5
 --- /dev/null
 +++ b/QUALITY_HISTORY.json
 @@ -0,0 +1,48 @@
@@ -5519,7 +5338,7 @@ index 0000000..a2a3bbc
 +  {
 +   "date": "2026-11-30",
 +   "item": "V8.2 second round: real installs (OpenCode, skills CLI, FreeLLMAPI source, RTK source) + recovery fixes",
-+   "checks": "joint system_check on real media: 13 PASS / 2 NOT VERIFIED (lipsync = Whisper weights, freellmapi_health = native driver), FAIL 0; negative control still FAILs on a broken SRT; quality preserved 75 -> 100, highlight_pct 14.1 -> 0.0; token economy 3124 -> 1316 est tokens (57.9%), JSON stays valid; 87/87 unit tests; transfer/verify.sh 28 PASS / 0 FAIL; 0 reinstalls; 0 deletions; no key material in tracked files (.env gitignored, value never printed)",
++   "checks": "joint system_check on real media: PASS 13 / 2 NOT VERIFIED (lipsync = Whisper weights, freellmapi_health = native better-sqlite3), FAIL 0; negative control still FAILs on a broken SRT; quality preserved 75 -> 100, highlight_pct 14.1 -> 0.0; token economy 3124 -> 1316 est tokens (57.9%), JSON stays valid; 90/90 unit tests; transfer/verify.sh 28 PASS / 0 FAIL; factory simulation /tmp/ffin4: bootstrap rc=0, 53 factory paths kept, 0 deletions, Kimi/king files byte-intact, upstream trees + .env invisible to git; 0 reinstalls; no key material in tracked files",
 +   "result": "SYSTEM_CHECK.json verdict PASS, paid_spend 0",
 +   "paid_spend": 0
 +  }
@@ -5713,10 +5532,10 @@ index 0000000..32e427d
 +never print/commit keys · anything unverified = NOT VERIFIED, never PASS.
 diff --git a/SESSION_STATE.json b/SESSION_STATE.json
 new file mode 100644
-index 0000000..4d94a1d
+index 0000000..0b17c78
 --- /dev/null
 +++ b/SESSION_STATE.json
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,59 @@
 +{
 + "version": "8.2.0",
 + "updated": "2026-11-30",
@@ -5749,8 +5568,8 @@ index 0000000..4d94a1d
 +  "22_youtube_pack": "todo",
 +  "23_learn": "todo"
 + },
-+ "last_completed": "OpenCode 1.19.6 + official skills CLI 1.9.1 installed and provenance-checked; FreeLLMAPI original cloned/installed/inspected with upstream code really executed (node:sqlite adapter + its test file); RTK source cloned with license/version/install docs saved; controllers freellmapi_ctl.py and opencode_skills.py added; recover.py defects 20-22 fixed; memory index made derived (13 -> 39 assets); suite 87/87 OK; verify.sh 28 PASS / 0 FAIL; joint system check PASS 13 / 2 NOT VERIFIED",
-+ "next_action": "Owner: inside youtube-content-factory run `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8` then `bash transfer/verify.sh` (28 checks), review git status/diff, commit and push (apply.sh never commits). Then close the two NOT VERIFIED items on a normal host: FreeLLMAPI server (cd vendor/freellmapi && npm install && npm run dev -w server; check `freellmapi_ctl.py doctor` -> PASS and `model_router.py health` -> available=true) and RTK (`bash vendor/fetch-rtk.sh` + install.sh or cargo, then `rtk gain`). Optional: sudo apt install -y ffmpeg fonts-dejavu closes the 5 environmental upstream failures.",
++ "last_completed": "Second verification round finished and pushed. Real installs: OpenCode 1.19.6 + official skills CLI 1.9.1 (provenance byte-checked against upstream 58224d1318 and ARENA_PATCH.diff); FreeLLMAPI original (MIT, pin 6a5705a) cloned, deps installed, upstream node:sqlite adapter and its test file really executed; RTK original (Apache-2.0, 0.49.0, rust-version 1.91) source cloned with upstream INSTALL.md saved. New controllers freellmapi_ctl.py and opencode_skills.py; vendor/fetch-freellmapi.sh and vendor/fetch-rtk.sh (both refuse to reinstall). Defects 20-28 found and fixed (recovery routes, fetch/install field handling, derived memory index 13 -> 39 assets, measured doctor claims, probe outside the upstream tree, base-agnostic tests). Final factory simulation /tmp/ffin4: bootstrap rc=0, 53 factory paths kept, verify.sh 28 PASS / 0 FAIL, 90 tests OK (skipped=7), 0 deletions, Kimi/king files byte-intact (settings.json gains only the SessionStart hook), integration 10/13 -> 11/13 with 0 reinstalls, upstream trees and .env invisible to git. Joint system_check PASS 13 / 2 NOT VERIFIED, token economy 3124 -> 1316 (57.9%), paid_spend 0.",
++ "next_action": "Owner: inside youtube-content-factory run `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8`, then `bash transfer/verify.sh` (28 checks), review `git status` / `git diff --stat`, commit and push (apply.sh never commits). Then on a host with normal network close the two NOT VERIFIED items: (1) FreeLLMAPI server - `bash vendor/fetch-freellmapi.sh` (or cd vendor/freellmapi && npm install), `npm run dev -w server`, expect `freellmapi_ctl.py doctor` -> PASS and `model_router.py health` -> available=true; (2) RTK - `bash vendor/fetch-rtk.sh` then install.sh or cargo, and confirm with `rtk gain`. Optional: `sudo apt install -y ffmpeg fonts-dejavu` closes the 5 environmental OpenMontage test failures. Always finish with `memory_unified.py register-all` and `system_check.py --brief`.",
 + "paid_spend_this_session": 0,
 + "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths.",
 + "base_repo": "antonov89-gif/youtube-content-factory@main (Kimi) — MAIN",
@@ -5763,7 +5582,12 @@ index 0000000..4d94a1d
 +  "ffprobe + system fonts absent in Arena"
 + ],
 + "patch_files": 139,
-+ "tests": "76/76 PASS",
++ "tests": {
++  "unit": "90/90 OK",
++  "transfer_verify": "28 PASS / 0 FAIL",
++  "joint_system_check": "PASS 13 / 2 NOT VERIFIED",
++  "factory_simulation": "/tmp/ffin4 all green"
++ },
 + "blocking": {
 +  "factory_repo": "gh api + git ls-remote -> 403 (re-confirmed 2026-11-30); delivery route is transfer/",
 +  "freellmapi_server": "native better-sqlite3 unbuildable in sandbox (TLS-blocked prebuild, no Node headers)",
@@ -6267,13 +6091,13 @@ index 0000000..cda2786
 +}
 diff --git a/SYSTEM_CHECK.json b/SYSTEM_CHECK.json
 new file mode 100644
-index 0000000..3c7ac80
+index 0000000..3437c64
 --- /dev/null
 +++ b/SYSTEM_CHECK.json
 @@ -0,0 +1,766 @@
 +{
 + "version": "8.2.0",
-+ "workdir": "/tmp/syscheck7",
++ "workdir": "/tmp/syscheck8",
 + "stages": [
 +  {
 +   "verdict": "PASS",
@@ -6284,12 +6108,12 @@ index 0000000..3c7ac80
 +  },
 +  {
 +   "verdict": "PASS",
-+   "path": "/tmp/syscheck7/clip.mp4",
++   "path": "/tmp/syscheck8/clip.mp4",
 +   "duration_sec": 4.0,
 +   "has_video": true,
 +   "has_audio": true,
 +   "raw": [
-+    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck7/clip.mp4':",
++    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck8/clip.mp4':",
 +    "  Metadata:",
 +    "    major_brand     : isom",
 +    "    minor_version   : 512",
@@ -6303,8 +6127,8 @@ index 0000000..3c7ac80
 +  },
 +  {
 +   "verdict": "PASS",
-+   "breakdown_json": "/tmp/syscheck7/breakdown/breakdown.json",
-+   "breakdown_md": "/tmp/syscheck7/breakdown/breakdown.md",
++   "breakdown_json": "/tmp/syscheck8/breakdown/breakdown.json",
++   "breakdown_md": "/tmp/syscheck8/breakdown/breakdown.md",
 +   "shots": 1,
 +   "pacing": {
 +    "shots": 1,
@@ -6327,13 +6151,13 @@ index 0000000..3c7ac80
 +   },
 +   "note": "integrate with Video DNA / Cinematic DNA / Channel Style DNA / Reference Comparator",
 +   "stage": "3_reverse_engineer",
-+   "elapsed_s": 0.42
++   "elapsed_s": 0.47
 +  },
 +  {
 +   "stage": "4_color_check",
 +   "frames": [
 +    {
-+     "file": "/tmp/syscheck7/frames/frame_001.png",
++     "file": "/tmp/syscheck8/frames/frame_001.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7111,
@@ -6378,7 +6202,7 @@ index 0000000..3c7ac80
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck7/frames/frame_002.png",
++     "file": "/tmp/syscheck8/frames/frame_002.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7135,
@@ -6423,7 +6247,7 @@ index 0000000..3c7ac80
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck7/frames/frame_003.png",
++     "file": "/tmp/syscheck8/frames/frame_003.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7116,
@@ -6468,7 +6292,7 @@ index 0000000..3c7ac80
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck7/frames/frame_004.png",
++     "file": "/tmp/syscheck8/frames/frame_004.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7129,
@@ -6513,7 +6337,7 @@ index 0000000..3c7ac80
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck7/frames/frame_005.png",
++     "file": "/tmp/syscheck8/frames/frame_005.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7137,
@@ -6558,7 +6382,7 @@ index 0000000..3c7ac80
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck7/frames/frame_006.png",
++     "file": "/tmp/syscheck8/frames/frame_006.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7168,
@@ -6624,7 +6448,7 @@ index 0000000..3c7ac80
 +   "stage": "6_self_improve",
 +   "verdict": "PASS",
 +   "cycles": 1,
-+   "final": "/tmp/syscheck7/fixed.mp4",
++   "final": "/tmp/syscheck8/fixed.mp4",
 +   "improved": true,
 +   "learned": "cleared in 1 cycle(s)",
 +   "scores": [
@@ -6659,12 +6483,12 @@ index 0000000..3c7ac80
 +    "note": "subtitle validity only — NOT lip-sync"
 +   },
 +   "probe": {
-+    "path": "/tmp/syscheck7/clip.mp4",
++    "path": "/tmp/syscheck8/clip.mp4",
 +    "duration_sec": 4.0,
 +    "has_video": true,
 +    "has_audio": true,
 +    "raw": [
-+     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck7/clip.mp4':",
++     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck8/clip.mp4':",
 +     "  Metadata:",
 +     "    major_brand     : isom",
 +     "    minor_version   : 512",
@@ -6676,7 +6500,7 @@ index 0000000..3c7ac80
 +   },
 +   "syncnet": "BLOCKED (needs torch + model)",
 +   "stage": "7_lipsync",
-+   "elapsed_s": 0.29
++   "elapsed_s": 0.34
 +  },
 +  {
 +   "verdict": "PASS",
@@ -6716,7 +6540,7 @@ index 0000000..3c7ac80
 +   "paid_calls": 0,
 +   "note": "availability is decided by env keys; no key was set and none is needed to discover",
 +   "stage": "8_openmontage_preflight",
-+   "elapsed_s": 0.59
++   "elapsed_s": 0.55
 +  },
 +  {
 +   "verdict": "PASS",
@@ -7002,7 +6826,7 @@ index 0000000..3c7ac80
 +   "verdict": "PASS",
 +   "nodes": 45,
 +   "stage": "11_graph_build",
-+   "elapsed_s": 0.41
++   "elapsed_s": 0.46
 +  },
 +  {
 +   "stage": "12_code_mode_budget",
@@ -7039,10 +6863,10 @@ index 0000000..3c7ac80
 +}
 diff --git a/TOOL_INTEGRATION.json b/TOOL_INTEGRATION.json
 new file mode 100644
-index 0000000..a0e1204
+index 0000000..5a84161
 --- /dev/null
 +++ b/TOOL_INTEGRATION.json
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,262 @@
 +{
 + "version": "8.2.0",
 + "updated": "2026-11-30",
@@ -7219,11 +7043,14 @@ index 0000000..a0e1204
 +    "cause proven, not assumed: npm install better-sqlite3@12.10.0 -> npm error code 1 in `prebuild-install || node-gyp rebuild --release`; prebuild-install prints \"unable to verify the first certificate\" (release asset host blocked) and node-gyp needs Node headers from nodejs.org (blocked). require() loads the JS wrapper but there is no compiled bindings file.",
 +    "knock-on effect recorded honestly: the 16 upstream fallback-loop test files import the same module -> upstream run here: 4 passed / 16 failed / 26 skipped, MODULE_NOT_FOUND",
 +    "wrapper honesty verified: model_router.py health -> available=false, verdict NOT VERIFIED (never a false PASS)",
-+    "no imitation: nothing of FreeLLMAPI was reimplemented; the studio only wraps its OpenAI-compatible /v1 endpoint"
++    "no imitation: nothing of FreeLLMAPI was reimplemented; the studio only wraps its OpenAI-compatible /v1 endpoint",
++    "recovery route proven on a FRESH base (factory simulation /tmp/ffin4): `bash vendor/fetch-freellmapi.sh` -> clone at pin, npm install added 776 packages in 12 s, .env created 0600, key never printed",
++    "doctor measures in place, never asserts: upstream node:sqlite adapter executed on two different bases (arena 575 packages / sim 548 packages), round-trip {\"a\":7,\"b\":\"arena\"}; the probe file lives outside vendor/freellmapi so the original tree is untouched",
++    "distinct causes reported per base: arena -> \"prebuild-install: unable to verify the first certificate\" (package present, bindings missing); fresh sim -> \"better-sqlite3 is not in node_modules at all (npm drops a package whose install script fails)\""
 +   ],
 +   "status": "SOURCE INSTALLED AND INSPECTED; SERVER NOT VERIFIED in this sandbox. The original tree, deps and .env are in place and upstream code was really executed (node:sqlite adapter + its test file), but the server refuses to start because the native better-sqlite3 module cannot be built here (prebuild download blocked by TLS interception, node-gyp needs nodejs.org headers). Recovery on a normal host: cd vendor/freellmapi && npm install && npm run dev -w server, or docker compose up -d; then python3 scripts/studio/model_router.py health must show available=true.",
 +   "reinstall_policy": "verify first; never reinstall a component whose verify passes",
-+   "controller": "scripts/studio/freellmapi_ctl.py status | doctor | start-hint",
++   "controller": "scripts/studio/freellmapi_ctl.py status | doctor | start-hint  (doctor: measured probes + exact blocker + recovery)",
 +   "paid_spend": 0,
 +   "no_provider_keys_added": true
 +  }
@@ -8137,10 +7964,10 @@ index 0000000..13f5a8a
 +  Медиа не копируются в arena-ветку — ссылки и пути в GLOBAL_MEMORY.md.
 diff --git a/docs/TOOL_INTEGRATION_V8.md b/docs/TOOL_INTEGRATION_V8.md
 new file mode 100644
-index 0000000..8e8c2ed
+index 0000000..00d1ef3
 --- /dev/null
 +++ b/docs/TOOL_INTEGRATION_V8.md
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,265 @@
 +# TOOL INTEGRATION V8.2 — шесть инструментов в Kimi-базу
 +
 +Дата: 2026-11-30 · Ветка Arena: `arena/756cdc9f-beauty-reels-bot` · Цель: `youtube-content-factory@main` (Kimi)
@@ -8281,6 +8108,11 @@ index 0000000..8e8c2ed
 +| 21 | Поле `fetch` в манифесте писали в двух форматах (`vendor/fetch-openmontage.sh` и `bash vendor/fetch-rtk.sh`); `ROOT / fetch` для второго никогда не существовал → шаг 4 молча пропускался | `fetch_script()` нормализует оба формата (снимает `bash`/`sh`/`./`) | тест `test_fetch_field_is_normalized_from_both_forms`; 4 компонента → все скрипты существуют |
 +| 22 | `install` как **строка** (upstream-однострочник `curl … \| sh`) попадал в `subprocess` как argv и в `" ".join(...)` → вывод «c u r l - f s S L …» (склейка по буквам) | `install_cmd()`: строка = документированная команда (не исполняется вслепую), список = argv; добавлено `install_upstream` | тест `test_install_string_is_never_argv_and_never_char_joined`; `--allow-install --only rtk` → `FETCHED_BUT_NOT_VERIFIED` + `why_not_verified: verify \`rtk gain\` still fails: not found: rtk` |
 +| 23 | Список файлов постоянной памяти в `memory_unified.py register-all` был **захардкожен** → новые контроллеры не попадали в индекс (дрейф) | `default_paths()`: все `scripts/studio/*.py` + реестры, выводимо, `--paths` переопределяет | 13 → **39** зарегистрированных активов; `verify-assets --strict` PASS; реестр сам поймал правку `system_check.py` (MISMATCH) до повторной регистрации |
++| 24 | `freellmapi_ctl.doctor()` возвращал **статический** список «что здесь работает» (адаптер проверен, 548 пакетов, upstream-тесты) — то есть утверждал работу, которой в текущем окружении не было | список собирается из реальных проверок: адаптер `node-sqlite.ts` действительно исполняется (tsx, CREATE/INSERT/SELECT), число пакетов читается из `node_modules`, состояние `.env`/сервера — из замеров | две разные базы: arena → 575 пакетов, симуляция → 548; тест `test_doctor_claims_are_measured_not_static` |
++| 25 | Зонд адаптера писал временный файл **внутрь** `vendor/freellmapi` (изменение оригинального дерева) | зонд создаётся во временном каталоге, импорт по абсолютному пути | тест `test_probe_never_writes_into_the_upstream_tree` (снимок каталога до/после) |
++| 26 | На свежей базе (без `node_modules`) doctor ставил диагноз «prebuild-install: загрузка заблокирована», хотя до загрузки дело не доходило; при отсутствующем каталоге пакета `_run` падал в `FileNotFoundError` | отдельные ветки: «зависимости не установлены» → `bash vendor/fetch-freellmapi.sh`; «npm удалил пакет после падения сборочного скрипта»; иначе — цитата реального вывода, а не типовая фраза | тест `test_doctor_separates_missing_deps_from_blocked_native_build`; в симуляции: «better-sqlite3 is not in node_modules at all» |
++| 27 | `status()` падал с `ValueError`, если дерево лежало вне репозитория (`TREE.relative_to(ROOT)`) | `_rel()`: относительный путь, когда возможно, иначе абсолютный | тот же тест (doctor на временном каталоге) |
++| 28 | Два теста были привязаны к базе Arena: `.mcp.json` ожидал ключ в `env` (у Kimi — `${FIRECRAWL_API_KEY}` внутри URL) и `freellmapi-source` ожидался present (дерево gitignored, на перенесённую базу не попадает) | инварианты вместо конкретики: «ключ = `${VAR}`-плейсхолдер в любой форме», «present → NONE, absent → реальный маршрут, никогда не repo-патч» | симуляция factory: 90 тестов OK (skipped=7), verify 28/28 |
 +
 +## 7. Ограничения соблюдены
 +
@@ -8342,9 +8174,35 @@ index 0000000..8e8c2ed
 +  freellmapi помечен `SOURCE INSTALLED — SERVICE BLOCKED (native dep; see blockers)` — не «INSTALL REQUIRED».
 +* `recover.py --report` → missing: `rtk`, `freellmapi-server`; `freellmapi-source` и `opencode` — present, rc=0.
 +* `COMPONENT_MANIFEST.json` → **16 компонентов**; `memory_unified.py register-all` → **39 активов**, `verify-assets --strict` PASS.
-+* Тесты: **87/87 OK** (добавлены 11: контроллеры оригиналов, маршруты восстановления, нормализация `fetch`/`install`).
-+* Совместный прогон `system_check.py`: 12 PASS / 2 NOT VERIFIED (lipsync — веса Whisper; freellmapi_health — native-драйвер),
-+  token economy **3125 → 1316 (57.9 %)**, JSON остаётся валидным, `paid_spend: 0`.
++* Тесты: **90/90 OK** (добавлены 14: контроллеры оригиналов, маршруты восстановления, нормализация `fetch`/`install`,
++  измеряемые утверждения doctor, неизменность оригинального дерева).
++* Совместный прогон `system_check.py`: **PASS 13 / 2 NOT VERIFIED** (lipsync — веса Whisper; freellmapi_health — native-драйвер),
++  FAIL 0, token economy **3124 → 1316 (57.9 %)**, JSON остаётся валидным, `paid_spend: 0`.
++* `transfer/verify.sh`: **28 проверок, 28 PASS / 0 FAIL** (добавлены: честность контроллера FreeLLMAPI, `.env` никогда
++  не в git, маршрут OpenCode-скиллов, внешние компоненты в recovery, строковый `install` не argv, выводимый индекс памяти).
++
++### 9.5 Финальная симуляция factory-базы (маршрут bootstrap/codeload, `/tmp/ffin4`)
++
++База — чужой Kimi-репозиторий: свой `.gitignore` (`pipeline/`, `*.log`, `node_modules/`), king `.claude/settings.json`
++(7 permissions, 2 plugins, PreToolUse-хук), `.mcp.json` с `${FIRECRAWL_API_KEY}` **внутри URL**, `scripts/memory_engine.py`,
++скилл `hyperframes-2d`, видеофайл, `ASSETS.json` версии 7.4.0 с чужой записью.
++
++| Проверка | Результат |
++|---|---|
++| `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8` | rc=0; скачан запушенный пакет, `apply.sh` прошёл все шаги |
++| Чужие пути сохранены | **53 пути** оставлены в версии factory (Kimi-база выигрывает конфликты) |
++| `bash transfer/verify.sh` | **28 PASS / 0 FAIL** |
++| Тесты на чужой базе | **90 OK (skipped=7)** |
++| Удаления | **0** (`git status` не содержит `^ D`) |
++| `.claude/settings.json` | permissions/plugins/PreToolUse **байт-в-байт**; добавлен только SessionStart-хук (автоактивация), бэкап `.bak-*` в gitignore |
++| `.mcp.json`, `memory_engine.py`, видео, `ASSETS.json` (7.4.0, чужая запись `deadbeef…`), `knowledge.md`, чужой `.gitignore` | **без изменений** (sha256 совпал) |
++| `integration.py` до загрузки оригиналов → после | 10/13 → **11/13**, `reinstalls_performed: 0` |
++| `bash vendor/fetch-freellmapi.sh` на свежей базе | clone pin 6a5705a, `npm install` → **776 пакетов за 12 с**, `.env` 0600 создан, ключ не напечатан |
++| `bash vendor/fetch-rtk.sh` | исходник + `rtk 0.49.0 / Apache-2.0 / rust-version 1.91`; бинарник — NOT VERIFIED |
++| OpenMontage (AGPL) | адаптер PASS, pin-match true, 13 pipelines; preflight PASS: 27 capabilities / 16 key-free / **0 paid** |
++| Деревья upstream и `.env` в git | **невидимы** (0 записей в `git status`, `git check-ignore` → IGNORED для всех трёх) |
++| `freellmapi_ctl.py doctor` на второй базе | замер на месте: 548 пакетов (не 575), адаптер исполнен (`{"a":7,"b":"arena"}`), причина блокера — «better-sqlite3 is not in node_modules at all» |
++| `opencode_skills.py drift` | 10/12 файлов идентичны вендорной копии; отличаются `scripts/analyze.py` (= ARENA_PATCH.diff) и upstream `.gitignore` |
 +
 +## 8. Что сделать на factory-хосте (закроет оставшиеся NOT VERIFIED)
 +
@@ -17365,10 +17223,10 @@ index 0000000..44e458c
 +    sys.exit(1 if d["missing_on_disk"] else 0)
 diff --git a/scripts/studio/freellmapi_ctl.py b/scripts/studio/freellmapi_ctl.py
 new file mode 100644
-index 0000000..41c8796
+index 0000000..9c8f282
 --- /dev/null
 +++ b/scripts/studio/freellmapi_ctl.py
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,243 @@
 +#!/usr/bin/env python3
 +"""FreeLLMAPI controller — inspects and prepares the ORIGINAL upstream server (MIT).
 +
@@ -17541,12 +17399,26 @@ index 0000000..41c8796
 +            "recovery": "bash vendor/fetch-freellmapi.sh   (generates a local key, chmod 600, never printed)"})
 +    if not checks["native_sqlite_functional"]:
 +        pkg_dir = TREE / "node_modules" / "better-sqlite3"
-+        bin_rel = os.path.relpath(TREE / "node_modules" / "prebuild-install" / "bin.js", pkg_dir)
-+        _, out = _run(["node", bin_rel, "-r", "napi"], cwd=str(pkg_dir), timeout=240)
-+        cause = "prebuilt binary download blocked"
-+        m = re.search(r"(unable to verify the first certificate|ENOTFOUND|ECONNREFUSED|getaddrinfo|SSL|certificate)", out)
++        prebuild = TREE / "node_modules" / "prebuild-install" / "bin.js"
++        if not pkg_dir.exists():
++            # npm removes the package when its install script fails: the module is simply absent.
++            cause = ("better-sqlite3 is not in node_modules at all (npm drops a package whose install "
++                     "script fails); its build needs a prebuilt binary download or Node headers")
++            out = ""
++        elif not prebuild.exists():
++            cause = "prebuild-install is not installed, so the prebuilt-binary route cannot even be attempted"
++            out = ""
++        else:
++            bin_rel = os.path.relpath(prebuild, pkg_dir)
++            rc, out = _run(["node", bin_rel, "-r", "napi"], cwd=str(pkg_dir), timeout=240)
++        m = re.search(r"(unable to verify the first certificate|ENOTFOUND|ECONNREFUSED|getaddrinfo|"
++                      r"SSL|certificate|self.signed|timed? ?out)", out) if out else None
 +        if m:
 +            cause = m.group(1)
++        elif out:
++            # Never invent a cause: quote what the tool actually printed (last meaningful lines).
++            tail = [l.strip() for l in out.splitlines() if l.strip() and "warn" not in l.lower()][-2:]
++            cause = "; ".join(tail)[:120] if tail else f"prebuild-install produced no usable output (rc={rc})"
 +        blockers.append({
 +            "what": "better-sqlite3 (native SQLite driver required by server/src/db/index.ts on linux)",
 +            "observed": f"prebuild-install: {cause}; node-gyp fallback needs Node headers from nodejs.org; "

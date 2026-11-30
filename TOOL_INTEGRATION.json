@@ -174,11 +174,14 @@
     "cause proven, not assumed: npm install better-sqlite3@12.10.0 -> npm error code 1 in `prebuild-install || node-gyp rebuild --release`; prebuild-install prints \"unable to verify the first certificate\" (release asset host blocked) and node-gyp needs Node headers from nodejs.org (blocked). require() loads the JS wrapper but there is no compiled bindings file.",
     "knock-on effect recorded honestly: the 16 upstream fallback-loop test files import the same module -> upstream run here: 4 passed / 16 failed / 26 skipped, MODULE_NOT_FOUND",
     "wrapper honesty verified: model_router.py health -> available=false, verdict NOT VERIFIED (never a false PASS)",
-    "no imitation: nothing of FreeLLMAPI was reimplemented; the studio only wraps its OpenAI-compatible /v1 endpoint"
+    "no imitation: nothing of FreeLLMAPI was reimplemented; the studio only wraps its OpenAI-compatible /v1 endpoint",
+    "recovery route proven on a FRESH base (factory simulation /tmp/ffin4): `bash vendor/fetch-freellmapi.sh` -> clone at pin, npm install added 776 packages in 12 s, .env created 0600, key never printed",
+    "doctor measures in place, never asserts: upstream node:sqlite adapter executed on two different bases (arena 575 packages / sim 548 packages), round-trip {\"a\":7,\"b\":\"arena\"}; the probe file lives outside vendor/freellmapi so the original tree is untouched",
+    "distinct causes reported per base: arena -> \"prebuild-install: unable to verify the first certificate\" (package present, bindings missing); fresh sim -> \"better-sqlite3 is not in node_modules at all (npm drops a package whose install script fails)\""
    ],
    "status": "SOURCE INSTALLED AND INSPECTED; SERVER NOT VERIFIED in this sandbox. The original tree, deps and .env are in place and upstream code was really executed (node:sqlite adapter + its test file), but the server refuses to start because the native better-sqlite3 module cannot be built here (prebuild download blocked by TLS interception, node-gyp needs nodejs.org headers). Recovery on a normal host: cd vendor/freellmapi && npm install && npm run dev -w server, or docker compose up -d; then python3 scripts/studio/model_router.py health must show available=true.",
    "reinstall_policy": "verify first; never reinstall a component whose verify passes",
-   "controller": "scripts/studio/freellmapi_ctl.py status | doctor | start-hint",
+   "controller": "scripts/studio/freellmapi_ctl.py status | doctor | start-hint  (doctor: measured probes + exact blocker + recovery)",
    "paid_spend": 0,
    "no_provider_keys_added": true
   }
