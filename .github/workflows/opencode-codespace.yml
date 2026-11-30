@@ -117,10 +117,12 @@ jobs:
           case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port is not confirmed private; no SSH attempted'; exit 1;; esac
           echo "::notice title=Port status::$P"
           output="$(timeout 90 gh codespace ssh -c "$CODESPACE_NAME" -- 'set -a; if [ -f "$HOME/.config/opencode-server.env" ]; then . "$HOME/.config/opencode-server.env"; fi; set +a; python3 -' < scripts/opencode-readonly-diagnostic.py)"
+          report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9_.+:/,\ -]+$ ]] || { echo '::error::Unexpected diagnostic output'; exit 1; }
-            echo "::notice title=OpenCode diagnostic::$line"
+            report="${report}${line}%0A"
           done <<< "$output"
+          echo "::notice title=OpenCode diagnostic::$report"
 
       - name: Готовность Codespace (запуск и ожидание Available)
         if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'stop' }}
