@@ -10,9 +10,8 @@
 #
 # Действия:
 #   ensure-running / start — «разбудить»: запустить Codespace (если Shutdown), восстановить
-#                    OpenCode и пароль, проверить авторизацию ДО открытия порта, открыть порт
-#                    4096 (public) и проверить снаружи. Если всё уже работает — ничего не
-#                    переустанавливается и порт не переключается (быстрый путь).
+#                    OpenCode и пароль, проверить авторизацию ДО открытия порта, оставить порт
+#                    4096 private и подтвердить его видимость.
 #                    При ЛЮБОЙ ошибке после открытия порт возвращается в private.
 #   stop           — порт в private и остановка Codespace (экономия часов).
 #   status         — ТОЛЬКО ЧТЕНИЕ: состояние, порты, таймауты, время последнего использования.
@@ -38,7 +37,7 @@ on:
       action:
         description: "Что сделать: ensure-running = разбудить и восстановить"
         type: choice
-        default: ensure-running
+        default: status
         options:
           - ensure-running
           - start
@@ -64,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      ACTION: ${{ github.event.inputs.action || 'ensure-running' }}
+      ACTION: ${{ github.event.inputs.action || 'status' }}
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
 
     steps:
@@ -123,31 +122,12 @@ jobs:
           echo "Порт $OPENCODE_PORT: $RESULT"
           echo "PORT_BEFORE=$RESULT" >> "$GITHUB_ENV"
 
-      - name: Быстрый путь — всё уже работает? (внешняя проверка, без изменений)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
-        env:
-          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
-        run: |
-          set -uo pipefail
-          FAST=0
-          if [ "${PORT_BEFORE:-}" = "PRESENT public" ]; then
-            if CHECK_ATTEMPTS=1 bash scripts/check-api.sh "https://$CODESPACE_NAME-$OPENCODE_PORT.app.github.dev" external; then
-              FAST=1
-            fi
-          fi
-          echo "FAST=$FAST" >> "$GITHUB_ENV"
-          if [ "$FAST" = "1" ]; then
-            echo "Уже работает: порт public, авторизация подтверждена. Переустановка и переключение порта не нужны."
-          else
-            echo "Нужно полное восстановление (порт: ${PORT_BEFORE:-неизвестно})."
-          fi
-
       - name: Порт 4096 → private (принудительно, до смены пароля)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private
 
       - name: Доставка скриптов и пароля в Codespace
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         env:
           OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
         run: |
@@ -164,39 +144,32 @@ jobs:
           echo "OK: скрипты и пароль переданы во временный каталог."
 
       - name: Восстановление OpenCode (перезапуск сервера только при необходимости)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- \
             "bash '$REMOTE_DIR/scripts/codespace-apply.sh' --password-file '$REMOTE_DIR/pw'"
 
-      - name: Проверка авторизации до открытия порта (локально, без и с паролем)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
+      - name: Проверка авторизации локально (локально, без и с паролем)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- \
             "set -a; . \"\$HOME/.config/opencode-server.env\"; set +a; CHECK_ATTEMPTS=3 CHECK_DELAY=3 bash '$REMOTE_DIR/scripts/check-api.sh' http://127.0.0.1:$OPENCODE_PORT local"
 
       - name: Ожидание регистрации порта 4096 в туннеле
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh port-wait "$OPENCODE_PORT"
 
-      - name: Порт 4096 → private (подтверждение перед открытием)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
+      - name: Порт 4096 → private (окончательная проверка)
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private --require
 
-      - name: Порт 4096 → public (только после проверки авторизации)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
-        run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" public --require
-
-      - name: Внешняя проверка API (без пароля → 401, с паролем → JSON 200)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' && env.FAST != '1' }}
-        env:
-          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+      - name: Подтверждение приватного порта
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
-          CHECK_ATTEMPTS=12 CHECK_DELAY=10 \
-            bash scripts/check-api.sh "https://$CODESPACE_NAME-$OPENCODE_PORT.app.github.dev" external
+          test "$(bash scripts/codespace-control.sh port-status "$OPENCODE_PORT")" = "PRESENT private"
 
       - name: Откат — порт 4096 в private при любой ошибке
         if: ${{ (failure() || cancelled()) && (env.ACTION == 'ensure-running' || env.ACTION == 'start') && env.STATE != '' }}
