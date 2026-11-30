@@ -74,6 +74,16 @@ try:
         emit('provider_allowlist_present',isinstance(enabled,list));emit('provider_allowlist_includes_target',isinstance(enabled,list) and 'kilo-anon-nvidia' in enabled)
         emit('provider_denylist_includes_target',isinstance(disabled,list) and 'kilo-anon-nvidia' in disabled)
         emit('target_provider_exists',isinstance(cfg.get('provider'),dict) and 'kilo-anon-nvidia' in cfg['provider'])
+        cprovider=cfg.get('provider',{}).get('kilo-anon-nvidia',{}) if isinstance(cfg.get('provider'),dict) else {}
+        emit('target_exact_endpoint',cprovider.get('options',{}).get('baseURL')=='https://ai-gateway.kilo.ai/api/v1')
+        emit('target_config_has_no_api_key','apiKey' not in cprovider.get('options',{}))
+        emit('target_exact_model_list',set(cprovider.get('models',{}))=={'nvidia/nemotron-3.5-super-vl:free'})
+        emit('configured_plugin_count',len(cfg.get('plugin',[])) if isinstance(cfg.get('plugin',[]),list) else 'unknown')
+        ps,_,_,pb=req(4096,'/provider?directory='+quote('/workspaces/codespaces-blank',safe=''))
+        try:
+            registry=json.loads(pb); rows=registry.get('all',[]); found=next((x for x in rows if x.get('id')=='kilo-anon-nvidia'),None)
+            emit('provider_http_status',ps);emit('provider_registered',bool(found));emit('provider_model_registered',bool(found) and 'nvidia/nemotron-3.5-super-vl:free' in found.get('models',{}));emit('provider_connected', 'kilo-anon-nvidia' in registry.get('connected',[]))
+        except (ValueError,AttributeError,TypeError):emit('provider_registry_parse','unavailable')
         bs,_,_,bb=req(4096,'/config?directory='+quote('/workspaces/codespaces-blank',safe=''))
         try:
             bcfg=json.loads(bb);emit('blank_config_status',bs);emit('blank_config_sees_target_provider','kilo-anon-nvidia' in bcfg.get('provider',{}))
