@@ -33,7 +33,7 @@
     {
       "date": "2026-11-30",
       "item": "V8.2 six-tool integration (Spec Kit, Graphify, Reverse Engineer Video, OpenMontage, Code Mode, FreeLLMAPI)",
-      "checks": "71 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities); upstream contracts 1508 passed/5 env-failed/11 skipped; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; SHA-256 drift detection caught 5 edited files; secret scan clean; 0 reinstalls; 0 paid spend",
+      "checks": "76 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities) and contracts 1508/5/11; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; factory simulation (bootstrap route) apply rc=0, 71 tests OK with 5 honest skips, verify.sh 19/19, Kimi-owned byte-intact, 0 deletions, 0 reinstalls; real git check-ignore proof for AGPL tree/backups/logs; secret scan clean",
       "result": "INTEGRATED AND TESTED (factory-only components remain NOT VERIFIED: repo 403)",
       "paid_spend": 0
     }

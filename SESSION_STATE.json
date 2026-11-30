@@ -30,7 +30,7 @@
     "22_youtube_pack": "todo",
     "23_learn": "todo"
   },
-  "last_completed": "V8.2: Spec Kit / Graphify / Reverse Engineer Video / OpenMontage / Code Mode / FreeLLMAPI integrated with provenance in TOOL_INTEGRATION.json; original OpenMontage AGPL tree fetched+pinned and really tested (upstream preflight + 1508 contract tests); joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; 71 unit tests OK; 0 reinstalls",
+  "last_completed": "V8.2 six-tool integration + ignore guard: TOOL_INTEGRATION.json provenance, OpenMontage original AGPL tree pinned and really tested (preflight 27 caps, upstream contracts 1508 pass), Code Mode Cloudflare pattern, self-improve proportional fix, joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL, 76 unit tests, factory simulation via bootstrap: apply rc=0, verify 19/19, 0 reinstalls, 0 deletions, Kimi-owned intact",
   "next_action": "Run transfer/bootstrap-in-factory.sh inside youtube-content-factory (owner access needed), then integration.py + recover.py --report there to close RTK / Memory Engine / HyperFrames / FreeLLMAPI server / OpenCode",
   "paid_spend_this_session": 0,
   "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths.",
@@ -43,5 +43,6 @@
     "Whisper model weights (huggingface unreachable)",
     "ffprobe + system fonts absent in Arena"
   ],
-  "patch_files": 139
+  "patch_files": 139,
+  "tests": "76/76 PASS"
 }

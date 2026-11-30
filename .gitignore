@@ -20,8 +20,16 @@ node_modules/
 
 # Vendored upstream trees (fetched by scripts, never committed; see vendor/fetch-*.sh)
 vendor/openmontage/
+
 # --- studio transfer ignore block (managed by scripts/studio/ignore_rules.py) ---
-vendor/*/  # any vendored upstream clone stays out of git unless explicitly tracked
-.arena-backup/  # pre-apply tar backups
-model_usage.jsonl  # runtime token/cost log
+# any vendored upstream clone stays out of git unless explicitly tracked
+vendor/*/
+# pre-apply tar backups
+.arena-backup/
+# runtime token/cost log
+model_usage.jsonl
+# timestamped backups written by the merge/ignore tools before they change a file
+*.bak-*
+# joint system check scratch renders
+SYSTEM_CHECK_WORKDIR/
 # --- end studio transfer ignore block ---

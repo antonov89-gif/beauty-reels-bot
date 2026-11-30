@@ -147,6 +147,39 @@ class IgnoreGuardTests(unittest.TestCase):
             self.assertNotIn("vendor/openmontage/", miss)
             self.assertNotIn(".env", miss)
 
+    def test_no_inline_comments_and_block_is_single(self):
+        """gitignore ignores a '#' only at line start: 'x/  # why' is an inert pattern.
+        The managed block must therefore put explanations on their own lines and appear once."""
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d) / ".gitignore"
+            ignore_rules.ensure(t)
+            text = t.read_text(encoding="utf-8")
+            self.assertEqual(text.count(ignore_rules.MARK_BEGIN), 1)
+            for line in text.splitlines():
+                st = line.strip()
+                if st and not st.startswith("#"):
+                    self.assertNotIn("#", st, f"inline comment makes the pattern inert: {line}")
+            ignore_rules.ensure(t)
+            self.assertEqual(t.read_text(encoding="utf-8").count(ignore_rules.MARK_BEGIN), 1)
+
+    def test_rules_really_ignore_in_a_git_repo(self):
+        """Functional proof with real git: the AGPL tree, backups and logs are ignored; tracked paths are not."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            run(["git", "init", "-q", str(d)])
+            (d / ".gitignore").write_text("# foreign\npipeline/\n", encoding="utf-8")
+            ignore_rules.ensure(d / ".gitignore")
+            for rel in ["vendor/openmontage/Makefile", ".arena-backup/pre.tar.gz", "model_usage.jsonl",
+                        "settings.json.bak-123", "vendor/otherupstream/f.bin"]:
+                f = d / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("x")
+                self.assertEqual(run(["git", "check-ignore", "-q", rel], cwd=d).returncode, 0,
+                                 f"{rel} must be ignored")
+            for rel in ["vendor/fetch-openmontage.sh", "transfer/apply.sh"]:
+                f = d / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("x")
+                self.assertNotEqual(run(["git", "check-ignore", "-q", rel], cwd=d).returncode, 0,
+                                    f"{rel} must stay tracked")
+            self.assertIn("pipeline/", (d / ".gitignore").read_text(encoding="utf-8"))  # foreign kept
+
     def test_repo_rules_complete_and_tracked_files_safe(self):
         self.assertEqual(ignore_rules.check(ROOT / ".gitignore")["verdict"], "PASS")
         for f in ["vendor/fetch-openmontage.sh",

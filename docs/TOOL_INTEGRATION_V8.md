@@ -86,7 +86,19 @@
 | 10 assets_verify · 11 graph_build | PASS (SHA-256; Graphify 39 узлов) |
 | 12 code_mode_budget | PASS — 2201 → 1316 токенов (**40.2 % экономии**), JSON остался валидным |
 
-Итог: **13 PASS / 2 NOT VERIFIED / 0 FAIL**. Юнит-тесты: **71/71 PASS**.
+Итог: **13 PASS / 2 NOT VERIFIED / 0 FAIL**. Юнит-тесты: **76/76 PASS**.
+
+### Прогон пакета на симулированной Kimi-базе (маршрут bootstrap, codeload)
+Стенд с `scripts/memory_engine.py`, чужим `ASSETS.json` (version=kimi, index, чужой SHA), собственным
+`.gitignore` (`pipeline/`, `*.log`), `settings.json` короля, `.mcp.json`, байтами видео, скиллом `hyperframes`:
+- `apply.sh` rc=0 · **71 тест OK (5 skipped** — upstream-тесты OpenMontage честно пропущены, дерева нет) · удалений 0
+- `verify.sh`: **19 PASS / 0 FAIL**
+- `integration.py`: 9/12 present, **0 переустановок**; OpenMontage → «not fetched» (честно, без имитации)
+- system_check на стенде: PASS, качество 75 → 100, блики 14.1 % → 0.0 %, экономия 2190 → 1346 токенов (38.5 %)
+- Kimi intact: `AGENTS.md`, байты видео, `ASSETS` version/index/чужой SHA, permissions=7, plugins=2,
+  PreToolUse=1, `.mcp.json`, `memory_engine.py`, `hyperframes` (определён как `foreign_base_skills`)
+- после копирования оригинала OpenMontage в стенд: `integration.py` → **10/12 present**, preflight PASS,
+  `commit_matches_pin=true`, дерево AGPL игнорируется git (0 файлов в статусе)
 
 ## 5. Экономия токенов и исключение повторной работы
 
@@ -110,6 +122,18 @@
 - `transfer/arena-additive.patch` + `apply.sh` + `verify.sh` + `king-export/` (33 скилла короля дословно).
 - `INTEGRATION_REPORT.json`, `SYSTEM_CHECK.json`, `docs/TOOL_INTEGRATION_V8.md`, `AGENTS.md` §V8.2.
 - Само дерево OpenMontage (163 МБ, AGPL) в git **не коммитится** — только пин + fetch-скрипт.
+
+## 6b. Дефекты, найденные и исправленные при интеграции (V8.2)
+
+| # | Дефект | Исправление | Доказательство |
+|---|---|---|---|
+| 13 | `.gitignore` не поддерживал inline-комментарии: строки вида `vendor/*/  # …` были **нерабочими шаблонами** → дерево AGPL, бэкапы и логи могли попасть в коммит | `scripts/studio/ignore_rules.py`: пояснения на отдельных строках, один самоуправляемый блок, refresh вместо накопления | реальный `git check-ignore`: `vendor/openmontage/`, `.arena-backup/`, `*.bak-*`, `model_usage.jsonl` → IGNORED; `vendor/fetch-openmontage.sh`, simcraft, `transfer/` → остаются в git |
+| 14 | На чужой базе (factory со своим `.gitignore`) наши правила отсутствовали entirely | append-only guard в `apply.sh` (до и после патча) + `verify.sh` проверки; чужие строки сохраняются, пишется бэкап, повторный запуск — no-op | симуляция: factory `.gitignore` c `pipeline/`, `*.log` сохранён, правила добавлены, `check` PASS |
+| 15 | `stage()` в system_check присваивал PASS по умолчанию → **ложный PASS** для `model_router.health` (сервер недоступен) | вердикт обязателен; иначе `UNKNOWN` + причина; health маппится явно | тест `test_stage_never_defaults_to_pass`; в отчёте `9_freellmapi_health = NOT VERIFIED` |
+| 16 | `self_improve.run(cycles=1)` только диагностировал и никогда не чинил | фикс выполняется внутри каждого цикла, сила пропорциональна измерению | белый клип: блики 100 % → 0 %, счёт 25 → 100, `improved=true` |
+| 17 | `_worst()` читал `report["frames"]` (счётчик) как список → `TypeError` при фиксе | чтение измерений из `report["color"]["frames"]` + защита типов | 5 сценариев: clean/white/overexposed/broken-SRT/no-audio |
+| 18 | Отчёты с таймстемпами «пачкали» дерево при каждом прогоне тестов | детерминированные `INTEGRATION_REPORT.json` / `RECOVERY_REPORT.json` / `AUTOACTIVATE.json` | 3 последовательных прогона: `git status` чист |
+| 19 | `code_mode` не принимал абсолютный путь интерпретатора (`/usr/bin/python3` → BLOCKED) | allowlist проверяет basename пути | тест `test_execute_truncates_json_output_structurally` |
 
 ## 7. Ограничения соблюдены
 

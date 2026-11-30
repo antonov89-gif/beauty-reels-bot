@@ -3115,10 +3115,10 @@ index 0000000..b73aa5b
 +See AGENTS.md §6. No content duplication by design.
 diff --git a/.gitignore b/.gitignore
 new file mode 100644
-index 0000000..67c1cde
+index 0000000..a01ba59
 --- /dev/null
 +++ b/.gitignore
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,35 @@
 +# Secrets & local env (never commit)
 +.env
 +*.pem
@@ -3141,10 +3141,18 @@ index 0000000..67c1cde
 +
 +# Vendored upstream trees (fetched by scripts, never committed; see vendor/fetch-*.sh)
 +vendor/openmontage/
++
 +# --- studio transfer ignore block (managed by scripts/studio/ignore_rules.py) ---
-+vendor/*/  # any vendored upstream clone stays out of git unless explicitly tracked
-+.arena-backup/  # pre-apply tar backups
-+model_usage.jsonl  # runtime token/cost log
++# any vendored upstream clone stays out of git unless explicitly tracked
++vendor/*/
++# pre-apply tar backups
++.arena-backup/
++# runtime token/cost log
++model_usage.jsonl
++# timestamped backups written by the merge/ignore tools before they change a file
++*.bak-*
++# joint system check scratch renders
++SYSTEM_CHECK_WORKDIR/
 +# --- end studio transfer ignore block ---
 diff --git a/AGENTS.md b/AGENTS.md
 new file mode 100644
@@ -4742,7 +4750,7 @@ index 0000000..2abdd3f
 +}
 diff --git a/QUALITY_HISTORY.json b/QUALITY_HISTORY.json
 new file mode 100644
-index 0000000..5eb1447
+index 0000000..b2651fd
 --- /dev/null
 +++ b/QUALITY_HISTORY.json
 @@ -0,0 +1,41 @@
@@ -4781,7 +4789,7 @@ index 0000000..5eb1447
 +    {
 +      "date": "2026-11-30",
 +      "item": "V8.2 six-tool integration (Spec Kit, Graphify, Reverse Engineer Video, OpenMontage, Code Mode, FreeLLMAPI)",
-+      "checks": "71 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities); upstream contracts 1508 passed/5 env-failed/11 skipped; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; SHA-256 drift detection caught 5 edited files; secret scan clean; 0 reinstalls; 0 paid spend",
++      "checks": "76 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities) and contracts 1508/5/11; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; factory simulation (bootstrap route) apply rc=0, 71 tests OK with 5 honest skips, verify.sh 19/19, Kimi-owned byte-intact, 0 deletions, 0 reinstalls; real git check-ignore proof for AGPL tree/backups/logs; secret scan clean",
 +      "result": "INTEGRATED AND TESTED (factory-only components remain NOT VERIFIED: repo 403)",
 +      "paid_spend": 0
 +    }
@@ -4968,10 +4976,10 @@ index 0000000..32e427d
 +never print/commit keys · anything unverified = NOT VERIFIED, never PASS.
 diff --git a/SESSION_STATE.json b/SESSION_STATE.json
 new file mode 100644
-index 0000000..2abd27e
+index 0000000..97e79ba
 --- /dev/null
 +++ b/SESSION_STATE.json
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +{
 +  "version": "8.2.0",
 +  "updated": "2026-11-30",
@@ -5004,7 +5012,7 @@ index 0000000..2abd27e
 +    "22_youtube_pack": "todo",
 +    "23_learn": "todo"
 +  },
-+  "last_completed": "V8.2: Spec Kit / Graphify / Reverse Engineer Video / OpenMontage / Code Mode / FreeLLMAPI integrated with provenance in TOOL_INTEGRATION.json; original OpenMontage AGPL tree fetched+pinned and really tested (upstream preflight + 1508 contract tests); joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; 71 unit tests OK; 0 reinstalls",
++  "last_completed": "V8.2 six-tool integration + ignore guard: TOOL_INTEGRATION.json provenance, OpenMontage original AGPL tree pinned and really tested (preflight 27 caps, upstream contracts 1508 pass), Code Mode Cloudflare pattern, self-improve proportional fix, joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL, 76 unit tests, factory simulation via bootstrap: apply rc=0, verify 19/19, 0 reinstalls, 0 deletions, Kimi-owned intact",
 +  "next_action": "Run transfer/bootstrap-in-factory.sh inside youtube-content-factory (owner access needed), then integration.py + recover.py --report there to close RTK / Memory Engine / HyperFrames / FreeLLMAPI server / OpenCode",
 +  "paid_spend_this_session": 0,
 +  "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths.",
@@ -5017,7 +5025,8 @@ index 0000000..2abd27e
 +    "Whisper model weights (huggingface unreachable)",
 +    "ffprobe + system fonts absent in Arena"
 +  ],
-+  "patch_files": 139
++  "patch_files": 139,
++  "tests": "76/76 PASS"
 +}
 diff --git a/SKILL_ROUTER.json b/SKILL_ROUTER.json
 new file mode 100644
@@ -5049,12 +5058,12 @@ index 0000000..4b102e7
 +}
 diff --git a/SKILL_UNION.json b/SKILL_UNION.json
 new file mode 100644
-index 0000000..28c64aa
+index 0000000..6dd394d
 --- /dev/null
 +++ b/SKILL_UNION.json
 @@ -0,0 +1,443 @@
 +{
-+  "version": "8.1.0",
++  "version": "8.2.0",
 +  "generated_by": "scripts/studio/skill_union.py",
 +  "counts": {
 +    "domains": 16,
@@ -6440,10 +6449,10 @@ index 0000000..fdd7a73
 \ No newline at end of file
 diff --git a/TOOL_STATUS.json b/TOOL_STATUS.json
 new file mode 100644
-index 0000000..3a0256a
+index 0000000..7c2b715
 --- /dev/null
 +++ b/TOOL_STATUS.json
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,227 @@
 +{
 +  "version": "8.2.0",
 +  "updated": "2026-11-30",
@@ -6663,6 +6672,11 @@ index 0000000..3a0256a
 +      "name": "self_improve.py proportional fix",
 +      "status": "INSTALLED AND TESTED",
 +      "evidence": "cycles=1 now really fixes: white clip 100%->0% highlights, score 25->100; unfixable critical still blocks PASS; no-audio -> NOT VERIFIED"
++    },
++    {
++      "name": "scripts/studio/ignore_rules.py (.gitignore guard)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "real git check-ignore: vendor/openmontage/, .arena-backup/, *.bak-*, model_usage.jsonl IGNORED; tracked paths unaffected; append-only on a foreign .gitignore; single self-healing block"
 +    }
 +  ]
 +}
@@ -7120,10 +7134,10 @@ index 0000000..13f5a8a
 +  Медиа не копируются в arena-ветку — ссылки и пути в GLOBAL_MEMORY.md.
 diff --git a/docs/TOOL_INTEGRATION_V8.md b/docs/TOOL_INTEGRATION_V8.md
 new file mode 100644
-index 0000000..6eed94a
+index 0000000..3573599
 --- /dev/null
 +++ b/docs/TOOL_INTEGRATION_V8.md
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,157 @@
 +# TOOL INTEGRATION V8.2 — шесть инструментов в Kimi-базу
 +
 +Дата: 2026-11-30 · Ветка Arena: `arena/756cdc9f-beauty-reels-bot` · Цель: `youtube-content-factory@main` (Kimi)
@@ -7212,7 +7226,19 @@ index 0000000..6eed94a
 +| 10 assets_verify · 11 graph_build | PASS (SHA-256; Graphify 39 узлов) |
 +| 12 code_mode_budget | PASS — 2201 → 1316 токенов (**40.2 % экономии**), JSON остался валидным |
 +
-+Итог: **13 PASS / 2 NOT VERIFIED / 0 FAIL**. Юнит-тесты: **71/71 PASS**.
++Итог: **13 PASS / 2 NOT VERIFIED / 0 FAIL**. Юнит-тесты: **76/76 PASS**.
++
++### Прогон пакета на симулированной Kimi-базе (маршрут bootstrap, codeload)
++Стенд с `scripts/memory_engine.py`, чужим `ASSETS.json` (version=kimi, index, чужой SHA), собственным
++`.gitignore` (`pipeline/`, `*.log`), `settings.json` короля, `.mcp.json`, байтами видео, скиллом `hyperframes`:
++- `apply.sh` rc=0 · **71 тест OK (5 skipped** — upstream-тесты OpenMontage честно пропущены, дерева нет) · удалений 0
++- `verify.sh`: **19 PASS / 0 FAIL**
++- `integration.py`: 9/12 present, **0 переустановок**; OpenMontage → «not fetched» (честно, без имитации)
++- system_check на стенде: PASS, качество 75 → 100, блики 14.1 % → 0.0 %, экономия 2190 → 1346 токенов (38.5 %)
++- Kimi intact: `AGENTS.md`, байты видео, `ASSETS` version/index/чужой SHA, permissions=7, plugins=2,
++  PreToolUse=1, `.mcp.json`, `memory_engine.py`, `hyperframes` (определён как `foreign_base_skills`)
++- после копирования оригинала OpenMontage в стенд: `integration.py` → **10/12 present**, preflight PASS,
++  `commit_matches_pin=true`, дерево AGPL игнорируется git (0 файлов в статусе)
 +
 +## 5. Экономия токенов и исключение повторной работы
 +
@@ -7236,6 +7262,18 @@ index 0000000..6eed94a
 +- `transfer/arena-additive.patch` + `apply.sh` + `verify.sh` + `king-export/` (33 скилла короля дословно).
 +- `INTEGRATION_REPORT.json`, `SYSTEM_CHECK.json`, `docs/TOOL_INTEGRATION_V8.md`, `AGENTS.md` §V8.2.
 +- Само дерево OpenMontage (163 МБ, AGPL) в git **не коммитится** — только пин + fetch-скрипт.
++
++## 6b. Дефекты, найденные и исправленные при интеграции (V8.2)
++
++| # | Дефект | Исправление | Доказательство |
++|---|---|---|---|
++| 13 | `.gitignore` не поддерживал inline-комментарии: строки вида `vendor/*/  # …` были **нерабочими шаблонами** → дерево AGPL, бэкапы и логи могли попасть в коммит | `scripts/studio/ignore_rules.py`: пояснения на отдельных строках, один самоуправляемый блок, refresh вместо накопления | реальный `git check-ignore`: `vendor/openmontage/`, `.arena-backup/`, `*.bak-*`, `model_usage.jsonl` → IGNORED; `vendor/fetch-openmontage.sh`, simcraft, `transfer/` → остаются в git |
++| 14 | На чужой базе (factory со своим `.gitignore`) наши правила отсутствовали entirely | append-only guard в `apply.sh` (до и после патча) + `verify.sh` проверки; чужие строки сохраняются, пишется бэкап, повторный запуск — no-op | симуляция: factory `.gitignore` c `pipeline/`, `*.log` сохранён, правила добавлены, `check` PASS |
++| 15 | `stage()` в system_check присваивал PASS по умолчанию → **ложный PASS** для `model_router.health` (сервер недоступен) | вердикт обязателен; иначе `UNKNOWN` + причина; health маппится явно | тест `test_stage_never_defaults_to_pass`; в отчёте `9_freellmapi_health = NOT VERIFIED` |
++| 16 | `self_improve.run(cycles=1)` только диагностировал и никогда не чинил | фикс выполняется внутри каждого цикла, сила пропорциональна измерению | белый клип: блики 100 % → 0 %, счёт 25 → 100, `improved=true` |
++| 17 | `_worst()` читал `report["frames"]` (счётчик) как список → `TypeError` при фиксе | чтение измерений из `report["color"]["frames"]` + защита типов | 5 сценариев: clean/white/overexposed/broken-SRT/no-audio |
++| 18 | Отчёты с таймстемпами «пачкали» дерево при каждом прогоне тестов | детерминированные `INTEGRATION_REPORT.json` / `RECOVERY_REPORT.json` / `AUTOACTIVATE.json` | 3 последовательных прогона: `git status` чист |
++| 19 | `code_mode` не принимал абсолютный путь интерпретатора (`/usr/bin/python3` → BLOCKED) | allowlist проверяет basename пути | тест `test_execute_truncates_json_output_structurally` |
 +
 +## 7. Ограничения соблюдены
 +
@@ -8994,10 +9032,10 @@ index 0000000..4fef232
 +    sys.exit(main())
 diff --git a/scripts/studio/ignore_rules.py b/scripts/studio/ignore_rules.py
 new file mode 100644
-index 0000000..e35f8e8
+index 0000000..b82383a
 --- /dev/null
 +++ b/scripts/studio/ignore_rules.py
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,118 @@
 +#!/usr/bin/env python3
 +"""Idempotent .gitignore guard for the unified studio.
 +
@@ -9029,6 +9067,8 @@ index 0000000..e35f8e8
 +    ("*.wav", "audio renders"),
 +    ("*.mp3", "audio renders"),
 +    ("model_usage.jsonl", "runtime token/cost log"),
++    ("*.bak-*", "timestamped backups written by the merge/ignore tools before they change a file"),
++    ("SYSTEM_CHECK_WORKDIR/", "joint system check scratch renders"),
 +]
 +
 +
@@ -9045,25 +9085,53 @@ index 0000000..e35f8e8
 +    return [(r, why) for r, why in RULES if r not in present]
 +
 +
++def _split_managed(text: str):
++    """Return (head, tail, managed_rules) when a managed block exists, else (text, "", None)."""
++    if MARK_BEGIN in text and MARK_END in text:
++        head, rest = text.split(MARK_BEGIN, 1)
++        block, tail = rest.split(MARK_END, 1)
++        rules = [l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")]
++        return head, tail.lstrip("\n"), rules
++    return text, "", None
++
++
++def _render_block(rules: list[str]) -> str:
++    """gitignore has NO inline comments: a '#' only starts a comment at the beginning of a line,
++    so every explanation goes on its own line above the pattern (writing 'x/  # why' produces an
++    inert pattern that matches nothing — the V8.2 bug this replaces)."""
++    why = dict(RULES)
++    lines = [MARK_BEGIN]
++    for r in rules:
++        if r in why:
++            lines.append(f"# {why[r]}")
++        lines.append(r)
++    lines.append(MARK_END)
++    return "\n".join(lines) + "\n"
++
++
 +def ensure(target: Path, dry: bool = False) -> dict:
++    """Append (or refresh) ONE managed block with the missing rules. Foreign lines are never touched."""
 +    text = target.read_text(encoding="utf-8") if target.exists() else ""
-+    miss = missing_rules(text)
-+    if not miss:
++    head, tail, managed = _split_managed(text)
++    foreign_present = {_rule_token(l) for l in head.splitlines()} | {_rule_token(l) for l in tail.splitlines()}
++    wanted = [r for r, _ in RULES if r not in foreign_present]
++    new_block = _render_block(wanted)
++    before = _render_block(managed) if managed is not None else None
++    new_text = head.rstrip("\n") + ("\n\n" if head.strip() else "") + new_block + (("\n" + tail) if tail else "")
++    if new_text == text:
 +        return {"verdict": "PASS", "target": str(target), "changed": False,
-+                "rules_present": len(RULES), "note": "all studio ignore rules already present"}
-+    block = [MARK_BEGIN] + [f"{r}  # {why}" for r, why in miss] + [MARK_END]
-+    sep = "" if text.endswith("\n") or not text else "\n"
-+    new = text + sep + "\n".join(block) + "\n"
++                "rules_present": len(RULES), "note": "managed block already correct"}
 +    if dry:
 +        return {"verdict": "PASS", "target": str(target), "changed": True, "dry_run": True,
-+                "would_add": [r for r, _ in miss]}
++                "would_manage": wanted, "replaces_existing_block": before is not None}
 +    if target.exists():
 +        import shutil, time
-+        shutil.copy2(target, target.with_suffix(f".bak-{int(time.time())}"))
-+    target.write_text(new, encoding="utf-8")
-+    return {"verdict": "PASS", "target": str(target), "changed": True, "added": [r for r, _ in miss],
-+            "existing_lines_preserved": len(text.splitlines()),
-+            "note": "append-only: no existing rule was removed or modified"}
++        shutil.copy2(target, str(target) + f".bak-{int(time.time())}")
++    target.write_text(new_text, encoding="utf-8")
++    return {"verdict": "PASS", "target": str(target), "changed": True, "managed_rules": wanted,
++            "refreshed_existing_block": before is not None,
++            "foreign_lines_preserved": len([l for l in (head + tail).splitlines() if l.strip()]),
++            "note": "append/refresh of ONE managed block; no foreign rule removed or modified"}
 +
 +
 +def check(target: Path) -> dict:
@@ -11462,10 +11530,10 @@ index 0000000..c5b1e0d
 +    unittest.main()
 diff --git a/tests/test_transfer.py b/tests/test_transfer.py
 new file mode 100644
-index 0000000..7a359ce
+index 0000000..63fe774
 --- /dev/null
 +++ b/tests/test_transfer.py
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,210 @@
 +"""V8.1 transfer tests — non-destructive merges, auto-activation, recovery, patch integrity."""
 +import json, subprocess, sys, tempfile, unittest
 +from pathlib import Path
@@ -11614,6 +11682,39 @@ index 0000000..7a359ce
 +            miss = [r for r, _ in ignore_rules.missing_rules(t.read_text())]
 +            self.assertNotIn("vendor/openmontage/", miss)
 +            self.assertNotIn(".env", miss)
++
++    def test_no_inline_comments_and_block_is_single(self):
++        """gitignore ignores a '#' only at line start: 'x/  # why' is an inert pattern.
++        The managed block must therefore put explanations on their own lines and appear once."""
++        with tempfile.TemporaryDirectory() as d:
++            t = Path(d) / ".gitignore"
++            ignore_rules.ensure(t)
++            text = t.read_text(encoding="utf-8")
++            self.assertEqual(text.count(ignore_rules.MARK_BEGIN), 1)
++            for line in text.splitlines():
++                st = line.strip()
++                if st and not st.startswith("#"):
++                    self.assertNotIn("#", st, f"inline comment makes the pattern inert: {line}")
++            ignore_rules.ensure(t)
++            self.assertEqual(t.read_text(encoding="utf-8").count(ignore_rules.MARK_BEGIN), 1)
++
++    def test_rules_really_ignore_in_a_git_repo(self):
++        """Functional proof with real git: the AGPL tree, backups and logs are ignored; tracked paths are not."""
++        with tempfile.TemporaryDirectory() as d:
++            d = Path(d)
++            run(["git", "init", "-q", str(d)])
++            (d / ".gitignore").write_text("# foreign\npipeline/\n", encoding="utf-8")
++            ignore_rules.ensure(d / ".gitignore")
++            for rel in ["vendor/openmontage/Makefile", ".arena-backup/pre.tar.gz", "model_usage.jsonl",
++                        "settings.json.bak-123", "vendor/otherupstream/f.bin"]:
++                f = d / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("x")
++                self.assertEqual(run(["git", "check-ignore", "-q", rel], cwd=d).returncode, 0,
++                                 f"{rel} must be ignored")
++            for rel in ["vendor/fetch-openmontage.sh", "transfer/apply.sh"]:
++                f = d / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_text("x")
++                self.assertNotEqual(run(["git", "check-ignore", "-q", rel], cwd=d).returncode, 0,
++                                    f"{rel} must stay tracked")
++            self.assertIn("pipeline/", (d / ".gitignore").read_text(encoding="utf-8"))  # foreign kept
 +
 +    def test_repo_rules_complete_and_tracked_files_safe(self):
 +        self.assertEqual(ignore_rules.check(ROOT / ".gitignore")["verdict"], "PASS")

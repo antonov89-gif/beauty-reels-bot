@@ -217,6 +217,11 @@
       "name": "self_improve.py proportional fix",
       "status": "INSTALLED AND TESTED",
       "evidence": "cycles=1 now really fixes: white clip 100%->0% highlights, score 25->100; unfixable critical still blocks PASS; no-audio -> NOT VERIFIED"
+    },
+    {
+      "name": "scripts/studio/ignore_rules.py (.gitignore guard)",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "real git check-ignore: vendor/openmontage/, .arena-backup/, *.bak-*, model_usage.jsonl IGNORED; tracked paths unaffected; append-only on a foreign .gitignore; single self-healing block"
     }
   ]
 }
