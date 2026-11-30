@@ -1,0 +1,16 @@
+{
+  "name": "v9-2-cinematic-engine-local",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pinned local evaluation dependencies; review Remotion licensing",
+  "dependencies": {
+    "@sparticuz/chromium": "138.0.2",
+    "puppeteer-core": "24.15.0",
+    "three": "0.180.0",
+    "remotion": "4.0.331",
+    "@remotion/renderer": "4.0.331",
+    "@remotion/bundler": "4.0.331",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  }
+}

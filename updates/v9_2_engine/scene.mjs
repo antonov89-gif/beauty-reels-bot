@@ -1,0 +1,44 @@
+// Three.js original WebGL renderer. Geometry, lights, camera and DOF all change per frame.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+const cfg=window.RENDER_CONFIG;
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(1); renderer.setSize(cfg.width,cfg.height);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.3;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.style.margin='0'; document.body.appendChild(renderer.domElement);
+const label=document.createElement('div');
+Object.assign(label.style,{position:'absolute',top:'4%',left:'5%',color:'#d4eaff',fontFamily:'sans-serif',fontSize:`${Math.max(10,Math.round(cfg.width*.035))}px`,letterSpacing:'0.1em',textShadow:'0 2px 6px #000'});
+label.textContent='AI VOICE · KOKORO';document.body.appendChild(label);
+const captions=document.createElement('div');
+Object.assign(captions.style,{position:'absolute',bottom:'14%',left:'5%',right:'5%',textAlign:'center',fontFamily:'sans-serif',fontWeight:'bold',fontSize:`${Math.max(16,Math.round(cfg.width*.09))}px`,color:'#fff',textShadow:'0 2px 8px #000,0 0 3px #000'});
+document.body.appendChild(captions);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x060b18);
+const camera=new THREE.PerspectiveCamera(40,cfg.width/cfg.height,.1,100);
+const pmrem=new THREE.PMREMGenerator(renderer);
+if(cfg.hdr) {
+  const hdr=await new RGBELoader().loadAsync(cfg.hdr); scene.environment=pmrem.fromEquirectangular(hdr).texture; hdr.dispose();
+} else scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.MeshStandardMaterial({color:0x202c40,roughness:.42,metalness:.35}));
+floor.rotation.x=-Math.PI/2; floor.position.y=-1.5; floor.receiveShadow=true; scene.add(floor);
+const knot=new THREE.Mesh(new THREE.TorusKnotGeometry(1,.34,128,16,2,3),new THREE.MeshStandardMaterial({color:0xe3a749,metalness:.82,roughness:.2}));
+knot.castShadow=true; knot.receiveShadow=true; scene.add(knot);
+const orb=new THREE.Mesh(new THREE.SphereGeometry(.35,32,24),new THREE.MeshStandardMaterial({color:0x69d9e5,metalness:.5,roughness:.22})); orb.castShadow=true; scene.add(orb);
+const key=new THREE.DirectionalLight(0xffedc8,4); key.position.set(3,7,5); key.castShadow=true; key.shadow.mapSize.set(1024,1024); key.shadow.camera.left=-8; key.shadow.camera.right=8; key.shadow.camera.top=8; key.shadow.camera.bottom=-8; scene.add(key);
+const fill=new THREE.PointLight(0x2378ff,40,20); fill.position.set(-4,2,1); scene.add(fill);
+const composer=new EffectComposer(renderer); composer.addPass(new RenderPass(scene,camera));
+composer.addPass(new BokehPass(scene,camera,{focus:7,aperture:.00006,maxblur:.004})); composer.addPass(new OutputPass());
+window.renderFrame=(frame)=>{
+ const t=frame/cfg.fps; const all=cfg.captions||[]; let lo=0,hi=all.length; while(lo<hi){const mid=(lo+hi)>>1; if(all[mid].start<=t)lo=mid+1;else hi=mid;} const cue=lo>0&&t<all[lo-1].end?all[lo-1]:null; captions.textContent=cue?cue.text:''; knot.rotation.set(.23+t*.35,t*.52,.08+t*.12);
+ orb.position.set(2.2*Math.cos(t*.8),.35+.45*Math.sin(t*1.4),2.2*Math.sin(t*.8));
+ camera.position.set(6.0*Math.sin(t*.22),2.2+.35*Math.sin(t*.4),6.0*Math.cos(t*.22)); camera.lookAt(0,0,0);
+ composer.render();
+};
+window.RENDER_READY=true;
