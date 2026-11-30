@@ -36,3 +36,6 @@ SYSTEM_CHECK_WORKDIR/
 
 # Local isolated Python environment
 .venv/
+
+# Private transient Arena artifacts
+.arena/

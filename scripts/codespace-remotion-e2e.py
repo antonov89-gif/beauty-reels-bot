@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='arena-remotion-e2e-') as d:
   if not browser or not all(data.get(k,False) for k in ('renderer','bundler','react','remotion')):
    emit('render_attempted',False);raise SystemExit(0)
   # Static synthetic React composition, never loads project data or remote resources.
-  (p/'entry.js').write_text("""const React=require('react'); const {registerRoot,Composition,AbsoluteFill,useCurrentFrame}=require('remotion');
+  (p/'entry.js').write_text("""import React from 'react'; import {registerRoot,Composition,AbsoluteFill,useCurrentFrame} from 'remotion';
 function Clip(){const f=useCurrentFrame();return React.createElement(AbsoluteFill,{style:{background:'#09243c',display:'flex',alignItems:'center',justifyContent:'center'}},React.createElement('div',{style:{width:80,height:80,background:'#4de8ff',transform:`rotate(${f*15}deg) translateX(${f*2}px)`}}));}
 function Root(){return React.createElement(Composition,{id:'Synthetic',component:Clip,durationInFrames:12,fps:12,width:160,height:284});}registerRoot(Root);
 """)
