@@ -1,0 +1,12 @@
+# Four-skill acceptance and deployment
+
+This branch integrates the pinned skill files into the current Arena base without changing production state. No global duplicate copies or server restart are needed if the real project checkout is recognized by OpenCode.
+
+1. Reconcile and merge this branch into the actual project's working tree, preserving local uncommitted changes and any newer Arena commits. Never overwrite live files or use a destructive checkout. Check for global skill name collisions and verify native discovery in the correct project directory.
+2. Run `python3 scripts/studio/verify_added_skills.py` for actual router and file checks, then `python3 scripts/studio/verify_added_skills.py --opencode` for native discovery. The latter fails closed if content identity is not verified. Do not claim task success from discovery.
+3. Ponytail: use Full mode on a disposable small coding task, run its tests, review the actual diff for unnecessary dependencies and preservation of behavior. Only a verified free model with explicit authorization for the test; no automatic fallback.
+4. Find Skills: inspect installed CLI/cache and source; use a pinned, approved CLI or public skills.sh search for a generic query such as Remotion. Demonstrate nonempty genuine search results with source links. Do not install discovered skills automatically.
+5. Unslop: audit and improve a local synthetic HTML fixture; test accessibility, verify before/after visually in a properly isolated browser, run script syntax checks. Never bypass Chromium sandbox or expose private files. Browser execution remains blocked until isolation is verified. Story video is optional, not a condition for design-only use.
+6. Agent Reach: verify whether the original CLI already exists. If absent, review pinned upstream source/dependencies before separate installation in a credential-free isolated environment. Start only with an anonymous public-web GitHub read of a known public README; verify text and source URL. No setup, login, cookie transfer, browser channels or paid keys. No fabricated results. Verify YouTube subtitle capability separately on a public video; metadata alone is insufficient.
+
+Report each as CONFIGURED / DISCOVERED / FUNCTIONAL / BLOCKED, with evidence and exact blocker. No paid API, new Codespace, public port, background daemon, or automatic start. Run inside the existing Codespace only when it is Available and the December quota has been confirmed. Preserve render checkpoints and running jobs.

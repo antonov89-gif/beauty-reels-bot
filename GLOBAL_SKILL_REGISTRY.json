@@ -1,9 +1,9 @@
 {
   "version": "8.2.0",
-  "updated": "2026-11-30",
+  "updated": "2026-12-01",
   "canonical_dir": ".agents/skills",
   "claude_dir": ".claude/skills",
-  "note": "Canonical skills live in .agents/skills. .claude/skills holds thin adapters only (no content duplication). King-branch skills (33, incl. authenticity-check, youtube-cinematic-dna, video-dna-analyzer) are referenced, not copied.",
+  "note": "Canonical skills live in .agents/skills. .claude/skills holds thin adapters only (no content duplication). King-branch skills (33, incl. authenticity-check, youtube-cinematic-dna, video-dna-analyzer) are referenced, not copied. Agent Reach king-export is historical; current canonical entry is .agents/skills/agent-reach. Runtime not verified.",
   "skills": [
     {
       "name": "master-orchestrator",
@@ -144,6 +144,34 @@
       "domain": "memory",
       "status": "implemented",
       "lazy": true
+    },
+    {
+      "name": "find-skills",
+      "path": ".agents/skills/find-skills/SKILL.md",
+      "domain": "discovery",
+      "status": "configured-only",
+      "lazy": true
+    },
+    {
+      "name": "ponytail",
+      "path": ".agents/skills/ponytail/SKILL.md",
+      "domain": "engineering",
+      "status": "configured-only",
+      "lazy": true
+    },
+    {
+      "name": "unslop",
+      "path": ".agents/skills/unslop/SKILL.md",
+      "domain": "ui-design",
+      "status": "configured-only",
+      "lazy": true
+    },
+    {
+      "name": "agent-reach",
+      "path": ".agents/skills/agent-reach/SKILL.md",
+      "domain": "research",
+      "status": "configured-only",
+      "lazy": true
     }
   ],
   "existing_on_king_branch": [
@@ -224,6 +252,30 @@
       "stars": 152916,
       "pushed": "2026-11-26",
       "use": "pipeline-gate: SDD-style gates adapted (MIT), spec-kit CLI NOT installed"
+    },
+    {
+      "repo": "vercel-labs/skills",
+      "license": "MIT",
+      "revision": "281623211e5a315d8c60dc08bf5cd911c1d8fd46",
+      "use": "Original Find Skills instructions with mandatory local safety policy; CLI and live agent execution not verified."
+    },
+    {
+      "repo": "DietrichGebert/ponytail",
+      "license": "MIT",
+      "revision": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "use": "Pinned original skill plus local mandatory policy; live execution not verified."
+    },
+    {
+      "repo": "heydamir/unslop",
+      "license": "CC-BY-4.0",
+      "revision": "620163eedb3529d9cd23a3994ed8d287d06f760d",
+      "use": "Pinned original skill plus local mandatory policy; live execution not verified."
+    },
+    {
+      "repo": "Panniantong/Agent-Reach",
+      "license": "MIT",
+      "revision": "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+      "use": "Pinned original skill plus local mandatory policy; live execution not verified."
     }
   ],
   "kimi_factory": {
