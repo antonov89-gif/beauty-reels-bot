@@ -51,6 +51,7 @@ on:
           - routing-audit
           - objective-benchmark
           - factory-functional-audit
+          - blender-e2e
           - inspect-local-commit
           - local-checkpoint
           - private-video
@@ -485,6 +486,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective free-model benchmark::$report"
+
+      - name: Exercise offline Blender animation and ffmpeg mux
+        if: ${{ env.ACTION == 'blender-e2e' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 240 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-blender-e2e.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Offline Blender and ffmpeg E2E::$report"
 
       - name: Run offline tool and existing video measurements
         if: ${{ env.ACTION == 'factory-functional-audit' }}
