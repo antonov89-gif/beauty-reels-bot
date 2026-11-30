@@ -72,6 +72,7 @@ on:
           - tools-provenance
           - memory-schema
           - shared-memory-install
+          - shared-memory-verify
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -611,6 +612,20 @@ jobs:
           done <<< "$output"
           echo "::notice title=Shared reference installation::$report"
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+
+      - name: Verify shared snapshot and OpenCode file access
+        if: ${{ env.ACTION == 'shared-memory-verify' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 70 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/verify-shared-snapshot.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Shared reference verification::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
