@@ -108,6 +108,24 @@ try:
     s,ct,cd,b=req(4096,'/session');emit('session_list_status',s);emit('session_content_type',ct.split(';')[0])
     try:
         sessions=json.loads(b);emit('session_count',len(sessions) if isinstance(sessions,list) else 'unknown')
+        if isinstance(sessions,list):
+            counts={'lightning':0,'supervl':0,'ultra':0,'other':0};checked=0
+            for item in sessions[:12]:
+                if not isinstance(item,dict):continue
+                sid=item.get('id','');directory=item.get('directory','')
+                if not isinstance(sid,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',sid) or not isinstance(directory,str) or not directory.startswith('/'):continue
+                try:
+                    code,_,_,raw=req(4096,'/session/'+sid+'/message?limit=20&directory='+quote(directory,safe=''))
+                    if code!=200:continue
+                    messages=json.loads(raw);checked+=1
+                    for entry in messages if isinstance(messages,list) else []:
+                        info=entry.get('info',{}) if isinstance(entry,dict) else {};model=info.get('model',{});mid=info.get('modelID','') or (model.get('modelID','') if isinstance(model,dict) else '')
+                        if not mid:continue
+                        label='lightning' if mid=='nvidia/nemotron-3.5-lightning:free' else 'supervl' if mid=='nvidia/nemotron-3.5-super-vl:free' else 'ultra' if mid=='nvidia/nemotron-3-ultra-550b-a55b:free' else 'other';counts[label]+=1
+                except Exception:continue
+            emit('session_model_directories_checked',checked)
+            for label,count in counts.items():emit('session_messages_model_'+label,count)
+
         if isinstance(sessions,list) and sessions and re.fullmatch(r'[A-Za-z0-9_-]+',sessions[0].get('id','')):
             ss,sct,scd,_=req(4096,'/session/'+sessions[0]['id']);emit('existing_session_get_status',ss);emit('existing_session_content_type',sct.split(';')[0]);emit('existing_session_disposition',scd.split(';')[0] or 'none')
             directory=sessions[0].get('directory','')
