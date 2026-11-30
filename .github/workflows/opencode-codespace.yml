@@ -551,7 +551,7 @@ jobs:
           trap 'rm -rf "$fixture"' EXIT
           gh api repos/KhronosGroup/glTF-Sample-Assets/contents/Models/Fox/glTF-Binary/Fox.glb --jq .content | base64 -d > "$fixture/Fox.glb"
           echo 'd97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7  '"$fixture/Fox.glb" | sha256sum -c >/dev/null
-          output="$(tar -cf - scripts/codespace-director-run-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/sequence_assembly.py updates/v9_4_integration/blender_asset_stage.py updates/v9_4_integration/blender_asset_scene.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py -C "$fixture" Fox.glb | timeout 480 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-run.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-director-run-test.py"')"
+          output="$(tar -cf - scripts/codespace-director-run-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/scene_fork.py updates/v9_4_integration/sequence_assembly.py updates/v9_4_integration/blender_asset_stage.py updates/v9_4_integration/blender_asset_scene.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py -C "$fixture" Fox.glb | timeout 480 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-run.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-director-run-test.py"')"
           report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }

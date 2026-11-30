@@ -36,7 +36,7 @@ def run(job,state,save,scene_id,blender,ffmpeg,ffprobe):
  if root.is_symlink():raise ValueError('unsafe scene root')
  root.mkdir(mode=0o700,exist_ok=True);dest=root/scene_id;key='director_scene_'+scene_id
  script=Path(__file__).with_name('blender_asset_scene.py')
- identity=hashlib.sha256(json.dumps({'plan':record['sha256'],'scene':scene_id,'asset':asset['sha256'],'script':sha(script),'adapter':sha(Path(__file__)),'blender':sha(Path(blender)),'ffmpeg':sha(Path(ffmpeg)),'ffprobe':sha(Path(ffprobe))},sort_keys=True).encode()).hexdigest()
+ identity=hashlib.sha256(json.dumps({'scene':scene['specification'],'width':plan['width'],'height':plan['height'],'fps':plan['fps'],'asset':asset['sha256'],'script':sha(script),'adapter':sha(Path(__file__)),'blender':sha(Path(blender)),'ffmpeg':sha(Path(ffmpeg)),'ffprobe':sha(Path(ffprobe))},sort_keys=True).encode()).hexdigest()
  old=state['stages'].get(key)
  if old:
   out=inside(job,old['artifact'])

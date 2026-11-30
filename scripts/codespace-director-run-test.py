@@ -40,5 +40,14 @@ with tempfile.TemporaryDirectory(prefix='v94-director-run-') as d:
    emit('failure_category',re.sub('[^A-Za-z0-9_]+','_',reason)[:120]);raise ValueError('run')
   result=json.loads(r.stdout);emit('two_scenes_rendered',result.get('rendered')==2);emit('original_montage_created',result.get('assembly',{}).get('sequence')=='CREATED');emit('sequence_24_frames_decoded',result.get('assembly',{}).get('frames')==24 and result.get('assembly',{}).get('technical_decode')=='PASS')
   state=json.loads((job/'state.json').read_text());emit('both_rigs_moved',all(state['stages']['director_scene_'+x].get('pose_changed') is True for x in ('walk','run')))
-  r=run(args);out=json.loads(r.stdout) if r.returncode==0 else {};emit('both_scenes_and_sequence_reused',out.get('reused')==2 and out.get('assembly',{}).get('sequence')=='REUSED');emit('audio_and_creative_qa_verified',False)
+  r=run(args);out=json.loads(r.stdout) if r.returncode==0 else {};emit('both_scenes_and_sequence_reused',out.get('reused')==2 and out.get('assembly',{}).get('sequence')=='REUSED')
+  original=hashlib.sha256((job/'scene_sequence.mp4').read_bytes()).hexdigest();spec['scenes'][1]['animation'][0]['action']='Survey';revised_spec=p/'revised.json';revised_spec.write_text(json.dumps(spec));revised=p/'revised-job'
+  fork=run(['scene-fork','--source',str(job),'--job',str(revised),'--spec',str(revised_spec)]);f=json.loads(fork.stdout) if fork.returncode==0 else {};emit('revision_forked',f.get('reusable_scenes')==1 and f.get('new_or_changed_scenes')==1)
+  if fork.returncode:raise ValueError('fork')
+  revised_args=['scene-run','--job',str(revised),'--blender',bins[0],'--ffmpeg',bins[1],'--ffprobe',bins[2],'--openmontage',str(clean)];r=run(revised_args);out=json.loads(r.stdout) if r.returncode==0 else {};emit('only_changed_scene_rendered',out.get('rendered')==1 and out.get('reused')==1);emit('revised_sequence_created',out.get('assembly',{}).get('sequence')=='CREATED');emit('original_video_unchanged',hashlib.sha256((job/'scene_sequence.mp4').read_bytes()).hexdigest()==original)
+  if r.returncode:
+   try:reason=json.loads(r.stderr).get('reason','unknown')
+   except ValueError:reason='unknown'
+   emit('revision_failure_category',re.sub('[^A-Za-z0-9_]+','_',reason)[:120])
+  emit('audio_and_creative_qa_verified',False)
  except Exception as e:emit('test_error',type(e).__name__)

@@ -43,7 +43,7 @@ def preflight(job,state,plan):
   seconds=w.getnframes()/w.getframerate()
  duration=plan['total_frames']/plan['fps']
  if not math.isfinite(seconds) or seconds>duration+0.05:raise ValueError('voice exceeds sequence duration')
- cues=validate_subtitles(subtitle,duration)
+ cues=validate_subtitles(subtitle,min(duration,seconds))
  extras=[]
  for key in ('soundtrack','effects'):
   if key in req:

@@ -52,6 +52,7 @@ def main():
     restore=sub.add_parser('restore');restore.add_argument('--job',required=True);restore.add_argument('--kind',choices=['base','models'],required=True);restore.add_argument('--target',required=True);restore.add_argument('--allow-download',action='store_true')
     speech=sub.add_parser('speech');speech.add_argument('--job',required=True);speech.add_argument('--kokoro-model',required=True);speech.add_argument('--voice-bin',required=True);speech.add_argument('--whisper-model',required=True)
     director=sub.add_parser('scene-director');director.add_argument('--job',required=True);director.add_argument('--spec',required=True)
+    revision=sub.add_parser('scene-fork');revision.add_argument('--job',required=True);revision.add_argument('--source',required=True);revision.add_argument('--spec',required=True)
     render_scene=sub.add_parser('scene-render');render_scene.add_argument('--job',required=True);render_scene.add_argument('--scene',required=True);render_scene.add_argument('--blender',required=True);render_scene.add_argument('--ffmpeg',required=True);render_scene.add_argument('--ffprobe',required=True)
     run_scenes=sub.add_parser('scene-run');run_scenes.add_argument('--job',required=True);run_scenes.add_argument('--blender',required=True);run_scenes.add_argument('--openmontage',required=True);run_scenes.add_argument('--ffmpeg',required=True);run_scenes.add_argument('--ffprobe',required=True)
     assemble=sub.add_parser('scene-assemble');assemble.add_argument('--job',required=True);assemble.add_argument('--clips',required=True);assemble.add_argument('--openmontage',required=True);assemble.add_argument('--ffmpeg',required=True);assemble.add_argument('--ffprobe',required=True)
@@ -62,6 +63,9 @@ def main():
     c=sub.add_parser('montage');c.add_argument('--job',required=True);c.add_argument('--openmontage',required=True);c.add_argument('--python',required=True);c.add_argument('--ffmpeg',required=True);c.add_argument('--ffprobe',required=True)
     args=p.parse_args();job=Path(args.job).absolute()
     try:
+        if args.command=='scene-fork':
+            from scene_fork import fork
+            print(json.dumps(fork(args.source,job,args.spec),indent=2));return 0
         if args.command=='init':
             if not args.topic and not args.reference:raise ValueError('topic or reference required')
             if job.exists() or job.is_symlink():raise ValueError('job must be a new directory')
