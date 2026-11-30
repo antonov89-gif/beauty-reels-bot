@@ -34,3 +34,20 @@ for label,path in {'env':H/'.config/opencode-server.env','service':H/'.config/sy
  try:
   out(label+'_owner_is_user',path.stat().st_uid==os.getuid());out(label+'_symlink',path.is_symlink());out(label+'_mode_private',(path.stat().st_mode & 0o077)==0)
  except OSError:pass
+try:
+ r=subprocess.run(['systemctl','--user','show','opencode-guardian.service','--property=LoadState','--property=ActiveState','--property=SubState','--property=UnitFileState','--property=FragmentPath'],capture_output=True,text=True,timeout=5)
+ out('unit_show_exit',r.returncode)
+ for line in r.stdout.splitlines():
+  k,_,v=line.partition('=')
+  if k in {'LoadState','ActiveState','SubState','UnitFileState'} and len(v)<32 and all(c.isalnum() or c in '_-' for c in v):out('service_'+k.lower(),v)
+  if k=='FragmentPath':out('service_fragment_expected',v==str(H/'.config/systemd/user/opencode-guardian.service'))
+except Exception:pass
+try:
+ unit=(H/'.config/systemd/user/opencode-guardian.service').read_text(errors='replace')
+ for name,match in {'oneshot':'Type=oneshot','guardian':'opencode-guardian.sh','restart_always':'Restart=always','default_target':'WantedBy=default.target'}.items():out('unit_contains_'+name,match in unit)
+except OSError:pass
+try:
+ env=(H/'.config/opencode-server.env').read_text(errors='replace')
+ out('env_contains_project', 'OPENCODE_PROJECT_DIR=' in env);out('env_contains_password','OPENCODE_SERVER_PASSWORD=' in env)
+ out('env_mentions_missing_project','/workspaces/youtube-content-factory' in env)
+except OSError:pass
