@@ -44,7 +44,7 @@
 `.claude/settings.json` короля, `.agents/skills/hyperframes/`, копия king `authenticity-check`,
 `.mcp.json`, байты видео, `vendor/freellmapi`, `bin/start-freellmapi.sh`) и прогнан настоящий `apply.sh`:
 
-- apply rc=0 · **47/47 тестов OK** · guard удалений OK
+- apply rc=0 · **48/48 тестов OK** · guard удалений OK
 - `verify.sh`: **15 PASS / 0 FAIL**
 - Выжило всё Kimi-owned: `AGENTS.md` без изменений · `ASSETS.json` version=`kimi`, `index` сохранён,
   чужой SHA на месте · permissions=7 · plugins intact · PreToolUse=1 · `.mcp.json` без изменений ·
@@ -53,6 +53,14 @@
 - Skill union на чужой базе: `foreign_base_skills=["hyperframes"]`, `uncovered=[]` — Kimi-скилл определён
   как чужой и сохранён, а не помечен пропущенным
 - Итоговая контрольная сборка: 139 файлов в патче, `verify.sh` 15/15, 0 удалений
+
+### Прогон по маршруту bootstrap (реальная загрузка из публичной ветки)
+`transfer/bootstrap-in-factory.sh` выполнен на чистом стенде без каталога `transfer/`: пакет
+скачан с `codeload.github.com` (1016K), применён на ветке `unified-v8-final`:
+- rc=0 · **48/48 тестов OK** · `verify.sh` **15 PASS / 0 FAIL** · удалений 0
+- Kimi intact: `AGENTS.md`, байты видео, `ASSETS.json` (version=kimi, index, чужой SHA),
+  permissions=7, plugins=2, PreToolUse=1, `.mcp.json` (playwright + vidIQ с `${VIDIQ_KEY}`)
+- Два чужих скилла базы (`hyperframes`, `factory-3d`) определены как `foreign_base_skills` и сохранены
 
 Это доказывает **механизм**, а не содержимое настоящего factory.
 
@@ -70,6 +78,7 @@
 | 8 | Вендорный Simcraft падал на `drawtext` (статический FFmpeg) | Листы опциональны, `breakdown.json/md` пишутся всегда; пропуск логируется честно | analyze PASS |
 | 9 | Хеш-пиннинг **volatile** артефактов (`AUTOACTIVATE.json` с таймстемпом) давал ложный MISMATCH на чужой базе | Список `VOLATILE`: для них контракт — наличие, не содержимое | 2 теста: регенерация → PASS, реальный дрейф → FAIL |
 | 10 | Относительные пути резолвились от CWD → `add_asset`/`verify_assets` ломались при запуске из другой директории | `resolve()`: относительные пути всегда от корня репозитория | прогон `verify-assets` из `/tmp` → PASS |
+| 12 | Тесты были привязаны к базе Arena: требовали `firecrawl` в `.mcp.json` и писали в чужой `ASSETS.json` | MCP-тест проверяет инвариант (парсится + нет plaintext-ключей + `${VAR}`-плейсхолдеры) на любой базе; memory-тест изолирован в temp-root + отдельный read-only тест реестра | прогон bootstrap на стенде: 48/48 OK |
 | 11 | Skill union считал скиллы чужой базы (Kimi `hyperframes`) «непокрытыми» → падение тестов на factory | Определение arena-authored по маркеру; чужие → `foreign_base_skills`, сохраняются как есть | тест на стенде + симуляция |
 
 ## 4. Механизм восстановления без полной переустановки
@@ -115,8 +124,11 @@ HyperFrames, 2D/3D библиотеки, производственные шаб
 
 ## 7. Следующие шаги
 
-1. Дать Arena-токену доступ к `youtube-content-factory` (или выполнить перенос на стороне Kimi:
-   `bash transfer/bootstrap-in-factory.sh` → `bash transfer/verify.sh` → review → commit → push ветки).
+1. **Маршрут A (без доступа Arena):** на хосте с factory выполнить
+   `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8` → `bash transfer/verify.sh`
+   → review `git status` / `git diff --stat` → commit → push ветки. Аппликатор не коммитит и не пушит сам.
+   **Маршрут B:** выдать Arena-интеграции доступ к `youtube-content-factory`
+   (Settings → Applications → Arena → Repository access) — тогда перенос выполню я в отдельной ветке.
 2. Внутри factory: `python3 scripts/studio/recover.py --report` → закрыть BLOCKED-компоненты
    (RTK, HyperFrames, FreeLLMAPI, OpenCode) без переустановки.
 3. `skill_union.py` заполнит kimi-placeholders реальными путями factory; `autoactivate.py --session-start`

@@ -26,8 +26,8 @@
     {
       "date": "2026-11-30",
       "item": "UNIFIED CONTENT FACTORY V8.0 — KIMI BASE transfer",
-      "checks": "47 unittest PASS (3x deterministic); simulated Kimi factory apply rc=0 with 47 tests OK; verify.sh 15 PASS/0 FAIL; idempotent re-run; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skill detection; secret scan clean",
-      "result": "MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
+      "checks": "48 unittest PASS (deterministic); simulated Kimi factory via local package AND codeload bootstrap: apply rc=0, 48/48 OK; verify.sh 15 PASS/0 FAIL; idempotent; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skills preserved; secret scan clean",
+      "result": "TRANSFER MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
       "paid_spend": 0
     }
   ]

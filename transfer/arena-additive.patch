@@ -3107,13 +3107,13 @@ index 0000000..2592a6a
 +}
 diff --git a/AUTOACTIVATE.json b/AUTOACTIVATE.json
 new file mode 100644
-index 0000000..35f9d5f
+index 0000000..3ee5fc3
 --- /dev/null
 +++ b/AUTOACTIVATE.json
 @@ -0,0 +1,283 @@
 +{
 +  "version": "8.1.0",
-+  "generated": "2026-11-30T01:22:06Z",
++  "generated": "2026-11-30T01:22:08Z",
 +  "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
 +  "always_on": [
 +    "session_start"
@@ -4019,7 +4019,7 @@ index 0000000..2abdd3f
 +}
 diff --git a/QUALITY_HISTORY.json b/QUALITY_HISTORY.json
 new file mode 100644
-index 0000000..ff56c14
+index 0000000..d062e2e
 --- /dev/null
 +++ b/QUALITY_HISTORY.json
 @@ -0,0 +1,34 @@
@@ -4051,21 +4051,21 @@ index 0000000..ff56c14
 +    {
 +      "date": "2026-11-30",
 +      "item": "UNIFIED CONTENT FACTORY V8.0 — KIMI BASE transfer",
-+      "checks": "47 unittest PASS (3x deterministic); simulated Kimi factory apply rc=0 with 47 tests OK; verify.sh 15 PASS/0 FAIL; idempotent re-run; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skill detection; secret scan clean",
-+      "result": "MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
++      "checks": "48 unittest PASS (deterministic); simulated Kimi factory via local package AND codeload bootstrap: apply rc=0, 48/48 OK; verify.sh 15 PASS/0 FAIL; idempotent; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skills preserved; secret scan clean",
++      "result": "TRANSFER MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
 +      "paid_spend": 0
 +    }
 +  ]
 +}
 diff --git a/RECOVERY_REPORT.json b/RECOVERY_REPORT.json
 new file mode 100644
-index 0000000..a779f90
+index 0000000..c13aaae
 --- /dev/null
 +++ b/RECOVERY_REPORT.json
 @@ -0,0 +1,102 @@
 +{
 +  "version": "8.1.0",
-+  "generated": "2026-11-30T01:22:07Z",
++  "generated": "2026-11-30T01:22:10Z",
 +  "mode": "report",
 +  "summary": {
 +    "present": 9,
@@ -4224,7 +4224,7 @@ index 0000000..17256dd
 +never print/commit keys · anything unverified = NOT VERIFIED, never PASS.
 diff --git a/SESSION_STATE.json b/SESSION_STATE.json
 new file mode 100644
-index 0000000..947d1ba
+index 0000000..a2150af
 --- /dev/null
 +++ b/SESSION_STATE.json
 @@ -0,0 +1,46 @@
@@ -4260,8 +4260,8 @@ index 0000000..947d1ba
 +    "22_youtube_pack": "todo",
 +    "23_learn": "todo"
 +  },
-+  "last_completed": "V8.1 Kimi-base transfer package proven end-to-end on simulated factory: apply rc=0, 47/47 tests OK, verify 15/15, idempotent, 0 deletions, Kimi-owned intact; 11 defects fixed",
-+  "next_action": "Run transfer/bootstrap-in-factory.sh inside youtube-content-factory (needs owner access), then recover.py --report to close RTK/HyperFrames/FreeLLMAPI/OpenCode",
++  "last_completed": "V8.1 Kimi-base transfer proven by two routes (local package + codeload bootstrap) on simulated factory: apply rc=0, 48/48 tests OK, verify 15/15, idempotent, 0 deletions, Kimi-owned intact; 12 defects fixed",
++  "next_action": "Route A: run transfer/bootstrap-in-factory.sh inside youtube-content-factory; Route B: grant Arena access to the factory repo so the transfer can be pushed directly",
 +  "paid_spend_this_session": 0,
 +  "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths.",
 +  "base_repo": "antonov89-gif/youtube-content-factory@main (Kimi) — MAIN",
@@ -4868,10 +4868,10 @@ index 0000000..fdd7a73
 \ No newline at end of file
 diff --git a/TOOL_STATUS.json b/TOOL_STATUS.json
 new file mode 100644
-index 0000000..8f18b60
+index 0000000..711e649
 --- /dev/null
 +++ b/TOOL_STATUS.json
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,192 @@
 +{
 +  "version": "8.1.0",
 +  "updated": "2026-11-30",
@@ -5015,7 +5015,7 @@ index 0000000..8f18b60
 +    {
 +      "name": "transfer/apply.sh (factory applier)",
 +      "status": "INSTALLED AND TESTED",
-+      "evidence": "simulated Kimi base: apply rc=0, 47/47 tests OK, verify.sh 15 PASS/0 FAIL, idempotent 2nd run, 0 deletions, Kimi-owned files byte-intact"
++      "evidence": "simulated Kimi base: apply rc=0, 48/48 tests OK, verify.sh 15 PASS/0 FAIL, idempotent 2nd run, 0 deletions, Kimi-owned files byte-intact, 2 foreign base skills preserved"
 +    },
 +    {
 +      "name": "transfer/verify.sh",
@@ -5056,6 +5056,11 @@ index 0000000..8f18b60
 +      "name": "RTK / HyperFrames / OpenCode / FreeLLMAPI server",
 +      "status": "NOT VERIFIED",
 +      "evidence": "Kimi cloud-only; verify inside factory via recover.py --report"
++    },
++    {
++      "name": "transfer/bootstrap-in-factory.sh (codeload route)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "ran on clean sim factory: downloaded 1016K package, apply rc=0, 48/48 tests OK, verify 15/15, 0 deletions, Kimi-owned intact"
 +    }
 +  ]
 +}
@@ -5223,10 +5228,10 @@ index 0000000..de5cc14
 +5. FreeLLMAPI up → router READY → Code Mode в проде.
 diff --git a/docs/KIMI_BASE_TRANSFER.md b/docs/KIMI_BASE_TRANSFER.md
 new file mode 100644
-index 0000000..ed20d5f
+index 0000000..c1c719d
 --- /dev/null
 +++ b/docs/KIMI_BASE_TRANSFER.md
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,143 @@
 +# UNIFIED CONTENT FACTORY V8.0 — KIMI BASE: аудит и перенос
 +
 +Дата: 2026-11-30 · Ветка Arena: `arena/756cdc9f-beauty-reels-bot` · База: `youtube-content-factory@main` (Kimi)
@@ -5273,7 +5278,7 @@ index 0000000..ed20d5f
 +`.claude/settings.json` короля, `.agents/skills/hyperframes/`, копия king `authenticity-check`,
 +`.mcp.json`, байты видео, `vendor/freellmapi`, `bin/start-freellmapi.sh`) и прогнан настоящий `apply.sh`:
 +
-+- apply rc=0 · **47/47 тестов OK** · guard удалений OK
++- apply rc=0 · **48/48 тестов OK** · guard удалений OK
 +- `verify.sh`: **15 PASS / 0 FAIL**
 +- Выжило всё Kimi-owned: `AGENTS.md` без изменений · `ASSETS.json` version=`kimi`, `index` сохранён,
 +  чужой SHA на месте · permissions=7 · plugins intact · PreToolUse=1 · `.mcp.json` без изменений ·
@@ -5282,6 +5287,14 @@ index 0000000..ed20d5f
 +- Skill union на чужой базе: `foreign_base_skills=["hyperframes"]`, `uncovered=[]` — Kimi-скилл определён
 +  как чужой и сохранён, а не помечен пропущенным
 +- Итоговая контрольная сборка: 139 файлов в патче, `verify.sh` 15/15, 0 удалений
++
++### Прогон по маршруту bootstrap (реальная загрузка из публичной ветки)
++`transfer/bootstrap-in-factory.sh` выполнен на чистом стенде без каталога `transfer/`: пакет
++скачан с `codeload.github.com` (1016K), применён на ветке `unified-v8-final`:
++- rc=0 · **48/48 тестов OK** · `verify.sh` **15 PASS / 0 FAIL** · удалений 0
++- Kimi intact: `AGENTS.md`, байты видео, `ASSETS.json` (version=kimi, index, чужой SHA),
++  permissions=7, plugins=2, PreToolUse=1, `.mcp.json` (playwright + vidIQ с `${VIDIQ_KEY}`)
++- Два чужих скилла базы (`hyperframes`, `factory-3d`) определены как `foreign_base_skills` и сохранены
 +
 +Это доказывает **механизм**, а не содержимое настоящего factory.
 +
@@ -5299,6 +5312,7 @@ index 0000000..ed20d5f
 +| 8 | Вендорный Simcraft падал на `drawtext` (статический FFmpeg) | Листы опциональны, `breakdown.json/md` пишутся всегда; пропуск логируется честно | analyze PASS |
 +| 9 | Хеш-пиннинг **volatile** артефактов (`AUTOACTIVATE.json` с таймстемпом) давал ложный MISMATCH на чужой базе | Список `VOLATILE`: для них контракт — наличие, не содержимое | 2 теста: регенерация → PASS, реальный дрейф → FAIL |
 +| 10 | Относительные пути резолвились от CWD → `add_asset`/`verify_assets` ломались при запуске из другой директории | `resolve()`: относительные пути всегда от корня репозитория | прогон `verify-assets` из `/tmp` → PASS |
++| 12 | Тесты были привязаны к базе Arena: требовали `firecrawl` в `.mcp.json` и писали в чужой `ASSETS.json` | MCP-тест проверяет инвариант (парсится + нет plaintext-ключей + `${VAR}`-плейсхолдеры) на любой базе; memory-тест изолирован в temp-root + отдельный read-only тест реестра | прогон bootstrap на стенде: 48/48 OK |
 +| 11 | Skill union считал скиллы чужой базы (Kimi `hyperframes`) «непокрытыми» → падение тестов на factory | Определение arena-authored по маркеру; чужие → `foreign_base_skills`, сохраняются как есть | тест на стенде + симуляция |
 +
 +## 4. Механизм восстановления без полной переустановки
@@ -5344,8 +5358,11 @@ index 0000000..ed20d5f
 +
 +## 7. Следующие шаги
 +
-+1. Дать Arena-токену доступ к `youtube-content-factory` (или выполнить перенос на стороне Kimi:
-+   `bash transfer/bootstrap-in-factory.sh` → `bash transfer/verify.sh` → review → commit → push ветки).
++1. **Маршрут A (без доступа Arena):** на хосте с factory выполнить
++   `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8` → `bash transfer/verify.sh`
++   → review `git status` / `git diff --stat` → commit → push ветки. Аппликатор не коммитит и не пушит сам.
++   **Маршрут B:** выдать Arena-интеграции доступ к `youtube-content-factory`
++   (Settings → Applications → Arena → Repository access) — тогда перенос выполню я в отдельной ветке.
 +2. Внутри factory: `python3 scripts/studio/recover.py --report` → закрыть BLOCKED-компоненты
 +   (RTK, HyperFrames, FreeLLMAPI, OpenCode) без переустановки.
 +3. `skill_union.py` заполнит kimi-placeholders реальными путями factory; `autoactivate.py --session-start`
