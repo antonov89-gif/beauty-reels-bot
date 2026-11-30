@@ -1,0 +1,10 @@
+{
+  "version": "8.0.0",
+  "assets": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
+      "bytes": 3889
+    }
+  ]
+}

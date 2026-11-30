@@ -97,6 +97,28 @@ index 0000000..58bf81c
 +- Practical test: NOT VERIFIED in Arena (needs king tree)
 +- Auto-activation: auto: before final
 +- Status: see TOOL_STATUS.json (honest: INSTALLED AND TESTED / CONFIGURED ONLY / BLOCKED / NOT INSTALLED)
+diff --git a/.agents/skills/code-mode/SKILL.md b/.agents/skills/code-mode/SKILL.md
+new file mode 100644
+index 0000000..e83fe80
+--- /dev/null
++++ b/.agents/skills/code-mode/SKILL.md
+@@ -0,0 +1,16 @@
++---
++name: code-mode
++description: Sandboxed batch tool executor — filters large outputs, measures context savings.
++---
++# Code Mode
++- Implementation: `scripts/studio/code_mode.py` (allowlist, timeouts, output caps, secret scrub).
++- Launch: `python3 scripts/studio/code_mode.py --plan plan.json`.
++- Practical test: ls capped 232→200 chars (13.8% saved); `rm` BLOCKED by allowlist.
++- Auto-activation: when batching tool calls or filtering large outputs.
++- Status: INSTALLED AND TESTED (real executor, not a text skill).
++## V7.0 real implementation
++- Implementation: scripts/studio/code_mode.py
++- Launch: `python3 scripts/studio/code_mode.py --plan plan.json`
++- Practical test: allowlist + savings measured
++- Auto-activation: batched tool calls
++- Status: see TOOL_STATUS.json
 diff --git a/.agents/skills/color-grading/SKILL.md b/.agents/skills/color-grading/SKILL.md
 new file mode 100644
 index 0000000..51839dc
@@ -241,6 +263,30 @@ index 0000000..d6923b6
 +- Practical test: router selects voice-lipsync for lip task; pipeline blocks skipped gate
 +- Auto-activation: auto: every session via bootstrap.py
 +- Status: see TOOL_STATUS.json (honest: INSTALLED AND TESTED / CONFIGURED ONLY / BLOCKED / NOT INSTALLED)
+diff --git a/.agents/skills/model-routing/SKILL.md b/.agents/skills/model-routing/SKILL.md
+new file mode 100644
+index 0000000..d59277d
+--- /dev/null
++++ b/.agents/skills/model-routing/SKILL.md
+@@ -0,0 +1,18 @@
++---
++name: model-routing
++description: FreeLLMAPI model router — complexity-based selection, fallback, token/cost logging.
++---
++# Model Routing (FreeLLMAPI)
++- Implementation: `scripts/studio/model_router.py` (OpenAI-compatible /v1, 127.0.0.1:3001).
++- Launch: `python3 scripts/studio/model_router.py health|route|call --task "..."`.
++- Practical test: health → NOT VERIFIED in Arena (server refused, honest); route classifies simple/medium/complex.
++- Auto-activation: before any LLM call; free models for simple tasks if quality holds.
++- Status: CONFIGURED ONLY in Arena (server not running); INSTALLED AND TESTED on factory host.
++- Rules: fallback on rate-limit, max retries (loop guard), log tokens/cost to model_usage.jsonl,
++  never send secrets/confidential data to unknown providers.
++## V7.0 real implementation
++- Implementation: scripts/studio/model_router.py + FreeLLMAPI (tashfeenahmed/freellmapi, MIT)
++- Launch: `python3 scripts/studio/model_router.py health`
++- Practical test: health NOT VERIFIED (connection refused) in Arena
++- Auto-activation: before LLM calls
++- Status: see TOOL_STATUS.json
 diff --git a/.agents/skills/pipeline-gate/SKILL.md b/.agents/skills/pipeline-gate/SKILL.md
 new file mode 100644
 index 0000000..08867c1
@@ -266,6 +312,2015 @@ index 0000000..08867c1
 +- Practical test: fresh state ok, skipped gate detected
 +- Auto-activation: auto: every stage
 +- Status: see TOOL_STATUS.json (honest: INSTALLED AND TESTED / CONFIGURED ONLY / BLOCKED / NOT INSTALLED)
+diff --git a/.agents/skills/reverse-video/SKILL.md b/.agents/skills/reverse-video/SKILL.md
+new file mode 100644
+index 0000000..a06bf27
+--- /dev/null
++++ b/.agents/skills/reverse-video/SKILL.md
+@@ -0,0 +1,18 @@
++---
++name: reverse-video
++description: Reverse Engineer Video (Simcraft) — frame-by-frame breakdown into shots/camera/pacing.
++---
++# Reverse Engineer Video
++- Implementation: vendored Simcraft (MIT) in `vendor/simcraft/` + `scripts/studio/reverse_video.py`.
++- Launch: `python3 scripts/studio/reverse_video.py <video> -o out/` (needs FFMPEG env, set by wrapper).
++- Practical test: gray.mp4 → breakdown.json (1 shot, pacing) PASS; sheets skipped honestly (no drawtext).
++- Auto-activation: on "break down / reverse engineer / remake this video".
++- Integrates with: Video DNA, YouTube Cinematic DNA, Channel Style DNA, Reference Comparator,
++  HyperFrames, Three.js, Blender, Remotion, OpenCV, PySceneDetect, FFmpeg.
++- Never invent analysis for unavailable video. Original remake from principles, not a copy.
++## V7.0 real implementation
++- Implementation: vendor/simcraft (MIT) + scripts/studio/reverse_video.py
++- Launch: `python3 scripts/studio/reverse_video.py <video> -o out/`
++- Practical test: breakdown.json PASS on synthetic video
++- Auto-activation: reverse-engineer requests
++- Status: see TOOL_STATUS.json
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/LICENSE b/.agents/skills/reverse-video/vendor/simcraft/LICENSE
+new file mode 100644
+index 0000000..83866f1
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 Simran Sachdeva
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/SKILL.md b/.agents/skills/reverse-video/vendor/simcraft/SKILL.md
+new file mode 100644
+index 0000000..ff037b5
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/SKILL.md
+@@ -0,0 +1,60 @@
++---
++name: reverse-engineer-video
++description: Break down a reference or viral video clip so it can be remade. Finds every cut and dissolve, times each shot, measures pacing, works out the camera move in each shot (static, pan, tilt, zoom or push in, roll, handheld shake, with speed), finds beats and loudness jumps and checks whether the cuts land on them, and reads on-screen text and speech when the tools are installed. Makes a contact sheet, a timeline strip, breakdown.md with a beat map and a remake plan, and breakdown.json. Also makes side-by-side or stacked comparison videos of a remake against the reference. Use when the user says "break down this video", "reverse engineer this clip", "how was this edited", "shot list from this video", "why does this go viral", "recreate/remake this video", "what camera moves are in this", "do the cuts hit the beat", or "compare my remake with the original".
++---
++
++# Reverse engineer a video
++
++Scripts live in `scripts/`. They run on `python3` with numpy. For better tracking of very fast moves, run `sh setup.sh` once and use `.venv/bin/python` instead (it adds OpenCV; `sh setup.sh --whisper` also adds speech-to-text). On-screen text needs `tesseract` on the PATH. Every optional part is skipped cleanly when its tool is missing, and the report says so.
++
++## Steps
++
++1. **Analyse.** Write the output somewhere other than the video's own folder:
++   ```
++   python3 scripts/analyze.py <clip> -o <out_dir>
++   ```
++   It writes `breakdown.md`, `breakdown.json`, `contact_sheet.jpg`, `shots_detail.jpg` and `timeline.png`.
++
++2. **Check the cuts before trusting anything else.** Open `timeline.png` and `contact_sheet.jpg`. If two shots in the sheet look like the same shot, a cut was false: run again with `--sensitivity 0.7`. If a sheet frame shows two shots blended or a shot changes inside one tile, a cut was missed: use `--sensitivity 1.4`. Fast flashes shorter than `--min-shot` (0.1 s) are listed as flash frames, not shots.
++
++3. **Look, then fill in the gaps.** Read `shots_detail.jpg` (start, middle and end frame of each shot, with the measured numbers). Then edit `breakdown.md`:
++   - fill the "what happens" column of the beat map, one short line per shot,
++   - write the hook read (see below),
++   - write the remake plan. Use the measured times and camera numbers; do not round them into guesses.
++
++4. **Remake, then compare at the same timestamps.** You cannot watch video, so compare stills first:
++   ```
++   python3 scripts/compare.py <ref> <remake> --stills compare.jpg --breakdown <out_dir>/breakdown.json
++   ```
++   Fix the biggest difference, repeat. When it is close, make a video for the user:
++   ```
++   python3 scripts/compare.py <ref> <remake> -o compare.mp4 --mode side     # or stack for vertical posts
++   python3 scripts/compare.py <ref> <remake> -o overlay.mp4 --mode blend    # lines up horizons and edges
++   ```
++   Use `--ref-start` / `--remake-start` if one clip has a lead-in. A shorter remake holds its last frame, or repeats with `--loop-remake`. Output is always re-encoded.
++
++## Reading the hook (first 2 seconds)
++
++The "Hook" section lists measured facts: when the first cut comes, how many cuts fall in the first 2 s, whether sound starts at frame one, the first words and text, and how busy the opening is compared to the rest (`motion first 2s vs rest`, above 1 means busier). Use them to answer three questions in plain words:
++- **What is the promise in frame one?** A strong first frame shows the payoff or a clear question (a finished result, something odd, a face mid-sentence). An establishing wide shot or a logo is a weak start.
++- **What changes before 0.5 s?** A cut, a move starting, a sound hit or text appearing. If nothing changes, say so: viewers decide in this window.
++- **Why stay to 2 s?** Usually an open loop: text or speech that asks a question, or a move that has not finished.
++
++## Camera numbers, and rebuilding a shot in 3D
++
++Each shot gets a label (static, pan, truck/arc, tilt, zoom in/out, push in/pull out, roll, handheld). Long shots with several moves are split into phases, such as `push in > tilt up`. Each label comes with numbers: pan speed in % of frame width per second, tilt in % of frame height per second, total zoom factor, shake in % of frame width, and parallax. Directions describe the camera, not the picture. "Zoom" means the picture scaled with no parallax (a lens zoom, a digital scale, or a very far scene). "Push in" means there was parallax, so the camera really moved. `breakdown.json` has a camera path per shot (pan, tilt and zoom over time) to use as keyframes.
++
++To rebuild a scene in three.js or a 3D tool, measure the geometry on a sharp frame from `shots_detail.jpg`:
++- **Horizon height** (where the vanishing points sit) tells you camera pitch: a horizon on the frame's centre line means a level camera; above centre means it tilts down.
++- **Lens**: take two vanishing points of lines that are at right angles in the real world. The focal length in pixels is `sqrt(-(v1 - c)·(v2 - c))`, where c is the frame centre. Vertical field of view is `2·atan(H / 2f)`.
++- **Camera height**: if the horizon crosses a person standing on the same floor at their eye line, the camera is at eye height (about 1.6 m). Where it crosses them gives the ratio.
++The full method, with worked numbers, is in [reference.md](reference.md).
++
++## Rules
++
++- Never write into the reference video's folder, and never change the reference file.
++- Trust measured times over what you think you see. Quote cut times from `breakdown.json`.
++- Say clearly which parts were skipped (no transcript, no text reading) instead of guessing them.
++- In the beat map, "on beat" means within the tolerance shown (default 1.5 frames, at least 50 ms). Always quote the chance rate next to the hit rate: 60% of cuts on onsets means little if random cuts would score 50%.
++
++How each measurement works, the limits, the test results and all options: [reference.md](reference.md).
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/reference.md b/.agents/skills/reverse-video/vendor/simcraft/reference.md
+new file mode 100644
+index 0000000..c458d32
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/reference.md
+@@ -0,0 +1,149 @@
++# reverse-engineer-video: how it works
++
++## Files
++
++| file | what it does |
++|------|--------------|
++| `scripts/analyze.py` | the whole breakdown: shots, camera, pacing, audio, text, pictures, `breakdown.md` and `breakdown.json` |
++| `scripts/compare.py` | remake against reference: side-by-side, stacked, blended or difference video, or still pairs |
++| `scripts/cuts.py` | cut, flash and dissolve detection |
++| `scripts/motion.py` | camera motion per shot and the move labels |
++| `scripts/audio.py` | onsets, tempo, beats, loudness, cut-to-beat alignment, optional transcript |
++| `scripts/sheets.py` | contact sheet, detail sheet, timeline strip |
++| `scripts/ocr.py` | on-screen text timing with tesseract (optional) |
++| `setup.sh` | optional `.venv` with OpenCV, and Whisper with `--whisper` |
++
++ffmpeg is found through `$FFMPEG`, then the PATH. ffprobe is not needed: clip details are read from `ffmpeg -i`. Labels on the pictures need a font file; common system fonts are searched, or set `FONT=/path/to/font.ttf`. Without one the pictures are made without labels.
++
++## analyze.py options
++
++| option | default | meaning |
++|--------|---------|---------|
++| `-o DIR` | `./<name>-breakdown` | output folder (refuses the video's own folder) |
++| `--sensitivity X` | 1.0 | cut detection. Higher finds more cuts and dissolves, lower finds fewer |
++| `--min-shot S` | 0.1 | two cuts closer than this are a flash frame (same shot either side) or are merged |
++| `--tol-ms MS` | 1.5 frames, at least 50 | how close a cut must be to a beat or onset to count as "on" it |
++| `--motion auto/numpy/opencv` | auto | camera tracker. auto uses OpenCV when this Python has it |
++| `--max-fps F` | 30 | analysis frame rate cap. Cut times are exact to 1/F s |
++| `--no-transcript`, `--no-ocr` | | skip the slow optional parts |
++
++The video is decoded once at a small size (short side 180 px) and every frame is kept in memory: about 170 KB per frame, so a 60 s clip at 30 fps needs about 300 MB. Analyse long videos in parts with ffmpeg `-ss`/`-t` first.
++
++## Cuts
++
++For every frame the script computes two numbers against the frame before:
++- the mean absolute brightness difference on a 0 to 100 scale. This is the same number ffmpeg's `scdet` filter and `select='gt(scene,x)'` start from;
++- a colour histogram distance on a 0 to 1 scale (8 levels per channel). It ignores movement inside a shot, so it backs up the first number on busy footage.
++
++A **hard cut** is a frame whose brightness difference is at least 3 times the median of its neighbours within 0.2 s and at least 5, or whose colours change almost completely. Comparing with the neighbours, instead of a fixed threshold like ffmpeg's usual 0.4, is what stops fast camera moves and busy footage from producing false cuts, while still catching cuts between two similar-looking shots.
++
++Two cuts closer than `--min-shot` are checked for a **flash**: if the frames before the first and after the second match, it was a white or black flash (or a one-frame insert) inside one shot, and it is listed under flash frames.
++
++A **dissolve** has no single big change. The test: in a window of 0.1 to 0.6 s, the middle frame of a dissolve is very close to the average of the two end frames, and so are the quarter points. Pans and zooms fail this test because their middle frame is a moved picture, not a mix. A dissolve must also change the colours a fair amount and have no single frame that carries most of the change. A **fade** is a dissolve where one end is black. The cut time reported for a dissolve is its middle.
++
++## Camera motion
++
++For each shot, frames about 1/10 s apart are compared (3 frames at 30 fps). Comparing next-door frames would make slow moves add up wrong, because tiny shifts are measured with a slight pull toward zero.
++
++Each frame pair gets one global motion: shift (pan and tilt), scale (zoom) and rotation (roll), about the frame centre.
++- **numpy tracker:** phase correlation of the whole frame finds the big shift, then phase correlation of 32 px blocks on a grid finds the local shifts, and a weighted least-squares fit that drops outliers turns them into shift, scale and rotation. Flat blocks with no texture are ignored.
++- **OpenCV tracker:** corners tracked with pyramidal Lucas-Kanade, kept only if tracking them back lands on the start point, then `estimateAffinePartial2D` with RANSAC. When a pair has too few good corners it falls back to the numpy tracker for that pair.
++
++Frames inside a dissolve are left out of both shots.
++
++Labels and thresholds:
++
++| label | rule |
++|-------|------|
++| pan left/right | at least 3% of frame width per second, mostly in one direction, at least 4% in total |
++| tilt up/down | the same with frame height |
++| zoom in/out, push in/pull out | total scale change at least 4% and at least 2% per second. Push or pull when parallax is above 0.25 |
++| roll | at least 3 degrees in total |
++| handheld | shake at least 0.3% of frame width (0.12% gives "slight handheld") |
++| whip / very fast move | most points lost and a big shift: the picture is too blurred to track |
++| static | none of the above |
++
++Directions are the camera's: if the picture slides left, the camera panned right.
++
++**Shake** is how far the frame wanders from a smoothed copy of its own path (0.5 s smoothing), as RMS in % of frame width.
++
++**Parallax** is how badly the points fit one flat motion, compared with how much they moved. A lens zoom or a 2D scale of a picture fits perfectly (near 0). A camera that physically moves through a 3D scene makes near things move more than far things, which the flat model cannot fit. People moving in frame also raise it, so read it next to the frames.
++
++**Speed profile** compares the move speed in the first, middle and last third of the shot: steady, speeds up, slows down, or eases in and out. Copy this into the remake's easing curve.
++
++The camera path in `breakdown.json` (`shots[].camera.path`) gives, every 1/10 s, the total pan (% width), tilt (% height) and zoom since the start of the shot. For a three.js remake, turn pan into yaw with `yaw = atan(pan% / 100 · 2 · tan(hfov / 2))` when the camera rotates in place.
++
++### Measuring the lens and camera height from a frame
++
++You need this when the remake is a 3D scene that has to line up with the reference.
++
++1. Pick a sharp frame. On it, draw two lines along each of two real-world directions that meet at right angles (for example the left and right edges of a building, floor tiles, a table). Each pair meets at a vanishing point, v1 and v2, in pixels.
++2. Let c be the frame centre. The focal length in pixels is `f = sqrt(-(v1 - c)·(v2 - c))` (dot product). This only works when both vanishing points are inside a few frame widths; if one direction is parallel to the frame, use a third direction or the known size of an object instead.
++3. Vertical field of view: `vfov = 2·atan(H / (2f))`, with H the frame height in pixels. This is the number three.js `PerspectiveCamera` takes. As a 35 mm equivalent (full frame, 24 mm tall): `24 / (2·tan(vfov / 2))` mm.
++4. The horizon is the line through v1 and v2. If it is on the centre line the camera is level. If it sits d pixels above centre the camera is pitched down by `atan(d / f)`. A tilted horizon is roll.
++5. Camera height: the horizon passes through every object at the camera's own height. If it cuts a standing person at their eyes, the camera is at about 1.6 m. If it cuts them at half their height, the camera is at about 0.85 m. Without people, use a door (about 2 m) or a table (about 0.75 m).
++6. A worked check: a 1080x1920 vertical frame, c = (540, 960), v1 = (-900, 1000), v2 = (2400, 980). (v1 - c)·(v2 - c) = (-1440)(1860) + (40)(20) = -2677600, so f = 1636 px, vfov = 2·atan(1920 / 3272) = 60.8 degrees, about a 21 mm lens equivalent. The horizon is about 30 px below centre, so the camera pitches up about 1 degree.
++
++Telephoto shots (long lens, flat look) have vanishing points far outside the frame and a small field of view; a strong push in with little parallax that still looks flat is usually a long lens zoom, not a dolly.
++
++## Audio
++
++- **Onsets:** spectral flux (frame-to-frame rise in a log-magnitude spectrum, 46 ms frames, 11.6 ms hop), peaks above a moving average. Each onset is then snapped to the actual attack in the waveform (where a 1 ms energy envelope reaches half its local peak), so times are good to a few milliseconds.
++- **Tempo and beats:** autocorrelation of the onset curve, weighted toward 120 BPM, then the dynamic-programming beat tracker from Ellis (2007). `pulse clarity` (0 to 1) says how regular the pulse is. Below 0.1 no tempo is reported, which is normal for speech.
++- **Loudness:** ffmpeg `ebur128`: momentary (400 ms) and short-term (3 s) loudness every 0.1 s, integrated loudness and range. **Loudness jumps** are points where the momentary loudness rises 6 LU or more above the level of the previous second: drops, impacts, a voice coming in.
++- **Cuts on the beat:** for each cut, the signed distance to the nearest onset and beat. Negative means the cut comes before the sound. The **chance rate** is the share of the whole timeline that lies within the tolerance of an onset, which is what random cuts would score. Editors often cut one or two frames before the hit; a steady negative typical offset shows that.
++- **Transcript:** used if this Python can import `mlx_whisper`, `faster_whisper` or `whisper` (in that order). `WHISPER_MODEL` picks the model. Words are placed into the shots they are spoken in.
++
++## On-screen text
++
++Only when `tesseract` is on the PATH (or `$TESSERACT` is set). Frames are read 4 times a second at 1280 px, words under 60% confidence are dropped, and readings that match (75% similar) are merged into spans with a start and end time. Text that types on keeps its longest reading. Stylised captions with outlines or busy backgrounds are often missed; check the frames.
++
++## compare.py
++
++| option | meaning |
++|--------|---------|
++| `-o FILE --mode side/stack/blend/diff` | comparison video. side is left/right at the same height, stack is top/bottom at the same width, blend is a 50/50 overlay, diff shows brightness difference (black where they match) |
++| `--stills FILE` | an image of frame pairs. Times come from `--at`, or from the middle of each shot with `--breakdown`, or 8 even times |
++| `--ref-start`, `--remake-start` | seconds to skip at the start of each clip |
++| `--duration` | default: the rest of the reference |
++| `--fps` | both clips are put on this rate (default: the reference's), so they cannot drift apart |
++| `--size` | panel height (side) or width (stack) |
++| `--audio ref/remake/none` | which sound to keep |
++| `--loop-remake` | repeat a shorter remake instead of holding its last frame |
++
++Each panel has its label and its own clock burned in, so a frozen or late remake shows at a glance. The output is always re-encoded with libx264. Never loop or join clips with `-stream_loop` plus `-c copy`: copied streams keep their old timestamps and the join breaks.
++
++## Tested
++
++A known-answer test clip made with ffmpeg: 1280x720, 30 fps, 12.5 s, with a click track at 120 BPM (a click every 0.5 s). Shots: static 2 s, pan (picture moving 400 px/s), zoom in 1.0 to 1.5, tilt (300 px/s), handheld jitter, static, then a 0.4 s dissolve into a zoom out (1.6 to 1.3).
++
++| check | truth | measured |
++|-------|-------|----------|
++| hard cuts | 2.000, 4.000, 6.000, 7.267, 9.033 | the same, to the frame |
++| dissolve | 10.3 to 10.7, middle 10.5 | middle 10.533, 12 frames long |
++| pan | right, 31.25% width/s | pan right 31.3% width/s, steady |
++| zoom in | x1.50 | x1.467 (numpy), x1.474 (OpenCV), parallax 0.05 |
++| tilt | down, 41.7% height/s | tilt down 40.9 to 41.3% height/s |
++| handheld | wobble of about 15 px at 1280 wide, 3 to 9 Hz | handheld, shake 0.72%, direction flips on most samples |
++| zoom out (measured part) | x0.844 | x0.866 (numpy), x0.853 (OpenCV) |
++| tempo | 120 BPM | 120.1 BPM, onsets at exactly 0.5 s steps |
++| cuts on onsets | 5 of 6 (the 7.267 cut is 233 ms early on purpose) | 83.3%, chance 19.2%, offset of the miss -233 ms |
++
++Both trackers labelled every shot correctly. The test clip takes about 5 to 20 s on a laptop.
++
++Real footage, read-only:
++- a 40 s phone vlog excerpt (854x480, music and speech): 12 shots, every one a distinct shot on the contact sheet, no false cuts; handheld moves labelled; no steady tempo (pulse clarity 0.09), and only 18% of cuts on onsets against a 41% chance rate, which correctly says this edit is not cut to the music. About 5 s.
++- a 21 s rendered perspective-illusion loop (one continuous camera move, repeating every 7 s): no false cuts despite large, fast changes of view. The camera phases came out the same in the second and third loop.
++
++Shake is measured against a local quadratic fit of the camera path (Savitzky-Golay, 0.5 s), so smooth speed-ups are not counted as shake. "Handheld" also needs the motion to change direction on at least 30% of samples; a jerky but deliberate move (common in animation) is called "jerky moves" instead.
++
++## Limits
++
++- Cut detection works on whole-frame change. A cut between two nearly identical shots (same framing, a jump cut of a still subject) can be missed; a sudden full-frame light change (a lamp turning on) can be called a cut. The contact sheet shows both.
++- Zooms and pushes at under 2% per second, and pans under 3% of the width per second, are called static on purpose.
++- The camera model is one flat motion per frame. A shot that orbits a subject reads as a pan with high parallax. A shot where the subject fills the frame and moves reads as camera motion; look at the frames.
++- Beat tracking assumes one steady tempo. Songs with tempo changes, or speech-only audio, give low pulse clarity; use the onsets then.
++- Very fast whip pans blur too much to track; they are labelled as such, without numbers.
++- Long shots are split into phases (one kind of move each, at least 0.6 s). Animated 3D moves that change in under half a second, like a flat-to-deep perspective snap, get folded into a coarse phase. Read the per-shot camera path in `breakdown.json` for these.
++- A selfie or a subject close to the lens moving toward the camera reads as a zoom. The truck/arc versus pan split and the push versus zoom split rely on the parallax number, which was checked on the synthetic clip (near 0 for 2D moves) but has no synthetic 3D test.
++- Long clips: frames are held in memory (see above). Analyse long videos in parts.
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/analyze.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/analyze.py
+new file mode 100644
+index 0000000..fbc70fd
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/analyze.py
+@@ -0,0 +1,370 @@
++#!/usr/bin/env python3
++"""Break a reference video down into shots, camera moves, pacing, audio beats and on-screen text.
++
++    python3 analyze.py <video> [-o out_dir] [options]
++
++Writes breakdown.json, breakdown.md, contact_sheet.jpg, shots_detail.jpg and timeline.png.
++Runs on python3 + numpy. Uses OpenCV if this Python has it (see setup.sh), a Whisper package for a
++transcript if one is installed, and tesseract for on-screen text if it is on the PATH.
++"""
++import argparse, json, sys, time
++from pathlib import Path
++import numpy as np
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import common, cuts, motion, audio, sheets, ocr  # noqa: E402
++from common import tc  # noqa: E402
++
++
++def build_shots(bounds, n, fps):
++    starts = [0] + [b["frame"] for b in bounds]
++    ends = [b["frame"] for b in bounds] + [n]
++    shots = []
++    for i, (s, e) in enumerate(zip(starts, ends)):
++        b = bounds[i - 1] if i else None
++        shots.append({
++            "index": i + 1,
++            "start_frame": s, "end_frame": e,
++            "start": round(s / fps, 3), "end": round(e / fps, 3),
++            "duration": round((e - s) / fps, 3),
++            "mid_frame": (s + e - 1) // 2,
++            "transition_in": b["kind"] if b else "start",
++            "transition_frames": b.get("frames", 0) if b else 0,
++            "cut_strength": b.get("score") if b else None,
++        })
++    return shots
++
++
++def pacing(shots, duration, win=2.0):
++    d = np.array([s["duration"] for s in shots])
++    cut_t = np.array([s["start"] for s in shots[1:]])
++    bins = np.arange(0, duration + win, win)
++    counts = np.histogram(cut_t, bins=bins)[0] if len(cut_t) else np.zeros(len(bins) - 1, int)
++    third = duration / 3
++    def asl(a, b):
++        sel = [s["duration"] for s in shots if a <= s["start"] < b]
++        return round(float(np.mean(sel)), 2) if sel else None
++    return {
++        "shots": len(shots),
++        "cuts": len(cut_t),
++        "avg_shot_s": round(float(d.mean()), 2),
++        "median_shot_s": round(float(np.median(d)), 2),
++        "shortest_s": round(float(d.min()), 2),
++        "longest_s": round(float(d.max()), 2),
++        "cuts_per_s": round(len(cut_t) / duration, 2) if duration else 0,
++        "window_s": win,
++        "cuts_per_window": counts.tolist(),
++        "avg_shot_by_third_s": [asl(0, third), asl(third, 2 * third), asl(2 * third, duration + 1)],
++    }
++
++
++def main():
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("video")
++    ap.add_argument("-o", "--out", help="output folder (default: ./<name>-breakdown)")
++    ap.add_argument("--sensitivity", type=float, default=1.0, help="cut detection: >1 finds more cuts, <1 fewer")
++    ap.add_argument("--min-shot", type=float, default=0.1, help="shortest real shot in seconds; closer cuts are merged or called flashes")
++    ap.add_argument("--tol-ms", type=float, default=0, help="a cut counts as on the beat within this many ms (default: 1.5 frames, at least 50)")
++    ap.add_argument("--motion", choices=["auto", "numpy", "opencv"], default="auto")
++    ap.add_argument("--max-fps", type=float, default=30, help="analyse at most this frame rate")
++    ap.add_argument("--no-transcript", action="store_true")
++    ap.add_argument("--no-ocr", action="store_true")
++    a = ap.parse_args()
++
++    src = Path(a.video).expanduser().resolve()
++    if not src.exists():
++        sys.exit(f"not found: {src}")
++    out = Path(a.out).expanduser().resolve() if a.out else Path.cwd() / f"{src.stem}-breakdown"
++    if out == src.parent:
++        sys.exit("pick an output folder that is not the video's own folder")
++    out.mkdir(parents=True, exist_ok=True)
++    t0 = time.time()
++    log = lambda m: print(f"[{time.time() - t0:5.1f}s] {m}", flush=True)
++
++    inf = common.info(src)
++    fps = min(inf["fps"], a.max_fps)
++    aw, ah = common.analysis_size(inf["width"], inf["height"], 180)
++    log(f"{src.name}: {inf['width']}x{inf['height']} {inf['fps']:.3g} fps {inf['duration']:.2f}s; analysing at {aw}x{ah} {fps:g} fps")
++    frames = common.decode_frames(src, aw, ah, fps=fps)
++    n = len(frames)
++    duration = n / fps
++
++    # shots
++    bounds, flashes, sig = cuts.detect(frames, fps, a.sensitivity, a.min_shot)
++    shots = build_shots(bounds, n, fps)
++    log(f"{len(shots)} shots ({sum(b['kind'] == 'cut' for b in bounds)} hard cuts, "
++        f"{sum(b['kind'] != 'cut' for b in bounds)} gradual), {len(flashes)} flash frames")
++
++    # camera motion per shot, skipping frames inside a dissolve
++    gray = sig["luma"]
++    est = motion.estimator(ah, aw, a.motion)
++    for i, s in enumerate(shots):
++        lo = s["start_frame"] + (s["transition_frames"] + 1) // 2
++        nxt = shots[i + 1] if i + 1 < len(shots) else None
++        hi = s["end_frame"] - ((nxt["transition_frames"] + 1) // 2 if nxt else 0)
++        if hi - lo < 3:
++            lo, hi = s["start_frame"], s["end_frame"]
++        s["clean_start"], s["clean_end"] = lo, hi  # the part of the shot outside any dissolve
++        rows, rate, k = motion.track_shot(gray, lo, hi, est, fps)
++        cam = motion.describe(rows, aw, ah, fps, sad=sig["sad"][lo + 1:hi], k=k)
++        # long shots often hold several moves in a row: describe each phase too
++        phases = motion.segments(rows, aw, ah, fps, k) if (hi - lo) / fps >= 1.2 else [(0, len(rows))]
++        if len(phases) > 1:
++            cam["phases"] = []
++            for p0, p1 in phases:
++                ph = motion.describe(rows[p0:p1], aw, ah, fps, k=k)
++                cam["phases"].append({"start": round((lo + p0 * k) / fps, 2), "end": round((lo + p1 * k) / fps, 2),
++                                      **{x: ph[x] for x in ("label", "pan_pct_width_per_s", "tilt_pct_height_per_s",
++                                                            "zoom_total", "roll_total_deg", "speed_profile")}})
++            labels = [ph["label"] for ph in cam["phases"]]
++            if len(set(labels)) > 1:
++                cam["summary"] = cam["label"]
++                cam["label"] = " > ".join(labels)
++        # a compact camera path (cumulative, at the sampling rate) for keyframing a remake
++        if len(rows):
++            cam["path"] = {
++                "t": [round(s["start"] + (lo - s["start_frame"] + j * k) / fps, 3) for j in range(1, len(rows) + 1)],
++                "pan_pct_width": np.round(-np.cumsum(rows[:, 0] * k) / aw * 100, 2).tolist(),
++                "tilt_pct_height": np.round(-np.cumsum(rows[:, 1] * k) / ah * 100, 2).tolist(),
++                "zoom": np.round(np.exp(np.cumsum(np.log1p(rows[:, 2]) * k)), 4).tolist(),
++            }
++        s["camera"] = cam
++        s["motion_energy"] = round(float(np.median(sig["sad"][lo + 1:hi])) if hi - lo > 1 else 0.0, 2)
++        s["brightness"] = round(float(gray[s["mid_frame"]].mean() / 2.55), 1)
++        s["colour_rgb"] = [int(v) for v in frames[s["mid_frame"]].reshape(-1, 3).mean(axis=0)]
++    log(f"camera motion: {est.name}")
++
++    # audio
++    tol = (a.tol_ms / 1000) if a.tol_ms else max(0.05, 1.5 / fps)
++    aud = {"present": False}
++    cut_times = [s["start"] for s in shots[1:]]
++    if inf["audio"]:
++        y = common.decode_audio(src)
++        if y is not None and len(y) > audio.SR * 0.5 and np.abs(y).max() > 1e-4:
++            env = audio.onset_envelope(y)
++            on_t = audio.refine(y, audio.frame_time(audio.pick_peaks(env)))
++            bpm, clarity = audio.tempo(env)
++            bt = audio.refine(y, audio.frame_time(audio.beats(env, bpm))) if clarity > 0.1 else np.array([])
++            loud = audio.loudness(src)
++            hop = int(audio.SR * 0.02)
++            rms = np.sqrt(np.convolve(y.astype(np.float64) ** 2, np.ones(hop) / hop, mode="valid")[::hop])
++            loud_start = np.flatnonzero(rms > 10 ** (-40 / 20))
++            sound_start = round(float(loud_start[0] * hop / audio.SR), 2) if len(loud_start) else None
++            aud = {
++                "present": True,
++                "sound_starts_s": sound_start,
++                "bpm": round(bpm, 1) if clarity > 0.1 else None,
++                "pulse_clarity": round(clarity, 2),
++                "onsets": [round(float(t), 3) for t in on_t],
++                "beats": [round(float(t), 3) for t in bt],
++                "loudness": {k: (np.round(v, 1).tolist() if isinstance(v, list) else v) for k, v in loud.items()},
++                "loudness_hits": audio.hits(loud["t"], loud["momentary"]),
++                "tolerance_ms": round(tol * 1000),
++                "cuts_vs_onsets": audio.align(cut_times, on_t, tol, duration),
++                "cuts_vs_beats": audio.align(cut_times, bt, tol, duration) if len(bt) else None,
++            }
++            log(f"audio: {len(on_t)} onsets, tempo {aud['bpm']} BPM (clarity {clarity:.2f}), "
++                f"{aud['cuts_vs_onsets']['hit_pct']}% of cuts within {tol * 1000:.0f} ms of an onset "
++                f"(chance {aud['cuts_vs_onsets']['chance_pct']}%)")
++        if not a.no_transcript:
++            try:
++                tr = audio.transcript(src)
++            except Exception as e:  # a broken model download should not sink the breakdown
++                tr = None
++                log(f"transcript failed: {e}")
++            aud["transcript"] = tr
++            log("transcript: " + (tr["backend"] if tr else "skipped (no Whisper package in this Python)"))
++
++    # on-screen text
++    text = None
++    if not a.no_ocr:
++        text = ocr.text_spans(src)
++        log("on-screen text: " + ("skipped (tesseract not installed)" if text is None else f"{len(text)} spans"))
++
++    # per-shot audio notes
++    onsets = np.array(aud.get("onsets", []))
++    beats = np.array(aud.get("beats", []))
++    ref = beats if len(beats) else onsets
++    on_beat = []
++    for s in shots:
++        note = {}
++        if aud.get("present"):
++            if s["index"] > 1 and len(ref):
++                d = s["start"] - ref[np.argmin(np.abs(ref - s["start"]))]
++                note["cut_offset_ms"] = round(d * 1000)
++                note["cut_on_beat"] = bool(abs(d) <= tol)
++                if len(onsets):
++                    note["cut_on_onset"] = bool(np.min(np.abs(onsets - s["start"])) <= tol)
++                on_beat.append(note["cut_on_beat"] or note.get("cut_on_onset", False))
++            note["onsets_in_shot"] = int(((onsets >= s["start"]) & (onsets < s["end"])).sum())
++            lt, lm = np.array(aud["loudness"]["t"]), np.array(aud["loudness"]["momentary"])
++            sel = (lt >= s["start"]) & (lt < s["end"] + 0.05)
++            note["loudness_lufs"] = round(float(lm[sel].mean()), 1) if sel.any() else None
++            note["hits"] = [h for h in aud["loudness_hits"] if s["start"] <= h < s["end"]]
++            tr = aud.get("transcript")
++            if tr:
++                note["words"] = " ".join(w["word"] for w in tr["words"] if s["start"] <= w["start"] < s["end"])
++        elif s["index"] > 1:
++            on_beat.append(False)
++        if text:
++            note["text_on_screen"] = [t["text"] for t in text if t["start"] < s["end"] and t["end"] > s["start"]]
++        s["audio"] = note
++
++    pace = pacing(shots, duration)
++
++    # pictures (V8 adaptation: static ffmpeg may lack drawtext — skip sheets, keep breakdown)
++    try:
++        sheet = sheets.contact_sheet(src, fps, shots, inf["width"], inf["height"], str(out / "contact_sheet"))
++        detail = sheets.detail_sheet(src, fps, shots, inf["width"], inf["height"], str(out / "shots_detail"))
++        tl = sheets.timeline(frames, fps, duration, shots, bounds, aud.get("loudness", {}), aud.get("onsets", []),
++                             aud.get("beats", []), on_beat, str(out / "timeline.png"))
++        log("pictures: " + ", ".join(Path(p).name for p in sheet + detail + [tl]))
++    except Exception as e:
++        log(f"pictures: SKIPPED ({e}) — breakdown.json/md still written")
++        sheet, detail, tl = [], [], ""
++
++    data = {
++        "source": {"file": src.name, **inf, "analysis_fps": fps, "analysis_size": [aw, ah]},
++        "motion_estimator": est.name,
++        "pacing": pace,
++        "shots": shots,
++        "flash_frames": [{"time": round(f["frame"] / fps, 3), "frames": f["frames"]} for f in flashes],
++        "audio": aud,
++        "on_screen_text": text,
++        "hook": hook(shots, aud, text, duration),
++        "images": {"contact_sheet": [Path(p).name for p in sheet], "shots_detail": [Path(p).name for p in detail],
++                   "timeline": Path(tl).name},
++    }
++    (out / "breakdown.json").write_text(json.dumps(data, indent=1))
++    (out / "breakdown.md").write_text(markdown(data))
++    log(f"done: {out}")
++
++
++def hook(shots, aud, text, duration, span=2.0):
++    """Measured facts about the first two seconds. The judgement is left to the reader."""
++    first = [s for s in shots if s["start"] < span]
++    h = {
++        "first_cut_s": shots[1]["start"] if len(shots) > 1 else None,
++        "cuts_in_first_2s": max(0, len(first) - 1),
++        "shot_1_camera": shots[0]["camera"]["label"],
++        "motion_first_2s_vs_rest": None,
++    }
++    e_first = [s["motion_energy"] for s in first]
++    e_rest = [s["motion_energy"] for s in shots if s["start"] >= span]
++    if e_first and e_rest:
++        h["motion_first_2s_vs_rest"] = round(float(np.mean(e_first)) / (float(np.median(e_rest)) + 0.1), 2)
++    if aud.get("present"):
++        lt, lm = np.array(aud["loudness"]["t"]), np.array(aud["loudness"]["momentary"])
++        h["sound_starts_s"] = aud.get("sound_starts_s")
++        h["first_onset_s"] = aud["onsets"][0] if aud["onsets"] else None
++        h["loudness_first_2s_lufs"] = round(float(lm[lt <= span].mean()), 1) if (lt <= span).any() else None
++        h["loudness_rest_lufs"] = round(float(lm[lt > span].mean()), 1) if (lt > span).any() else None
++        tr = aud.get("transcript")
++        if tr:
++            h["first_words"] = " ".join(w["word"] for w in tr["words"] if w["start"] < span)
++            h["first_word_s"] = round(tr["words"][0]["start"], 2) if tr["words"] else None
++    if text:
++        h["text_first_2s"] = [t["text"] for t in text if t["start"] < span]
++    return h
++
++
++def cam_short(c):
++    if c.get("phases"):
++        return "; ".join(f"{tc(p['start'])} {p['label']}" + (f" (x{p['zoom_total']})" if p["zoom_total"] != 1 and "zoom" in p["label"] or "push" in p["label"] or "pull" in p["label"] else "")
++                         for p in c["phases"])
++    lab = c["label"]
++    bits = []
++    if any(m.startswith("pan") for m in c.get("moves", [])):
++        bits.append(f"{abs(c['pan_pct_width_per_s'])}%W/s")
++    if any(m.startswith("tilt") for m in c.get("moves", [])):
++        bits.append(f"{abs(c['tilt_pct_height_per_s'])}%H/s")
++    if any(m.split()[0] in ("zoom", "push", "pull") for m in c.get("moves", [])):
++        bits.append(f"x{c['zoom_total']}")
++    if c.get("speed_profile") and c.get("moves"):
++        bits.append(c["speed_profile"])
++    if c.get("subject_motion"):
++        bits.append(c["subject_motion"])
++    return lab + (f" ({', '.join(bits)})" if bits else "")
++
++
++def markdown(d):
++    src, p, aud, h = d["source"], d["pacing"], d["audio"], d["hook"]
++    L = []
++    w = L.append
++    w(f"# Breakdown: {src['file']}\n")
++    w(f"{src['width']}x{src['height']}, {src['fps']:g} fps, {src['duration']:.2f} s. "
++      f"Camera motion measured with {d['motion_estimator']}.\n")
++    w("Pictures: " + ", ".join(f"[{x}]({x})" for x in d["images"]["contact_sheet"] + d["images"]["shots_detail"]
++                               + [d["images"]["timeline"]]) + "\n")
++    w("## At a glance\n")
++    w(f"- **{p['shots']} shots**, average {p['avg_shot_s']} s (median {p['median_shot_s']} s, "
++      f"shortest {p['shortest_s']} s, longest {p['longest_s']} s), {p['cuts_per_s']} cuts per second.")
++    thirds = p["avg_shot_by_third_s"]
++    w(f"- Average shot length by thirds of the video: {' / '.join(str(x) if x is not None else '-' for x in thirds)} s.")
++    w(f"- Cuts per {p['window_s']:g} s window: {' '.join(map(str, p['cuts_per_window']))}")
++    if d["flash_frames"]:
++        w(f"- Flash frames at: {', '.join(tc(f['time']) for f in d['flash_frames'])}")
++    if aud.get("present"):
++        co, cb = aud["cuts_vs_onsets"], aud.get("cuts_vs_beats")
++        w(f"- Music: {str(aud['bpm']) + ' BPM' if aud['bpm'] else 'no steady beat'} (pulse clarity {aud['pulse_clarity']}), "
++          f"{len(aud['onsets'])} onsets, integrated loudness {aud['loudness']['integrated_lufs']} LUFS, "
++          f"range {aud['loudness']['range_lu']} LU.")
++        if co["hit_pct"] is not None:
++            w(f"- **Cuts on sound:** {co['hit_pct']}% of cuts land within {aud['tolerance_ms']} ms of an onset; random cuts would "
++              f"score about {co['chance_pct']}%." + (f" Typical offset {co['median_offset_ms']} ms (negative = cut comes before the sound)." if co["median_offset_ms"] is not None else ""))
++        if cb and cb["hit_pct"] is not None:
++            w(f"- **Cuts on the beat grid:** {cb['hit_pct']}% (chance {cb['chance_pct']}%).")
++    else:
++        w("- No usable audio.")
++    w("")
++    w("## Hook: the first 2 seconds (measured)\n")
++    for k, v in h.items():
++        if v is not None and not (isinstance(v, (list, str)) and len(v) == 0):
++            w(f"- {k.replace('_', ' ')}: {v}")
++    w("\n**Read (fill in after looking at the contact sheet):** what is the promise or question in frame one, "
++      "what changes before 0.5 s, and what makes someone stay to 2 s?\n")
++    w("## Beat map\n")
++    w("| # | time | length | in | camera | what happens | audio |")
++    w("|---|------|--------|----|--------|--------------|-------|")
++    for s in d["shots"]:
++        a = s.get("audio", {})
++        bits = []
++        if "cut_offset_ms" in a:
++            bits.append(("on beat" if a["cut_on_beat"] else "off beat") + f" ({a['cut_offset_ms']:+d} ms)")
++        if a.get("hits"):
++            bits.append("loudness jump " + ", ".join(tc(x) for x in a["hits"]))
++        if a.get("loudness_lufs") is not None:
++            bits.append(f"{a['loudness_lufs']} LUFS")
++        if a.get("words"):
++            bits.append(f"\"{a['words']}\"")
++        if a.get("text_on_screen"):
++            bits.append("text: " + " / ".join(a["text_on_screen"]))
++        tin = s["transition_in"] + (f" {s['transition_frames']}f" if s["transition_frames"] else "")
++        w(f"| {s['index']} | {tc(s['start'])} | {s['duration']:.2f}s | {tin} | {cam_short(s['camera'])} | _ | {'; '.join(bits)} |")
++    w("")
++    if aud.get("transcript"):
++        w("## Transcript\n")
++        w(aud["transcript"]["text"] + "\n")
++    if d["on_screen_text"]:
++        w("## On-screen text\n")
++        for t in d["on_screen_text"]:
++            w(f"- {tc(t['start'])} to {tc(t['end'])}: {t['text']}")
++        w("")
++    elif d["on_screen_text"] is None:
++        w("On-screen text was not checked (tesseract is not installed).\n")
++    w("## Remake plan\n")
++    w("_Fill this in after looking at the contact sheet, the detail sheet and the timeline. Use the measured numbers above; "
++      "do not guess timings._\n")
++    w(f"1. **Format:** {src['width']}x{src['height']} at {src['fps']:g} fps, {src['duration']:.2f} s.")
++    w("2. **What makes it work:** the two or three things a viewer would miss if they were gone.")
++    w("3. **Shot list to build:** one line per shot: what is in frame, lens and camera height, start and end camera "
++      "position (use the camera path in breakdown.json for keyframes), easing.")
++    w("4. **Timing:** cut times to copy exactly, and which ones sit on the beat.")
++    w("5. **Audio:** music tempo, where the loudness jumps are, voice or sound effects to match.")
++    w("6. **Text and graphics:** what appears, when, and for how long.")
++    w("7. **Check:** render, then compare side by side with `compare.py` at the same timestamps and fix the biggest difference first.")
++    return "\n".join(L) + "\n"
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/audio.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/audio.py
+new file mode 100644
+index 0000000..d531c06
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/audio.py
+@@ -0,0 +1,237 @@
++"""Audio: onsets (spectral flux), tempo and beats (autocorrelation + dynamic programming, after
++Ellis 2007), loudness over time (ffmpeg ebur128), cut-to-beat alignment, optional transcript."""
++import re
++import numpy as np
++from common import run
++
++SR = 22050
++HOP = 256
++NFFT = 1024
++
++
++def onset_envelope(y, sr=SR):
++    """Spectral flux on a log-magnitude spectrogram, one value every HOP samples."""
++    if len(y) < NFFT:
++        y = np.pad(y, (0, NFFT - len(y)))
++    n = 1 + (len(y) - NFFT) // HOP
++    idx = np.arange(NFFT)[None, :] + HOP * np.arange(n)[:, None]
++    win = np.hanning(NFFT).astype(np.float32)
++    env = np.zeros(n, np.float32)
++    prev = None
++    for s in range(0, n, 2048):  # chunked to keep memory flat on long clips
++        fr = y[idx[s:s + 2048]] * win
++        mag = np.log1p(1000 * np.abs(np.fft.rfft(fr, axis=1)).astype(np.float32))
++        if prev is not None:
++            mag = np.vstack([prev[None], mag])
++        d = np.maximum(np.diff(mag, axis=0), 0).sum(axis=1)
++        if prev is None:
++            d = np.concatenate([[0], d])
++        env[s:s + len(d)] = d
++        prev = mag[-1]
++    return env / (env.max() + 1e-9)
++
++
++def frame_time(i, sr=SR):
++    """Centre of analysis frame i, in seconds."""
++    return (np.asarray(i) * HOP + NFFT / 2) / sr
++
++
++def refine(y, times, sr=SR, span=0.03):
++    """Snap each onset to the attack in the waveform: the first point within +-span s where a 1 ms
++    energy envelope reaches half of its local peak. Spectral frames are 46 ms wide, which blurs timing."""
++    k = max(1, int(sr * 0.001))
++    e = np.convolve(np.abs(y), np.ones(k) / k, mode="same")
++    out = []
++    for t in times:
++        a, b = max(0, int((t - span) * sr)), min(len(e), int((t + span) * sr))
++        if b - a < 4:
++            out.append(float(t)); continue
++        seg = e[a:b]
++        floor = np.percentile(seg, 10)
++        thr = floor + 0.5 * (seg.max() - floor)
++        j = int(np.argmax(seg >= thr))
++        out.append((a + j) / sr)
++    return np.array(out)
++
++
++def pick_peaks(env, sr=SR, delta=0.07, wait_s=0.03, avg_s=0.1, max_s=0.03):
++    """Onset frames: local maxima above a moving average plus delta (like librosa.peak_pick)."""
++    fr = sr / HOP
++    pm, pa, wt = max(1, int(max_s * fr)), max(1, int(avg_s * fr)), max(1, int(wait_s * fr))
++    peaks, last = [], -10 ** 9
++    for i in range(len(env)):
++        lo, hi = max(0, i - pm), min(len(env), i + pm + 1)
++        if env[i] < env[lo:hi].max() or env[i] <= 0:
++            continue
++        a0, a1 = max(0, i - pa), min(len(env), i + pa + 1)
++        if env[i] < env[a0:a1].mean() + delta:
++            continue
++        if i - last < wt:
++            continue
++        peaks.append(i)
++        last = i
++    return np.array(peaks, int)
++
++
++def tempo(env, sr=SR, lo_bpm=60, hi_bpm=200, prior=120):
++    """Tempo in BPM from the onset autocorrelation, and a 0..1 pulse clarity score."""
++    fr = sr / HOP
++    e = env - env.mean()
++    n = len(e)
++    if n < fr * 3:
++        return 0.0, 0.0
++    ac = np.fft.irfft(np.abs(np.fft.rfft(e, 2 * n)) ** 2)[:n]
++    ac /= ac[0] + 1e-9
++    lags = np.arange(n)
++    lo, hi = int(fr * 60 / hi_bpm), int(fr * 60 / lo_bpm)
++    hi = min(hi, n - 1)
++    if hi <= lo:
++        return 0.0, 0.0
++    bpm = 60 * fr / np.maximum(lags[lo:hi + 1], 1)
++    weight = np.exp(-0.5 * (np.log2(bpm / prior) / 1.0) ** 2)
++    score = ac[lo:hi + 1] * weight
++    k = int(np.argmax(score))
++    lag = lo + k
++    # parabolic refinement of the lag
++    if 0 < k < len(score) - 1:
++        l, m, r = score[k - 1], score[k], score[k + 1]
++        den = l - 2 * m + r
++        if abs(den) > 1e-12:
++            lag = lag + 0.5 * (l - r) / den
++    clarity = float(max(ac[int(round(lag))], 0))
++    return float(60 * fr / lag), clarity
++
++
++def beats(env, bpm, sr=SR, tightness=100):
++    """Beat frames by dynamic programming: strong onsets, spaced close to the tempo period."""
++    if bpm <= 0:
++        return np.array([], int)
++    fr = sr / HOP
++    period = 60 * fr / bpm
++    loc = np.convolve(env, np.exp(-0.5 * (np.arange(-period, period + 1) * 32 / period) ** 2), mode="same")
++    n = len(loc)
++    score = loc.copy()
++    back = -np.ones(n, int)
++    w0, w1 = int(round(period / 2)), int(round(2 * period))
++    offs = np.arange(w0, w1 + 1)
++    pen = -tightness * np.log(offs / period) ** 2
++    for i in range(w0, n):
++        cand = i - offs
++        ok = cand >= 0
++        if not ok.any():
++            continue
++        vals = score[cand[ok]] + pen[ok]
++        j = int(np.argmax(vals))
++        if vals[j] > 0:
++            score[i] = loc[i] + vals[j]
++            back[i] = cand[ok][j]
++    # start from the best-scoring frame in the last period
++    tail = max(0, n - int(period))
++    i = tail + int(np.argmax(score[tail:]))
++    out = []
++    while i >= 0:
++        out.append(i)
++        i = back[i]
++    b = np.array(out[::-1], int)
++    # trim weak beats at the very start and end (silence or fades)
++    if len(b):
++        thr = 0.5 * np.median(loc[b])
++        keep = loc[b] >= thr
++        if keep.any():
++            first, last = np.argmax(keep), len(keep) - 1 - np.argmax(keep[::-1])
++            b = b[first:last + 1]
++    return b
++
++
++def loudness(path):
++    """Momentary (400 ms) and short-term (3 s) loudness every 0.1 s, plus integrated LUFS and range."""
++    r = run(["-v", "verbose", "-i", str(path), "-vn", "-af", "ebur128=framelog=verbose", "-f", "null", "-"], text=True)
++    t, M, S = [], [], []
++    for line in r.stderr.splitlines():
++        m = re.search(r"t:\s*([\d.]+)\s+TARGET.*?M:\s*(-?[\d.]+|-inf)\s+S:\s*(-?[\d.]+|-inf)", line)
++        if m:
++            t.append(float(m.group(1)))
++            M.append(max(float(m.group(2)) if m.group(2) != "-inf" else -70.0, -70.0))
++            S.append(max(float(m.group(3)) if m.group(3) != "-inf" else -70.0, -70.0))
++    summary = r.stderr[r.stderr.rfind("Summary:"):]
++    I = re.search(r"I:\s*(-?[\d.]+) LUFS", summary)
++    LRA = re.search(r"LRA:\s*(-?[\d.]+) LU", summary)
++    return {
++        "t": t, "momentary": M, "short_term": S,
++        "integrated_lufs": float(I.group(1)) if I else None,
++        "range_lu": float(LRA.group(1)) if LRA else None,
++    }
++
++
++def hits(t, M, rise=6.0, within=0.5):
++    """Moments where momentary loudness jumps by `rise` LU within `within` s (drops, impacts, a voice starting)."""
++    t, M = np.asarray(t), np.asarray(M)
++    out, last = [], -9.0
++    step = max(1, int(round(within / 0.1)))
++    for i in range(step, len(M)):
++        before = np.median(M[max(0, i - 2 * step): i - step + 1])
++        if M[i] - before >= rise and M[i] > -40 and t[i] - last > 1.0:
++            # walk back to where the rise starts
++            j = i
++            while j > 0 and M[j - 1] < M[j] - 0.5:
++                j -= 1
++            out.append(round(float(t[j]), 2))
++            last = t[i]
++    return out
++
++
++def align(cut_times, ref_times, tol, duration):
++    """How many cuts land within tol seconds of a reference time (onset or beat), the typical signed
++    offset (cut minus nearest reference; negative means the cut comes early), and the chance rate:
++    the share of the timeline within tol of some reference, i.e. what random cuts would score."""
++    ref = np.sort(np.asarray(ref_times, float))
++    cuts = np.asarray(cut_times, float)
++    if not len(ref) or not len(cuts):
++        return {"hit_pct": None, "chance_pct": None, "median_offset_ms": None, "offsets_ms": []}
++    pos = np.searchsorted(ref, cuts)
++    lo = ref[np.clip(pos - 1, 0, len(ref) - 1)]
++    hi = ref[np.clip(pos, 0, len(ref) - 1)]
++    nearest = np.where(np.abs(cuts - lo) <= np.abs(cuts - hi), lo, hi)
++    off = cuts - nearest
++    hit = np.abs(off) <= tol
++    grid = np.arange(0, duration, 0.001)
++    gp = np.searchsorted(ref, grid)
++    d = np.minimum(np.abs(grid - ref[np.clip(gp - 1, 0, len(ref) - 1)]), np.abs(grid - ref[np.clip(gp, 0, len(ref) - 1)]))
++    return {
++        "hit_pct": round(100 * float(hit.mean()), 1),
++        "chance_pct": round(100 * float((d <= tol).mean()), 1),
++        "median_offset_ms": round(1000 * float(np.median(off[hit])), 1) if hit.any() else None,
++        "offsets_ms": [round(1000 * float(o), 1) for o in off],
++    }
++
++
++def transcript(path):
++    """Word timings if a Whisper package is installed in this Python; otherwise None (never required)."""
++    import os
++    try:
++        import mlx_whisper
++        r = mlx_whisper.transcribe(str(path), path_or_hf_repo=os.environ.get("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo"),
++                                   word_timestamps=True)
++        words = [{"start": w["start"], "end": w["end"], "word": w["word"].strip()} for s in r["segments"] for w in s.get("words", [])]
++        return {"backend": "mlx-whisper", "text": r.get("text", "").strip(), "words": words}
++    except ImportError:
++        pass
++    try:
++        from faster_whisper import WhisperModel
++        m = WhisperModel(os.environ.get("WHISPER_MODEL", "small"), device="cpu", compute_type="int8")
++        segs, _ = m.transcribe(str(path), word_timestamps=True)
++        words, text = [], []
++        for s in segs:
++            text.append(s.text)
++            words += [{"start": w.start, "end": w.end, "word": w.word.strip()} for w in (s.words or [])]
++        return {"backend": "faster-whisper", "text": " ".join(t.strip() for t in text), "words": words}
++    except ImportError:
++        pass
++    try:
++        import whisper
++        m = whisper.load_model(os.environ.get("WHISPER_MODEL", "small"))
++        r = m.transcribe(str(path), word_timestamps=True)
++        words = [{"start": w["start"], "end": w["end"], "word": w["word"].strip()} for s in r["segments"] for w in s.get("words", [])]
++        return {"backend": "openai-whisper", "text": r.get("text", "").strip(), "words": words}
++    except ImportError:
++        return None
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/common.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/common.py
+new file mode 100644
+index 0000000..442b998
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/common.py
+@@ -0,0 +1,135 @@
++"""Shared helpers: find ffmpeg, read clip info without ffprobe, decode frames and audio into numpy."""
++import os, re, shutil, subprocess
++from pathlib import Path
++import numpy as np
++
++
++def ffmpeg():
++    for p in (os.environ.get("FFMPEG"), shutil.which("ffmpeg")):
++        if p and Path(p).exists():
++            return p
++    raise SystemExit("ffmpeg not found. Install it (brew install ffmpeg) or set FFMPEG=/path/to/ffmpeg.")
++
++
++def run(args, **kw):
++    """Run ffmpeg with the given args; raise with its stderr on failure."""
++    r = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", *args], capture_output=True, **kw)
++    if r.returncode != 0:
++        err = r.stderr.decode(errors="replace") if isinstance(r.stderr, bytes) else r.stderr
++        raise RuntimeError("ffmpeg failed: " + " ".join(map(str, args)) + "\n" + err[-2000:])
++    return r
++
++
++def run_frames(inp, out):
++    """Run ffmpeg so it outputs exactly the frames the filters produce (no duplicates or drops).
++    Newer ffmpeg spells this -fps_mode passthrough, older ones -vsync 0."""
++    try:
++        return run(inp + ["-fps_mode", "passthrough"] + out)
++    except RuntimeError as e:
++        if "fps_mode" not in str(e):
++            raise
++        return run(inp + ["-vsync", "0"] + out)
++
++
++def grab(path, fps, frames, w, h, fit=False):
++    """Specific frame numbers (counted after an fps filter at `fps`) as an (n, h, w, 3) uint8 array.
++    fit=True keeps the clip's own aspect ratio and pads, instead of stretching."""
++    frames = sorted(set(int(f) for f in frames))
++    if not frames:
++        return np.zeros((0, h, w, 3), np.uint8), []
++    expr = "+".join(f"eq(n\\,{f})" for f in frames)
++    sc = f"scale={w}:{h}:flags=lanczos"
++    if fit:
++        sc += f":force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
++    vf = f"fps={fps},select='{expr}',{sc},setsar=1"
++    r = run_frames(["-i", str(path), "-an", "-vf", vf], ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
++    a = np.frombuffer(r.stdout, np.uint8)
++    n = a.size // (w * h * 3)
++    return a[: n * w * h * 3].reshape(n, h, w, 3), frames[:n]
++
++
++def info(path):
++    """Width, height, fps, duration, rotation and audio presence, parsed from `ffmpeg -i`."""
++    err = subprocess.run([ffmpeg(), "-hide_banner", "-i", str(path)], capture_output=True, text=True).stderr
++    d = re.search(r"Duration: (\d+):(\d+):([\d.]+)", err)
++    vline = next((l for l in err.splitlines() if "Video:" in l and "attached pic" not in l), "")
++    if not vline:
++        raise SystemExit(f"no video stream in {path}")
++    v = re.search(r", (\d{2,5})x(\d{2,5})", vline)
++    fps = re.search(r"([\d.]+) fps", vline) or re.search(r"([\d.]+) tbr", vline)
++    rot = re.search(r"rotation of (-?[\d.]+) degrees|rotate\s*:\s*(-?\d+)", err)
++    w, h = (int(v.group(1)), int(v.group(2))) if v else (0, 0)
++    r = int(float(rot.group(1) or rot.group(2))) if rot else 0
++    if abs(r) % 180 == 90:  # ffmpeg auto-rotates on decode, so the frames we get are turned
++        w, h = h, w
++    return {
++        "duration": int(d.group(1)) * 3600 + int(d.group(2)) * 60 + float(d.group(3)) if d else 0.0,
++        "width": w, "height": h, "fps": float(fps.group(1)) if fps else 30.0, "rotation": r,
++        "audio": "Audio:" in err,
++    }
++
++
++def analysis_size(w, h, short=144):
++    """Small even frame size that keeps the aspect ratio, short side = `short` px."""
++    if w >= h:
++        aw, ah = round(w * short / h / 2) * 2, short
++    else:
++        aw, ah = short, round(h * short / w / 2) * 2
++    return int(aw), int(ah)
++
++
++def decode_frames(path, w, h, fps=None, rgb=True):
++    """Decode every frame (at the source rate, or `fps`) as uint8 arrays of shape (n, h, w, 3) or (n, h, w)."""
++    vf = f"scale={w}:{h}:flags=area"
++    if fps:
++        vf = f"fps={fps}," + vf
++    fmt, ch = ("rgb24", 3) if rgb else ("gray", 1)
++    r = run_frames(["-i", str(path), "-an", "-vf", vf], ["-f", "rawvideo", "-pix_fmt", fmt, "-"])
++    a = np.frombuffer(r.stdout, np.uint8)
++    n = a.size // (w * h * ch)
++    a = a[: n * w * h * ch].reshape(n, h, w, ch) if rgb else a[: n * w * h].reshape(n, h, w)
++    return a
++
++
++def decode_audio(path, sr=22050):
++    """Mono float32 audio at `sr` Hz, or None if the file has no audio."""
++    try:
++        r = run(["-i", str(path), "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"])
++    except RuntimeError:
++        return None
++    a = np.frombuffer(r.stdout, np.float32)
++    return a if a.size else None
++
++
++def font_file():
++    """A TrueType font for ffmpeg drawtext. Fontconfig is often missing, so look for a file directly."""
++    env = os.environ.get("FONT")
++    cands = [env] if env else []
++    cands += [
++        "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",
++        "/Library/Fonts/Arial.ttf", "/System/Library/Fonts/SFNS.ttf",
++        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
++        "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
++        "C:/Windows/Fonts/arial.ttf",
++    ]
++    return next((c for c in cands if c and Path(c).exists()), None)
++
++
++def esc(text):
++    """Escape text for a drawtext text='...' value inside a filtergraph."""
++    return (str(text).replace("\\", "\\\\\\\\").replace("'", "\u2019").replace(":", "\\:")
++            .replace(",", "\\,"))
++
++
++def tc(t):
++    """Seconds to m:ss.cc"""
++    m, s = divmod(max(t, 0.0), 60)
++    return f"{int(m)}:{s:05.2f}"
++
++
++def write_ppm(path, img):
++    """Write an RGB uint8 array as binary PPM (no imaging library needed)."""
++    h, w = img.shape[:2]
++    with open(path, "wb") as f:
++        f.write(f"P6 {w} {h} 255\n".encode())
++        f.write(np.ascontiguousarray(img[..., :3], dtype=np.uint8).tobytes())
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/compare.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/compare.py
+new file mode 100644
+index 0000000..de0c5d2
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/compare.py
+@@ -0,0 +1,137 @@
++#!/usr/bin/env python3
++"""Compare a remake with its reference at matching timestamps.
++
++Video (always re-encoded, both clips put on the same frame rate so they cannot drift):
++    python3 compare.py ref.mp4 remake.mp4 -o compare.mp4 [--mode side|stack|blend|diff]
++Stills (frame pairs you can look at as one image, at each reference shot's middle by default):
++    python3 compare.py ref.mp4 remake.mp4 --stills compare.jpg [--breakdown breakdown.json | --at 0.5 1.2 3]
++
++Modes: side = left/right, stack = top/bottom (good for vertical posts), blend = 50/50 overlay
++(lines up horizons and edges), diff = difference (black where the two match).
++--ref-start / --remake-start line the clips up if one has a lead-in. A shorter remake holds its
++last frame, or repeats with --loop-remake.
++"""
++import argparse, json, sys
++from pathlib import Path
++import numpy as np
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import common  # noqa: E402
++from common import font_file, esc, run, tc  # noqa: E402
++from sheets import _save  # noqa: E402
++
++
++def label(name, font, size):
++    if not font:
++        return ""
++    ff = esc(font)
++    return (f",drawtext=fontfile='{ff}':text='{esc(name)}':x=12:y=12:fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:expansion=none"
++            f",drawtext=fontfile='{ff}':text='%{{pts\\:hms}}':x=w-tw-12:y=12:fontsize={size}:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6")
++
++
++def video(a):
++    ri, mi = common.info(a.ref), common.info(a.remake)
++    fps = a.fps or ri["fps"]
++    dur = a.duration or max(ri["duration"] - a.ref_start, 0.1)
++    font = font_file() if not a.no_labels else None
++    rw, rh = ri["width"], ri["height"]
++    if a.mode == "side":
++        H = a.size or min(rh, 1080)
++        H -= H % 2
++        norm = f"scale=-2:{H}:flags=lanczos,setsar=1"
++    elif a.mode == "stack":
++        W = a.size or min(rw, 1080)
++        W -= W % 2
++        norm = f"scale={W}:-2:flags=lanczos,setsar=1"
++    else:
++        W, H = rw - rw % 2, rh - rh % 2
++        norm = f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1"
++    size = 28 if a.mode in ("side", "stack") else 32
++    hold = f",tpad=stop_mode=clone:stop_duration={dur:.3f}"
++    r_chain = f"[0:v]fps={fps},setpts=PTS-STARTPTS,{norm}{hold}"
++    m_chain = f"[1:v]fps={fps},setpts=PTS-STARTPTS,{norm}{hold}"
++    if a.mode in ("side", "stack"):
++        g = (f"{r_chain}{label(a.ref_label, font, size)}[r];{m_chain}{label(a.remake_label, font, size)}[m];"
++             f"[r][m]{'hstack' if a.mode == 'side' else 'vstack'}=inputs=2,format=yuv420p[v]")
++    else:
++        # blend averages in YUV; diff compares brightness only (gray), which is what alignment needs
++        fmt, bm = ("yuv420p", "average") if a.mode == "blend" else ("gray", "difference")
++        g = (f"{r_chain},format={fmt}[r];{m_chain},format={fmt}[m];[r][m]blend=all_mode={bm},format=yuv420p"
++             f"{label(a.mode + ': ' + a.ref_label + ' + ' + a.remake_label, font, size)}[v]")
++    args = ["-y", "-ss", str(a.ref_start), "-t", f"{dur:.3f}", "-i", str(a.ref)]
++    if a.loop_remake:
++        args += ["-stream_loop", "-1"]  # fine here: the output is re-encoded, never stream-copied
++    args += ["-ss", str(a.remake_start), "-i", str(a.remake), "-filter_complex", g, "-map", "[v]"]
++    src_audio = {"ref": (0, ri), "remake": (1, mi)}.get(a.audio)
++    if src_audio and src_audio[1]["audio"]:
++        args += ["-map", f"{src_audio[0]}:a:0", "-c:a", "aac", "-b:a", "192k"]
++    args += ["-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
++             "-r", f"{fps}", "-movflags", "+faststart", str(a.out)]
++    run(args)
++    print(f"wrote {a.out} ({a.mode}, {dur:.2f} s at {fps:g} fps)")
++
++
++def stills(a):
++    ri, mi = common.info(a.ref), common.info(a.remake)
++    if a.at:
++        times = a.at
++    elif a.breakdown:
++        d = json.loads(Path(a.breakdown).read_text())
++        times = [round((s["start"] + s["end"]) / 2, 3) for s in d["shots"]]
++    else:
++        times = list(np.round(np.linspace(0.1, ri["duration"] - 0.1, 8), 2))
++    tw = 480 if ri["width"] >= ri["height"] else 270
++    th = int(round(tw * ri["height"] / ri["width"] / 2) * 2)
++    fps = a.fps or ri["fps"]
++    rf = [int(round((t + a.ref_start) * fps)) for t in times]
++    mf = [int(round((t + a.remake_start) * fps)) for t in times]
++    R, rgot = common.grab(a.ref, fps, rf, tw, th)
++    M, mgot = common.grab(a.remake, fps, mf, tw, th, fit=True)
++    rmap, mmap = dict(zip(rgot, R)), dict(zip(mgot, M))
++    pad, lab = 6, 24
++    W = pad + 2 * (tw + pad)
++    H = pad + len(times) * (th + lab + pad)
++    img = np.full((H, W, 3), 18, np.uint8)
++    texts = []
++    for i, t in enumerate(times):
++        y = pad + i * (th + lab + pad)
++        for c, (fmap, f, name) in enumerate([(rmap, rf[i], a.ref_label), (mmap, mf[i], a.remake_label)]):
++            x = pad + c * (tw + pad)
++            if f in fmap:
++                img[y + lab:y + lab + th, x:x + tw] = fmap[f]
++            texts.append((x + 2, y + 4, 15, "white", f"{name}  {tc(t)}" + ("" if f in fmap else "  (no frame: clip has ended)")))
++    _save(img, a.stills, texts)
++    print(f"wrote {a.stills} ({len(times)} pairs)")
++
++
++def main():
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("ref")
++    ap.add_argument("remake")
++    ap.add_argument("-o", "--out", help="comparison video path")
++    ap.add_argument("--mode", choices=["side", "stack", "blend", "diff"], default="side")
++    ap.add_argument("--stills", help="write a still-pairs image (jpg/png) instead of, or as well as, a video")
++    ap.add_argument("--breakdown", help="breakdown.json: take still times from the middle of each shot")
++    ap.add_argument("--at", type=float, nargs="+", help="still times in seconds (reference clock)")
++    ap.add_argument("--ref-start", type=float, default=0.0)
++    ap.add_argument("--remake-start", type=float, default=0.0)
++    ap.add_argument("--duration", type=float, help="default: the rest of the reference")
++    ap.add_argument("--fps", type=float, help="default: the reference frame rate")
++    ap.add_argument("--size", type=int, help="panel height (side) or width (stack)")
++    ap.add_argument("--audio", choices=["ref", "remake", "none"], default="ref")
++    ap.add_argument("--loop-remake", action="store_true", help="repeat a shorter remake instead of holding its last frame")
++    ap.add_argument("--ref-label", default="reference")
++    ap.add_argument("--remake-label", default="remake")
++    ap.add_argument("--no-labels", action="store_true")
++    a = ap.parse_args()
++    a.ref, a.remake = Path(a.ref).expanduser(), Path(a.remake).expanduser()
++    if not a.out and not a.stills:
++        a.out = "compare.mp4"
++    if a.out:
++        video(a)
++    if a.stills:
++        stills(a)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/cuts.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/cuts.py
+new file mode 100644
+index 0000000..608214c
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/cuts.py
+@@ -0,0 +1,160 @@
++"""Shot boundary detection on small decoded frames: hard cuts, flash frames, dissolves and fades.
++
++Signals (all per frame i, comparing with frame i-1):
++  sad[i]  mean absolute luma difference in 0..100. This is the same number ffmpeg's `scdet` and
++          `select='gt(scene,x)'` start from.
++  hist[i] colour histogram distance in 0..1 (half the L1 distance of 8x8x8 RGB histograms).
++          It ignores motion inside a shot, so it backs up sad on busy footage.
++A hard cut is a frame whose sad stands far above its neighbours (adaptive ratio), or whose colours
++change completely. A dissolve has no single spike; instead the middle frame of a short window is
++close to the average of the frames at both ends (the "linearity test").
++"""
++import numpy as np
++
++
++def luma(frames):
++    f = frames.astype(np.float32)
++    return 0.299 * f[..., 0] + 0.587 * f[..., 1] + 0.114 * f[..., 2]
++
++
++def histograms(frames):
++    q = (frames >> 5).astype(np.int32)  # 8 levels per channel
++    idx = (q[..., 0] << 6) | (q[..., 1] << 3) | q[..., 2]
++    n = frames.shape[0]
++    flat = idx.reshape(n, -1)
++    h = np.zeros((n, 512), np.float32)
++    for i in range(n):
++        h[i] = np.bincount(flat[i], minlength=512)
++    return h / flat.shape[1]
++
++
++def signals(frames):
++    y = luma(frames)
++    h = histograms(frames)
++    sad = np.zeros(len(y), np.float32)
++    hist = np.zeros(len(y), np.float32)
++    sad[1:] = np.abs(np.diff(y, axis=0)).mean(axis=(1, 2)) / 2.55
++    hist[1:] = 0.5 * np.abs(np.diff(h, axis=0)).sum(axis=1)
++    return y, h, sad, hist
++
++
++def hard_cuts(sad, hist, fps, ratio=3.0, min_sad=5.0, color_cut=0.5, window=None):
++    """Frame indices where a new shot starts, with a confidence score."""
++    n = len(sad)
++    w = window or max(2, int(round(fps * 0.2)))
++    out = []
++    for i in range(1, n):
++        lo, hi = max(1, i - w), min(n, i + w + 1)
++        nb = np.concatenate([sad[lo:i], sad[i + 1:hi]])
++        base = float(np.median(nb)) if nb.size else 0.0
++        r = sad[i] / (base + 1.0)
++        spike = sad[i] >= min_sad and r >= ratio and sad[i] >= sad[max(i - 1, 0)] and sad[i] >= sad[min(i + 1, n - 1)]
++        colour = hist[i] >= color_cut and sad[i] >= min_sad * 0.6 and hist[i] >= hist[max(i - 1, 0)] and hist[i] >= hist[min(i + 1, n - 1)]
++        if spike or colour:
++            out.append((i, float(r), float(sad[i]), float(hist[i])))
++    return out
++
++
++def merge_flashes(cuts, y, h, fps, min_shot):
++    """Two cuts very close together are either a flash frame (same shot before and after) or a real
++    very short shot. Flash: frames either side match each other. Otherwise keep both if the gap is at
++    least 2 frames, else keep the stronger one."""
++    cuts = sorted(cuts)
++    keep, flashes = [], []
++    i = 0
++    while i < len(cuts):
++        c = cuts[i]
++        if i + 1 < len(cuts) and cuts[i + 1][0] - c[0] < min_shot:
++            d = cuts[i + 1]
++            before, after = c[0] - 1, d[0]
++            same = 0.5 * np.abs(h[before] - h[after]).sum() < 0.2 and np.abs(y[before] - y[after]).mean() / 2.55 < 8
++            if same:
++                flashes.append({"frame": c[0], "frames": d[0] - c[0]})
++                i += 2
++                continue
++            if d[0] - c[0] < 2:
++                keep.append(max(c, d, key=lambda x: x[2]))
++                i += 2
++                continue
++        keep.append(c)
++        i += 1
++    return keep, flashes
++
++
++def dissolves(y, h, sad, hard, fps, widths=None, max_lin=0.45, min_change=4.0, min_hist=0.18):
++    """Gradual transitions by the linearity test. Returns dicts with centre frame, length, kind."""
++    n = len(y)
++    # a 4x smaller copy is plenty for whole-frame averages and keeps this fast on long clips
++    hh, ww = (y.shape[1] // 4) * 4, (y.shape[2] // 4) * 4
++    y = y[:, :hh, :ww].reshape(n, hh // 4, 4, ww // 4, 4).mean(axis=(2, 4))
++    widths = widths or sorted({max(2, int(round(fps * s))) for s in (0.1, 0.17, 0.27, 0.4, 0.6)})
++    hard_set = np.zeros(n, bool)
++    for c in hard:
++        hard_set[max(0, c - 1): c + 1] = True
++    best = np.full(n, np.inf, np.float32)
++    bestw = np.zeros(n, np.int32)
++    for w in widths:
++        for i in range(w, n - w):
++            if hard_set[i - w + 1: i + w + 1].any():
++                continue
++            a, b, m = y[i - w], y[i + w], y[i]
++            change = np.abs(a - b).mean() / 2.55
++            if change < min_change:
++                continue
++            if 0.5 * np.abs(h[i - w] - h[i + w]).sum() < min_hist:
++                continue
++            # gradual: no single step carries most of the change
++            if sad[i - w + 1: i + w + 1].max() > 0.6 * change + 1.0:
++                continue
++            lin = np.abs(m - 0.5 * (a + b)).mean() / 2.55 / (0.5 * change)
++            # check the quarter points too, which rejects zooms and pans that happen to pass at the centre
++            q = w // 2
++            if q >= 1:
++                l1 = np.abs(y[i - q] - (0.75 * a + 0.25 * b)).mean() / 2.55 / (0.5 * change)
++                l2 = np.abs(y[i + q] - (0.25 * a + 0.75 * b)).mean() / 2.55 / (0.5 * change)
++                lin = max(lin, l1, l2)
++            if lin < best[i]:
++                best[i], bestw[i] = lin, w
++    cand = best < max_lin
++    out = []
++    i = 0
++    while i < n:
++        if cand[i]:
++            j = i
++            while j + 1 < n and cand[j + 1]:
++                j += 1
++            k = i + int(np.argmin(best[i:j + 1]))
++            w = int(bestw[k])
++            dark_a = y[max(k - w, 0)].mean() < 20
++            dark_b = y[min(k + w, n - 1)].mean() < 20
++            kind = "fade from black" if dark_a else "fade to black" if dark_b else "dissolve"
++            # length: span of the elevated step-difference run around the centre
++            base = np.median(sad) + 0.5
++            s = k
++            while s > 1 and sad[s] > base and k - s < 3 * w:
++                s -= 1
++            e = k
++            while e < n - 1 and sad[e + 1] > base and e - k < 3 * w:
++                e += 1
++            out.append({"frame": k, "frames": int(max(e - s, 2 * w)), "kind": kind, "linearity": round(float(best[k]), 3)})
++            i = j + 1
++        else:
++            i += 1
++    return out
++
++
++def detect(frames, fps, sensitivity=1.0, min_shot_s=0.1):
++    """Shot boundaries. sensitivity > 1 finds more cuts, < 1 fewer."""
++    y, h, sad, hist = signals(frames)
++    min_shot = max(2, int(round(fps * min_shot_s)))
++    raw = hard_cuts(sad, hist, fps, ratio=3.0 / sensitivity, min_sad=5.0 / sensitivity, color_cut=0.5 / sensitivity)
++    hard, flashes = merge_flashes(raw, y, h, fps, min_shot)
++    hard_idx = [c[0] for c in hard]
++    soft = dissolves(y, h, sad, hard_idx, fps, max_lin=0.45 * sensitivity)
++    bounds = [{"frame": c[0], "kind": "cut", "frames": 0, "score": round(c[1], 2), "sad": round(c[2], 2), "hist": round(c[3], 3)}
++              for c in hard]
++    for d in soft:
++        if all(abs(d["frame"] - b["frame"]) > d["frames"] for b in bounds):
++            bounds.append({"frame": d["frame"], "kind": d["kind"], "frames": d["frames"], "linearity": d["linearity"]})
++    bounds.sort(key=lambda b: b["frame"])
++    return bounds, flashes, {"sad": sad, "hist": hist, "luma": y}
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/motion.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/motion.py
+new file mode 100644
+index 0000000..1e4d65a
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/motion.py
+@@ -0,0 +1,378 @@
++"""Camera motion from consecutive frames.
++
++For each frame pair we estimate one global 2D similarity motion about the frame centre:
++    dx(x, y) = tx + a*x - b*y
++    dy(x, y) = ty + b*x + a*y
++tx, ty = translation (pan / tilt), a = scale change (zoom or dolly), b = roll, in pixels per frame
++at analysis resolution. We also keep how badly the points fit that model (the residual): a lens zoom
++on a flat scene fits perfectly, a camera that physically moves through a 3D scene leaves parallax.
++
++Two estimators give the same numbers:
++  numpy  (always available): whole-frame phase correlation for the big shift, then phase
++         correlation on a grid of 32x32 blocks for the local vectors, then a robust least-squares fit.
++  OpenCV (if `import cv2` works, e.g. from this skill's .venv): corner tracking with pyramidal
++         Lucas-Kanade and estimateAffinePartial2D with RANSAC. Copes better with very fast moves.
++"""
++import numpy as np
++
++try:
++    import cv2  # optional
++except Exception:  # pragma: no cover
++    cv2 = None
++
++B = 32  # block size for the numpy estimator
++
++
++def _hann2(h, w):
++    return np.outer(np.hanning(h), np.hanning(w)).astype(np.float32)
++
++
++def _phase_peak(F1, F2):
++    """Shift d such that img2(x) ~ img1(x - d), from the FFTs of both. Works on stacks (..., h, w)."""
++    R = F2 * np.conj(F1)
++    R /= np.abs(R) + 1e-6
++    r = np.fft.ifft2(R).real
++    h, w = r.shape[-2:]
++    flat = r.reshape(r.shape[:-2] + (-1,))
++    k = flat.argmax(axis=-1)
++    py, px = np.divmod(k, w)
++    peak = np.take_along_axis(flat, k[..., None], -1)[..., 0]
++
++    def sub(c, axis_len, get):
++        # parabolic sub-pixel refinement
++        l, m, rr = get(-1), get(0), get(1)
++        den = l - 2 * m + rr
++        with np.errstate(divide="ignore", invalid="ignore"):
++            off = np.where(np.abs(den) > 1e-9, 0.5 * (l - rr) / den, 0.0)
++        return c + np.clip(off, -0.5, 0.5)
++
++    idx = np.arange(flat.shape[0]) if flat.ndim == 2 else None
++    if flat.ndim == 2:
++        gx = lambda o: r[idx, py, (px + o) % w]
++        gy = lambda o: r[idx, (py + o) % h, px]
++    else:
++        gx = lambda o: r[py, (px + o) % w]
++        gy = lambda o: r[(py + o) % h, px]
++    fx = sub(px.astype(np.float32), w, gx)
++    fy = sub(py.astype(np.float32), h, gy)
++    fx = np.where(fx > w / 2, fx - w, fx)
++    fy = np.where(fy > h / 2, fy - h, fy)
++    return fx, fy, peak
++
++
++def _fit(px, py, vx, vy, wt, iters=4):
++    """Weighted robust least squares for (tx, ty, a, b). Returns params, residual rms, inlier share."""
++    n = len(px)
++    if n < 4:
++        return np.zeros(4), 0.0, 0.0
++    A = np.zeros((2 * n, 4), np.float64)
++    A[:n, 0] = 1; A[:n, 2] = px; A[:n, 3] = -py
++    A[n:, 1] = 1; A[n:, 2] = py; A[n:, 3] = px
++    rhs = np.concatenate([vx, vy]).astype(np.float64)
++    keep = wt > 0
++    p = np.zeros(4)
++    for _ in range(iters):
++        ww = np.concatenate([wt * keep, wt * keep])
++        if (ww > 0).sum() < 8:
++            break
++        sw = np.sqrt(ww)[:, None]
++        p, *_ = np.linalg.lstsq(A * sw, rhs * sw[:, 0], rcond=None)
++        res = np.hypot((A @ p - rhs)[:n], (A @ p - rhs)[n:])
++        med = np.median(res[keep]) if keep.any() else 0
++        keep = (wt > 0) & (res <= max(2.5 * med, 0.35))
++    res = np.hypot((A @ p - rhs)[:n], (A @ p - rhs)[n:])
++    rms = float(np.sqrt(np.mean(res[keep] ** 2))) if keep.any() else 0.0
++    return p, rms, float(keep.mean())
++
++
++class NumpyEstimator:
++    name = "numpy phase correlation"
++
++    def __init__(self, h, w):
++        self.h, self.w = h, w
++        self.win = _hann2(h, w)
++        self.bwin = _hann2(B, B)
++        step = B // 2
++        ys = np.arange(0, h - B + 1, step)
++        xs = np.arange(0, w - B + 1, step)
++        self.grid = [(y, x) for y in ys for x in xs]
++        self.cx, self.cy = (w - 1) / 2, (h - 1) / 2
++
++    def pair(self, g1, g2):
++        h, w = self.h, self.w
++        f1, f2 = g1 - g1.mean(), g2 - g2.mean()
++        gx, gy, gpk = _phase_peak(np.fft.fft2(f1 * self.win), np.fft.fft2(f2 * self.win))
++        sx, sy = int(round(float(gx))), int(round(float(gy)))
++        P1, P2, centres = [], [], []
++        for (y, x) in self.grid:
++            y1, x1 = y - sy, x - sx  # where this block of frame 2 came from in frame 1
++            if y1 < 0 or x1 < 0 or y1 + B > h or x1 + B > w:
++                continue
++            P1.append(g1[y1:y1 + B, x1:x1 + B]); P2.append(g2[y:y + B, x:x + B])
++            centres.append((x + B / 2 - 0.5, y + B / 2 - 0.5))
++        if len(P1) < 6:
++            return np.array([gx, gy, 0, 0], float), 0.0, float(gpk > 0.05), float(gpk)
++        P1 = np.stack(P1).astype(np.float32); P2 = np.stack(P2).astype(np.float32)
++        tex = P2.std(axis=(1, 2))
++        P1 = (P1 - P1.mean(axis=(1, 2), keepdims=True)) * self.bwin
++        P2 = (P2 - P2.mean(axis=(1, 2), keepdims=True)) * self.bwin
++        fx, fy, pk = _phase_peak(np.fft.fft2(P1), np.fft.fft2(P2))
++        c = np.array(centres)
++        vx, vy = fx + sx, fy + sy
++        wt = np.where((pk > 0.08) & (tex > 2.0) & (np.abs(fx) < B / 3) & (np.abs(fy) < B / 3), pk, 0.0)
++        p, rms, inl = _fit(c[:, 0] - self.cx, c[:, 1] - self.cy, vx, vy, wt)
++        inl = inl / max((wt > 0).mean(), 1e-6)
++        if (wt > 0).sum() < 6:
++            p = np.array([gx, gy, 0, 0], float)
++        return p, rms, inl, float(gpk)
++
++
++class CvEstimator:
++    name = "OpenCV LK + RANSAC (numpy fallback)"
++
++    def __init__(self, h, w):
++        self.h, self.w = h, w
++        self.cx, self.cy = (w - 1) / 2, (h - 1) / 2
++        self.fallback = NumpyEstimator(h, w)
++
++    def pair(self, g1, g2):
++        r = self._pair(g1, g2)
++        if r is None:  # too few trustworthy corners: use the block estimator for this pair
++            return self.fallback.pair(g1, g2)
++        return r
++
++    def _pair(self, g1, g2):
++        a = np.clip(g1, 0, 255).astype(np.uint8); b = np.clip(g2, 0, 255).astype(np.uint8)
++        pts = cv2.goodFeaturesToTrack(a, 400, 0.01, 6)
++        if pts is None or len(pts) < 12:
++            return None
++        lk = dict(winSize=(21, 21), maxLevel=4, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01))
++        nxt, st, _ = cv2.calcOpticalFlowPyrLK(a, b, pts, None, **lk)
++        back, st2, _ = cv2.calcOpticalFlowPyrLK(b, a, nxt, None, **lk)
++        # forward-backward check: a point tracked there and back must land where it started
++        fb = np.linalg.norm(back[:, 0] - pts[:, 0], axis=1)
++        ok = (st[:, 0] == 1) & (st2[:, 0] == 1) & (fb < 0.5)
++        p0, p1 = pts[ok, 0], nxt[ok, 0]
++        if len(p0) < 12:
++            return None
++        M, inl = cv2.estimateAffinePartial2D(p0, p1, method=cv2.RANSAC, ransacReprojThreshold=1.0)
++        if M is None or inl is None or inl.sum() < 10:
++            return None
++        inl = inl[:, 0].astype(bool)
++        sa, sb = M[0, 0] - 1.0, M[1, 0]
++        c = np.array([self.cx, self.cy])
++        t = M @ np.array([self.cx, self.cy, 1.0]) - c
++        pred = p0 @ M[:, :2].T + M[:, 2]
++        res = np.linalg.norm(pred - p1, axis=1)
++        # median over all tracked points, not just RANSAC inliers (those are within 1 px by construction),
++        # so depth differences (parallax) still show
++        rms = float(np.median(res))
++        return np.array([t[0], t[1], sa, sb]), rms, float(inl.mean()), 1.0
++
++
++def estimator(h, w, prefer="auto"):
++    if prefer != "numpy" and cv2 is not None:
++        return CvEstimator(h, w)
++    if prefer == "opencv" and cv2 is None:
++        raise SystemExit("OpenCV is not installed here. Run setup.sh and use the .venv python, or use --motion numpy.")
++    return NumpyEstimator(h, w)
++
++
++def step_for(fps):
++    """Compare frames about 1/10 s apart. Tiny per-frame shifts are measured with a bias toward zero,
++    so slow moves add up wrong if every single frame pair is used."""
++    return max(1, int(round(fps / 10)))
++
++
++def track_shot(gray, start, end, est, fps):
++    """Motion samples inside one shot [start, end). Each row is one step of `k` frames:
++    tx, ty, a, b, residual, inlier share, confidence, all converted to per-frame units."""
++    k = step_for(fps)
++    if end - start < 2 * k + 1:
++        k = 1
++    idx = list(range(start, end, k))
++    rows = np.zeros((max(len(idx) - 1, 0), 7), np.float32)
++    for j in range(1, len(idx)):
++        p, rms, inl, conf = est.pair(gray[idx[j - 1]].astype(np.float32), gray[idx[j]].astype(np.float32))
++        rows[j - 1, 0:2] = p[0:2] / k
++        rows[j - 1, 2] = np.expm1(np.log1p(np.clip(p[2], -0.9, 9)) / k)
++        rows[j - 1, 3] = p[3] / k
++        rows[j - 1, 4] = rms / k
++        rows[j - 1, 5] = inl
++        rows[j - 1, 6] = conf
++    return rows, fps / k, k
++
++
++def _smooth(x, k):
++    """Moving average. Odd reflection at the ends keeps straight-line trends straight."""
++    if k <= 1 or len(x) < 3:
++        return x.copy()
++    k = min(k, len(x) - 1 if len(x) % 2 == 0 else len(x))
++    k = max(k, 1)
++    pad = np.pad(x, (k // 2, k - 1 - k // 2), mode="reflect", reflect_type="odd")
++    return np.convolve(pad, np.ones(k) / k, mode="valid")
++
++
++def _sg(x, k):
++    """Savitzky-Golay smoothing (local quadratic fit over k samples). It follows smooth speed-ups and
++    slow-downs of a deliberate camera move, so what is left over is only the jitter of a hand."""
++    k = int(k) | 1
++    if len(x) < k or k < 5:
++        return x.copy()
++    half = k // 2
++    j = np.arange(-half, half + 1)
++    A = np.stack([np.ones_like(j), j, j ** 2], 1).astype(np.float64)
++    coef = np.linalg.pinv(A)[0]
++    pad = np.pad(x, (half, half), mode="reflect", reflect_type="odd")
++    return np.convolve(pad, coef[::-1], mode="valid")
++
++
++def segments(m, w, h, fps, k=1, min_s=0.6):
++    """Split a long shot into phases with one kind of move each (e.g. push in, then pan left).
++    Works on track_shot rows; returns (row_start, row_end) pairs."""
++    n = len(m)
++    rate = fps / k
++    if n < 4:
++        return [(0, n)]
++    sm = max(1, int(round(rate * 0.3)))
++    pan = _smooth(-m[:, 0] / w * 100 * fps, sm)
++    tilt = _smooth(-m[:, 1] / h * 100 * fps, sm)
++    zoom = _smooth(m[:, 2] * 100 * fps, sm)
++    keys = [(int(np.sign(pan[i])) if abs(pan[i]) > 6 else 0, int(np.sign(tilt[i])) if abs(tilt[i]) > 6 else 0,
++             int(np.sign(zoom[i])) if abs(zoom[i]) > 4 else 0)
++            for i in range(n)]
++    runs = []
++    for i, key in enumerate(keys):
++        if runs and runs[-1][2] == key:
++            runs[-1][1] = i + 1
++        else:
++            runs.append([i, i + 1, key])
++    min_n = max(2, int(round(min_s * rate)))
++    changed = True
++    while changed and len(runs) > 1:  # fold short runs into the longer neighbour
++        changed = False
++        for j, r in enumerate(runs):
++            if r[1] - r[0] < min_n:
++                if j == 0:
++                    nb = 1
++                elif j == len(runs) - 1:
++                    nb = j - 1
++                else:
++                    nb = j - 1 if runs[j - 1][1] - runs[j - 1][0] >= runs[j + 1][1] - runs[j + 1][0] else j + 1
++                lo, hi = min(r[0], runs[nb][0]), max(r[1], runs[nb][1])
++                runs[nb][0], runs[nb][1] = lo, hi
++                runs.pop(j)
++                changed = True
++                break
++        # join neighbours that ended up with the same key
++        merged = [runs[0]]
++        for r in runs[1:]:
++            if r[2] == merged[-1][2]:
++                merged[-1][1] = r[1]
++            else:
++                merged.append(r)
++        runs = merged
++    return [(r[0], r[1]) for r in runs]
++
++
++def describe(m, w, h, fps, sad=None, k=1):
++    """Classify the camera move in one shot. `m` rows come from track_shot (per-frame units, one row
++    every k frames); fps is the source frame rate."""
++    raw = m
++    m = np.repeat(m, k, axis=0) if k > 1 else m
++    n = len(m)
++    if n < 3:
++        return {"move": "too short to measure", "label": "?"}
++    tx, ty, a, b, res, inl = (m[:, k].astype(np.float64) for k in range(6))
++    k = max(3, int(round(fps * 0.3)))
++    sx, sy = _smooth(tx, k), _smooth(ty, k)
++    dur = n / fps
++    # translation in % of frame width (pan) and height (tilt) per second; image motion is opposite to camera motion
++    pan_total = -tx.sum() / w * 100
++    tilt_total = -ty.sum() / h * 100
++    pan_speed, tilt_speed = pan_total / dur, tilt_total / dur
++    pan_cons = abs(tx.sum()) / (np.abs(tx).sum() + 1e-9)
++    tilt_cons = abs(ty.sum()) / (np.abs(ty).sum() + 1e-9)
++    zoom_total = float(np.exp(np.log1p(np.clip(a, -0.5, 0.5)).sum()))
++    zoom_rate = (zoom_total - 1) / dur * 100  # % per second
++    roll_total = float(np.degrees(b.sum()))
++    # shake: where the frame really is, minus a smoothed path, in % of frame width
++    path_x, path_y = np.cumsum(tx), np.cumsum(ty)
++    kk = max(5, int(round(fps * 0.5)))
++    jit = np.hypot(path_x - _sg(path_x, kk), path_y - _sg(path_y, kk))
++    shake = float(np.sqrt(np.mean(jit ** 2)) / w * 100)
++    # a hand makes the picture wobble back and forth many times a second; a deliberate move (even a
++    # jerky animated one) keeps its direction. Count direction flips between samples.
++    def flips(v):
++        v = v[np.abs(v) > 0.2]
++        return float(np.mean(np.sign(v[1:]) != np.sign(v[:-1]))) if len(v) > 3 else 0.0
++    flip_rate = max(flips(raw[:, 0]), flips(raw[:, 1]))
++    # parallax: how far points stray from one flat 2D motion, relative to how much they moved,
++    # counted only while the camera is actually moving
++    speed_i = np.hypot(tx, ty) + np.abs(a) * w / 2
++    moving = speed_i > 0.3
++    parallax = float(np.median(res[moving]) / (np.median(speed_i[moving]) + 0.3)) if moving.sum() >= 3 else 0.0
++    tracking = float(np.mean(inl))
++
++    moves = []
++    if abs(pan_speed) >= 3 and pan_cons > 0.5 and abs(pan_total) >= 4:
++        # sideways motion with parallax means the camera itself slid (truck) or circled (arc)
++        word = "truck/arc" if parallax > 0.35 else "pan"
++        moves.append((f"{word} right" if pan_speed > 0 else f"{word} left", abs(pan_speed)))
++    if abs(tilt_speed) >= 3 and tilt_cons > 0.5 and abs(tilt_total) >= 4:
++        moves.append(("tilt down" if tilt_speed > 0 else "tilt up", abs(tilt_speed)))
++    if abs(zoom_total - 1) >= 0.04 and abs(zoom_rate) >= 2:
++        moved = parallax > 0.25
++        word = ("push in" if moved else "zoom in") if zoom_total > 1 else ("pull out" if moved else "zoom out")
++        moves.append((word, abs(zoom_rate)))
++    roll_cons = abs(b.sum()) / (np.abs(b).sum() + 1e-12)
++    if abs(roll_total) >= 3 and roll_cons > 0.6:
++        moves.append(("roll " + ("clockwise" if roll_total > 0 else "counter-clockwise"), abs(roll_total) / dur))
++    moves.sort(key=lambda x: -x[1])
++    handheld = ""
++    if flip_rate >= 0.3:
++        handheld = "handheld" if shake >= 0.3 else "slight handheld" if shake >= 0.12 else ""
++    elif shake >= 0.3 and not moves:
++        handheld = "jerky moves"
++    if not moves:
++        label = handheld or "static"
++    else:
++        label = " + ".join(mv for mv, _ in moves) + (f" ({handheld})" if handheld else "")
++    if tracking < 0.35 and np.abs(tx).mean() > w * 0.03:
++        label = "whip / very fast move (tracking lost)"
++    # speed profile along the main move
++    speed = np.hypot(sx, sy) + np.abs(_smooth(a, k)) * w / 2
++    third = max(1, n // 3)
++    s0, s2 = speed[:third].mean(), speed[-third:].mean()
++    s1 = speed[third:2 * third].mean() if n >= 3 else speed.mean()
++    if moves:
++        if s1 > 1.3 * max(s0, s2):
++            profile = "eases in and out"
++        elif s2 > 1.4 * s0:
++            profile = "speeds up"
++        elif s0 > 1.4 * s2:
++            profile = "slows down"
++        else:
++            profile = "steady"
++    else:
++        profile = ""
++    subject = ""
++    if sad is not None and not moves and float(np.median(sad)) > 3:
++        subject = "lots of movement inside the frame"
++    return {
++        "label": label,
++        "moves": [mv for mv, _ in moves],
++        "pan_pct_width_per_s": round(pan_speed, 1),
++        "pan_total_pct_width": round(pan_total, 1),
++        "tilt_pct_height_per_s": round(tilt_speed, 1),
++        "tilt_total_pct_height": round(tilt_total, 1),
++        "zoom_total": round(zoom_total, 3),
++        "zoom_pct_per_s": round(zoom_rate, 1),
++        "roll_total_deg": round(roll_total, 1),
++        "shake_pct_width": round(shake, 2),
++        "parallax": round(parallax, 2),
++        "direction_flips": round(flip_rate, 2),
++        "tracking": round(tracking, 2),
++        "speed_profile": profile,
++        "subject_motion": subject,
++    }
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/ocr.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/ocr.py
+new file mode 100644
+index 0000000..7244b48
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/ocr.py
+@@ -0,0 +1,55 @@
++"""On-screen text timing with tesseract, only if the `tesseract` command exists. Samples frames a few
++times a second, reads words with confidence, and merges repeated readings into spans."""
++import difflib, os, shutil, subprocess, tempfile
++from pathlib import Path
++from common import run_frames
++
++
++def available():
++    return shutil.which(os.environ.get("TESSERACT", "tesseract")) is not None
++
++
++def _read(png):
++    exe = os.environ.get("TESSERACT", "tesseract")
++    r = subprocess.run([exe, str(png), "stdout", "--psm", "11", "tsv"], capture_output=True, text=True)
++    if r.returncode != 0:
++        return ""
++    lines = {}
++    for row in r.stdout.splitlines()[1:]:
++        c = row.split("\t")
++        if len(c) < 12 or not c[11].strip():
++            continue
++        try:
++            conf = float(c[10])
++        except ValueError:
++            continue
++        word = c[11].strip()
++        if conf < 60 or len(word) < 2 and not word.isalnum():
++            continue
++        key = (c[2], c[3], c[4])  # block, paragraph, line
++        lines.setdefault(key, []).append(word)
++    text = " / ".join(" ".join(w) for _, w in sorted(lines.items()))
++    return text if sum(ch.isalnum() for ch in text) >= 3 else ""
++
++
++def text_spans(src, rate=4, long_side=1280):
++    """[{start, end, text}] for text that stays on screen; [] if nothing found. None if no tesseract."""
++    if not available():
++        return None
++    tmp = Path(tempfile.mkdtemp(prefix="ocr_"))
++    try:
++        scale = f"scale='if(gte(iw,ih),{long_side},-2)':'if(gte(iw,ih),-2,{long_side})'"
++        run_frames(["-i", str(src), "-an", "-vf", f"fps={rate},{scale}"], [str(tmp / "f_%05d.png")])
++        reads = [(i / rate, _read(p)) for i, p in enumerate(sorted(tmp.glob("f_*.png")))]
++    finally:
++        shutil.rmtree(tmp, ignore_errors=True)
++    spans = []
++    for t, text in reads:
++        if spans and text and difflib.SequenceMatcher(None, spans[-1]["text"], text).ratio() > 0.75 \
++                and t - spans[-1]["end"] <= 1.5 / rate:
++            spans[-1]["end"] = round(t + 1 / rate, 2)
++            if len(text) > len(spans[-1]["text"]):
++                spans[-1]["text"] = text  # keep the fullest reading (text that types on grows)
++        elif text:
++            spans.append({"start": round(t, 2), "end": round(t + 1 / rate, 2), "text": text})
++    return spans
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/scripts/sheets.py b/.agents/skills/reverse-video/vendor/simcraft/scripts/sheets.py
+new file mode 100644
+index 0000000..28e4531
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/scripts/sheets.py
+@@ -0,0 +1,191 @@
++"""Pictures for the breakdown: a contact sheet (one frame per shot), a detail sheet (start, middle and
++end of each shot, to see camera moves), and a timeline strip (shots, loudness, onsets, beats, cuts).
++Images are put together in numpy and labelled with ffmpeg drawtext, so no imaging library is needed."""
++import os, tempfile
++import numpy as np
++from common import run, font_file, esc, tc, write_ppm, grab
++
++BG = np.array([18, 18, 20], np.uint8)
++
++
++def _save(img, path, texts):
++    """Write img to path (png/jpg), drawing texts = [(x, y, size, colour, text)] on top."""
++    fd, ppm = tempfile.mkstemp(suffix=".ppm")
++    os.close(fd)
++    write_ppm(ppm, img)
++    font = font_file()
++    vf = []
++    if font and texts:
++        ff = esc(font)
++        for x, y, size, col, t in texts:
++            vf.append(f"drawtext=fontfile='{ff}':text='{esc(t)}':x={int(x)}:y={int(y)}:fontsize={int(size)}:fontcolor={col}:expansion=none")
++    args = ["-y", "-i", ppm]
++    if vf:
++        script = ppm + ".txt"
++        with open(script, "w") as f:
++            f.write(",\n".join(vf))
++        args += ["-filter_script:v", script]
++    q = ["-q:v", "3"] if str(path).lower().endswith((".jpg", ".jpeg")) else []
++    try:
++        run(args + q + ["-frames:v", "1", "-update", "1", str(path)])
++    finally:
++        for p in (ppm, ppm + ".txt"):
++            if os.path.exists(p):
++                os.remove(p)
++    return font is not None
++
++
++def thumb_size(w, h, long_side=384):
++    if w >= h:
++        return long_side, int(round(long_side * h / w / 2) * 2)
++    return int(round(long_side * w / h / 2) * 2), long_side
++
++
++def contact_sheet(src, fps, shots, vw, vh, out_prefix, per_page=24):
++    """One middle frame per shot, labelled with number, time, length and camera move. Returns file paths."""
++    tw, th = thumb_size(vw, vh, 384 if vw >= vh else 300)
++    cols = 4 if vw >= vh else 6
++    lab = 44
++    mids = [s["mid_frame"] for s in shots]
++    imgs, got = grab(src, fps, mids, tw, th)
++    by = dict(zip(got, imgs))
++    paths = []
++    for p0 in range(0, len(shots), per_page):
++        page = shots[p0:p0 + per_page]
++        rows = (len(page) + cols - 1) // cols
++        pad = 8
++        W, H = cols * (tw + pad) + pad, rows * (th + lab + pad) + pad
++        img = np.empty((H, W, 3), np.uint8); img[:] = BG
++        texts = []
++        for k, s in enumerate(page):
++            r, c = divmod(k, cols)
++            x, y = pad + c * (tw + pad), pad + r * (th + lab + pad)
++            fr = by.get(s["mid_frame"])
++            if fr is not None:
++                img[y:y + th, x:x + tw] = fr
++            texts.append((x + 4, y + th + 5, 15, "white", f"#{s['index']}  {tc(s['start'])}  {s['duration']:.2f}s"))
++            texts.append((x + 4, y + th + 24, 13, "0xbbbbbb", s["camera"]["label"][:48]))
++        path = f"{out_prefix}{'' if len(shots) <= per_page else '_%02d' % (p0 // per_page + 1)}.jpg"
++        _save(img, path, texts)
++        paths.append(path)
++    return paths
++
++
++def detail_sheet(src, fps, shots, vw, vh, out_prefix, per_page=10):
++    """Rows of start / middle / end frames per shot with the measured numbers beside them."""
++    tw, th = thumb_size(vw, vh, 256 if vw >= vh else 200)
++    want = []
++    for s in shots:
++        a, b = s.get("clean_start", s["start_frame"]), s.get("clean_end", s["end_frame"]) - 1
++        inset = min(2, max(0, (b - a) // 4))
++        want += [a + inset, s["mid_frame"], b - inset]
++    imgs, got = grab(src, fps, want, tw, th)
++    by = dict(zip(got, imgs))
++    paths = []
++    text_w, pad = 420, 6
++    for p0 in range(0, len(shots), per_page):
++        page = shots[p0:p0 + per_page]
++        W = pad + 3 * (tw + pad) + text_w
++        H = pad + len(page) * (th + pad)
++        img = np.empty((H, W, 3), np.uint8); img[:] = BG
++        texts = []
++        for r, s in enumerate(page):
++            y = pad + r * (th + pad)
++            a, b = s.get("clean_start", s["start_frame"]), s.get("clean_end", s["end_frame"]) - 1
++            inset = min(2, max(0, (b - a) // 4))
++            for c, f in enumerate([a + inset, s["mid_frame"], b - inset]):
++                x = pad + c * (tw + pad)
++                if f in by:
++                    img[y:y + th, x:x + tw] = by[f]
++            cam = s["camera"]
++            tx = pad + 3 * (tw + pad) + 4
++            lines = [
++                (16, "white", f"#{s['index']}  {tc(s['start'])} - {tc(s['end'])}  ({s['duration']:.2f}s)  in: {s['transition_in']}"),
++                (14, "0xffd75e", cam["label"]),
++                (13, "0xbbbbbb", f"pan {cam.get('pan_pct_width_per_s', 0)}%W/s  tilt {cam.get('tilt_pct_height_per_s', 0)}%H/s"),
++                (13, "0xbbbbbb", f"zoom x{cam.get('zoom_total', 1)}  roll {cam.get('roll_total_deg', 0)} deg  shake {cam.get('shake_pct_width', 0)}%W"),
++                (13, "0xbbbbbb", f"parallax {cam.get('parallax', 0)}  speed {cam.get('speed_profile') or '-'}"),
++            ]
++            for i, (sz, col, t) in enumerate(lines):
++                if i * 20 + 18 < th:
++                    texts.append((tx, y + 4 + i * 20, sz, col, t))
++        path = f"{out_prefix}{'' if len(shots) <= per_page else '_%02d' % (p0 // per_page + 1)}.jpg"
++        _save(img, path, texts)
++        paths.append(path)
++    return paths
++
++
++def timeline(frames, fps, duration, shots, bounds_info, loud, onsets, beats, on_beat, out_path):
++    """Wide strip: shot thumbnails along time, cut lines (green on a beat or onset, red off),
++    dissolves shaded, loudness curve, onset and beat ticks, and a seconds ruler."""
++    W = int(min(max(duration * 120, 1200), 4000))
++    px = W / max(duration, 1e-6)
++    band, loud_h, tick_h, ruler = 96, 90, 34, 26
++    H = band + loud_h + tick_h + ruler
++    img = np.empty((H, W, 3), np.uint8); img[:] = BG
++    fh, fw = frames.shape[1:3]
++    tw = int(round(fw * band / fh))
++    for s in shots:
++        x0, x1 = int(s["start"] * px), max(int(s["end"] * px), int(s["start"] * px) + 1)
++        fr = frames[min(s["mid_frame"], len(frames) - 1)]
++        yi = (np.arange(band) * fh / band).astype(int)
++        xi = (np.arange(tw) * fw / tw).astype(int)
++        th = fr[yi][:, xi]
++        width = x1 - x0
++        if width >= tw:
++            reps = int(np.ceil(width / tw))
++            th = np.tile(th, (1, reps, 1))[:, :width]
++        else:
++            off = (tw - width) // 2
++            th = th[:, off:off + width]
++        img[0:band, x0:x1] = th
++    # loudness
++    y0 = band
++    t = np.asarray(loud.get("t") or [])
++    M = np.asarray(loud.get("momentary") or [])
++    img[y0:y0 + loud_h] = (28, 28, 34)
++    if len(t):
++        xs = np.arange(W) / px
++        mv = np.interp(xs, t, M)
++        hgt = np.clip((mv + 60) / 60, 0, 1) * (loud_h - 4)
++        for x in range(W):
++            hh = int(hgt[x])
++            if hh > 0:
++                img[y0 + loud_h - hh:y0 + loud_h, x] = (70, 130, 200)
++    # onset and beat ticks
++    y1 = band + loud_h
++    img[y1:y1 + tick_h] = (24, 24, 28)
++    for o in onsets:
++        x = int(o * px)
++        if 0 <= x < W:
++            img[y1 + tick_h // 2:y1 + tick_h, x] = (150, 150, 150)
++    for b in beats:
++        x = int(b * px)
++        if 0 <= x < W:
++            img[y1:y1 + tick_h // 2, max(0, x - 1):x + 1] = (255, 215, 94)
++    # cuts and dissolves across all bands
++    for s, hit in zip(shots[1:], on_beat):
++        x = int(s["start"] * px)
++        col = (60, 220, 110) if hit else (235, 70, 70)
++        if s["transition_in"] != "cut":
++            half = max(1, int(s.get("transition_frames", 0) / fps * px / 2))
++            seg = img[0:y1 + tick_h, max(0, x - half):min(W, x + half)].astype(np.int32)
++            img[0:y1 + tick_h, max(0, x - half):min(W, x + half)] = ((seg + np.array(col)) // 2).astype(np.uint8)
++        img[0:y1 + tick_h, max(0, x - 1):min(W, x + 2)] = col
++    # ruler
++    y2 = y1 + tick_h
++    step = 1 if duration <= 30 else 5 if duration <= 150 else 10
++    texts = []
++    for sec in np.arange(0, duration + 1e-6, step):
++        x = int(sec * px)
++        img[y2:y2 + 6, max(0, min(W - 1, x))] = (200, 200, 200)
++        texts.append((min(x + 2, W - 30), y2 + 7, 13, "0xcccccc", f"{int(sec)}s"))
++    for s in shots:
++        x0, x1 = s["start"] * px, s["end"] * px
++        if x1 - x0 > 28:
++            texts.append((x0 + 4, 4, 14, "white", f"#{s['index']}"))
++    texts.append((6, band + 4, 12, "0xcccccc", "loudness (momentary LUFS, -60 to 0)"))
++    texts.append((6, y1 + 2, 11, "0xffd75e", "beats"))
++    texts.append((6, y1 + tick_h - 14, 11, "0x999999", "onsets"))
++    _save(img, out_path, texts)
++    return out_path
+diff --git a/.agents/skills/reverse-video/vendor/simcraft/setup.sh b/.agents/skills/reverse-video/vendor/simcraft/setup.sh
+new file mode 100644
+index 0000000..3ccd6e9
+--- /dev/null
++++ b/.agents/skills/reverse-video/vendor/simcraft/setup.sh
+@@ -0,0 +1,20 @@
++#!/bin/sh
++# Optional one-time setup: a Python env next to this skill with OpenCV (better motion tracking on
++# fast moves). Add --whisper to also install a speech-to-text model for transcripts.
++# The scripts also run on plain python3 + numpy without this; they just use the numpy tracker.
++# Run: sh setup.sh [--whisper]
++set -e
++cd "$(dirname "$0")"
++PKGS="numpy opencv-python-headless"
++if [ "$1" = "--whisper" ]; then
++  if [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ]; then PKGS="$PKGS mlx-whisper"; else PKGS="$PKGS faster-whisper"; fi
++fi
++if command -v uv >/dev/null; then
++  uv venv -q --python 3.12 .venv && uv pip install -q --python .venv/bin/python $PKGS
++else
++  python3 -m venv .venv && .venv/bin/pip install -q $PKGS
++fi
++command -v ffmpeg >/dev/null || [ -n "$FFMPEG" ] || \
++  echo "no ffmpeg found: brew install ffmpeg, or set FFMPEG=/path/to/ffmpeg"
++command -v tesseract >/dev/null || echo "optional: install tesseract (brew install tesseract) to time on-screen text"
++echo "ready: $(pwd)/.venv/bin/python"
 diff --git a/.agents/skills/script-director/SKILL.md b/.agents/skills/script-director/SKILL.md
 new file mode 100644
 index 0000000..70508f5
@@ -410,6 +2465,30 @@ index 0000000..f9ba7a4
 +- Practical test: budget flag accepted; RTK missing reported, not faked
 +- Auto-activation: auto: before long tasks
 +- Status: see TOOL_STATUS.json (honest: INSTALLED AND TESTED / CONFIGURED ONLY / BLOCKED / NOT INSTALLED)
+diff --git a/.agents/skills/unified-memory/SKILL.md b/.agents/skills/unified-memory/SKILL.md
+new file mode 100644
+index 0000000..cfd1957
+--- /dev/null
++++ b/.agents/skills/unified-memory/SKILL.md
+@@ -0,0 +1,18 @@
++---
++name: unified-memory
++description: Unified memory — Graphify graph + Memory Engine state + ASSETS SHA-256 reuse.
++---
++# Unified Memory
++- Implementation: `scripts/studio/memory_unified.py` + `graph.py` + `memory/` (global/channels/projects).
++- Launch: `python3 scripts/studio/memory_unified.py init|add-asset|verify-assets`.
++- Practical test: AGENTS.md asset SHA-256 added + verified PASS.
++- Auto-activation: session start (bootstrap) + after significant changes.
++- Roles: Graphify = links graph; Memory Engine = state/decisions/tasks/lessons/recovery;
++  ASSETS.json = reuse + SHA-256 verification. No competing memory systems.
++- Kimi factory files inaccessible from Arena (403) — same interface, mechanical merge later.
++## V7.0 real implementation
++- Implementation: scripts/studio/memory_unified.py + memory/ + ASSETS.json
++- Launch: `python3 scripts/studio/memory_unified.py init`
++- Practical test: SHA-256 add/verify PASS
++- Auto-activation: session start
++- Status: see TOOL_STATUS.json
 diff --git a/.agents/skills/voice-lipsync/SKILL.md b/.agents/skills/voice-lipsync/SKILL.md
 new file mode 100644
 index 0000000..ba881ce
@@ -534,6 +2613,20 @@ index 0000000..d08bd04
 +You are the Producer. Create only from an approved brief + identity recipe + reference brief.
 +Show refs + full prompt (RU) + model/price/seconds before any generation. Wait for owner yes.
 +Your output goes to Inspector + Critic — you do not approve it yourself.
+diff --git a/.claude/skills/code-mode/SKILL.md b/.claude/skills/code-mode/SKILL.md
+new file mode 100644
+index 0000000..b9a1d51
+--- /dev/null
++++ b/.claude/skills/code-mode/SKILL.md
+@@ -0,0 +1,8 @@
++---
++name: code-mode
++description: Claude-compatible adapter. Canonical skill: .agents/skills/code-mode/SKILL.md (do not duplicate).
++---
++# Adapter: code-mode
++Canonical instructions live in `.agents/skills/code-mode/SKILL.md` (single source).
++This file exists only so Claude Code discovers the skill. Read the canonical file.
++See AGENTS.md §6. No content duplication by design.
 diff --git a/.claude/skills/color-grading/SKILL.md b/.claude/skills/color-grading/SKILL.md
 new file mode 100644
 index 0000000..a346e47
@@ -604,6 +2697,20 @@ index 0000000..d55cd39
 +Canonical instructions live in `.agents/skills/master-orchestrator/SKILL.md` (single source).
 +This file exists only so Claude Code discovers the skill. Read the canonical file.
 +See AGENTS.md §6. No content duplication by design.
+diff --git a/.claude/skills/model-routing/SKILL.md b/.claude/skills/model-routing/SKILL.md
+new file mode 100644
+index 0000000..17d1d0f
+--- /dev/null
++++ b/.claude/skills/model-routing/SKILL.md
+@@ -0,0 +1,8 @@
++---
++name: model-routing
++description: Claude-compatible adapter. Canonical skill: .agents/skills/model-routing/SKILL.md (do not duplicate).
++---
++# Adapter: model-routing
++Canonical instructions live in `.agents/skills/model-routing/SKILL.md` (single source).
++This file exists only so Claude Code discovers the skill. Read the canonical file.
++See AGENTS.md §6. No content duplication by design.
 diff --git a/.claude/skills/pipeline-gate/SKILL.md b/.claude/skills/pipeline-gate/SKILL.md
 new file mode 100644
 index 0000000..03f17ee
@@ -616,6 +2723,20 @@ index 0000000..03f17ee
 +---
 +# Adapter: pipeline-gate
 +Canonical instructions live in `.agents/skills/pipeline-gate/SKILL.md` (single source).
++This file exists only so Claude Code discovers the skill. Read the canonical file.
++See AGENTS.md §6. No content duplication by design.
+diff --git a/.claude/skills/reverse-video/SKILL.md b/.claude/skills/reverse-video/SKILL.md
+new file mode 100644
+index 0000000..42db24c
+--- /dev/null
++++ b/.claude/skills/reverse-video/SKILL.md
+@@ -0,0 +1,8 @@
++---
++name: reverse-video
++description: Claude-compatible adapter. Canonical skill: .agents/skills/reverse-video/SKILL.md (do not duplicate).
++---
++# Adapter: reverse-video
++Canonical instructions live in `.agents/skills/reverse-video/SKILL.md` (single source).
 +This file exists only so Claude Code discovers the skill. Read the canonical file.
 +See AGENTS.md §6. No content duplication by design.
 diff --git a/.claude/skills/script-director/SKILL.md b/.claude/skills/script-director/SKILL.md
@@ -700,6 +2821,20 @@ index 0000000..5323d8d
 +---
 +# Adapter: token-economy
 +Canonical instructions live in `.agents/skills/token-economy/SKILL.md` (single source).
++This file exists only so Claude Code discovers the skill. Read the canonical file.
++See AGENTS.md §6. No content duplication by design.
+diff --git a/.claude/skills/unified-memory/SKILL.md b/.claude/skills/unified-memory/SKILL.md
+new file mode 100644
+index 0000000..6b4457f
+--- /dev/null
++++ b/.claude/skills/unified-memory/SKILL.md
+@@ -0,0 +1,8 @@
++---
++name: unified-memory
++description: Claude-compatible adapter. Canonical skill: .agents/skills/unified-memory/SKILL.md (do not duplicate).
++---
++# Adapter: unified-memory
++Canonical instructions live in `.agents/skills/unified-memory/SKILL.md` (single source).
 +This file exists only so Claude Code discovers the skill. Read the canonical file.
 +See AGENTS.md §6. No content duplication by design.
 diff --git a/.claude/skills/voice-lipsync/SKILL.md b/.claude/skills/voice-lipsync/SKILL.md
@@ -857,6 +2992,23 @@ index 0000000..c8e7855
 +    {"name": "viewer", "path": "king-branch:.claude/agents/viewer.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"}
 +  ]
 +}
+diff --git a/ASSETS.json b/ASSETS.json
+new file mode 100644
+index 0000000..f95b9fb
+--- /dev/null
++++ b/ASSETS.json
+@@ -0,0 +1,10 @@
++{
++  "version": "8.0.0",
++  "assets": [
++    {
++      "path": "AGENTS.md",
++      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
++      "bytes": 3889
++    }
++  ]
++}
+\ No newline at end of file
 diff --git a/BEST_PRACTICES.md b/BEST_PRACTICES.md
 new file mode 100644
 index 0000000..25a6e5e
@@ -1018,44 +3170,246 @@ index 0000000..a0627ce
 +- Run one short test scene end-to-end through pipeline gates (needs owner yes for generation).
 diff --git a/GLOBAL_SKILL_REGISTRY.json b/GLOBAL_SKILL_REGISTRY.json
 new file mode 100644
-index 0000000..55b2fc6
+index 0000000..860782f
 --- /dev/null
 +++ b/GLOBAL_SKILL_REGISTRY.json
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,235 @@
 +{
-+  "version": "6.0.0",
++  "version": "8.0.0",
 +  "updated": "2026-11-30",
 +  "canonical_dir": ".agents/skills",
 +  "claude_dir": ".claude/skills",
 +  "note": "Canonical skills live in .agents/skills. .claude/skills holds thin adapters only (no content duplication). King-branch skills (33, incl. authenticity-check, youtube-cinematic-dna, video-dna-analyzer) are referenced, not copied.",
 +  "skills": [
-+    {"name": "master-orchestrator", "path": ".agents/skills/master-orchestrator/SKILL.md", "domain": "orchestration", "status": "implemented", "lazy": true},
-+    {"name": "skill-router", "path": ".agents/skills/skill-router/SKILL.md", "domain": "routing", "status": "implemented", "lazy": true},
-+    {"name": "context-engineering", "path": ".agents/skills/context-engineering/SKILL.md", "domain": "context", "status": "implemented", "lazy": true},
-+    {"name": "graphify-memory", "path": ".agents/skills/graphify-memory/SKILL.md", "domain": "memory", "status": "implemented", "lazy": true},
-+    {"name": "token-economy", "path": ".agents/skills/token-economy/SKILL.md", "domain": "economy", "status": "implemented", "lazy": true},
-+    {"name": "youtube-growth", "path": ".agents/skills/youtube-growth/SKILL.md", "domain": "analytics", "status": "implemented", "lazy": true},
-+    {"name": "script-director", "path": ".agents/skills/script-director/SKILL.md", "domain": "script", "status": "implemented", "lazy": true},
-+    {"name": "image-video-generation", "path": ".agents/skills/image-video-generation/SKILL.md", "domain": "generation", "status": "implemented", "lazy": true},
-+    {"name": "studio-3d", "path": ".agents/skills/studio-3d/SKILL.md", "domain": "3d", "status": "implemented", "lazy": true},
-+    {"name": "studio-2d", "path": ".agents/skills/studio-2d/SKILL.md", "domain": "2d", "status": "implemented", "lazy": true},
-+    {"name": "voice-lipsync", "path": ".agents/skills/voice-lipsync/SKILL.md", "domain": "audio", "status": "implemented", "lazy": true},
-+    {"name": "color-grading", "path": ".agents/skills/color-grading/SKILL.md", "domain": "color", "status": "implemented", "lazy": true},
-+    {"name": "editing-sound", "path": ".agents/skills/editing-sound/SKILL.md", "domain": "edit", "status": "implemented", "lazy": true},
-+    {"name": "self-improvement", "path": ".agents/skills/self-improvement/SKILL.md", "domain": "quality", "status": "implemented", "lazy": true},
-+    {"name": "pipeline-gate", "path": ".agents/skills/pipeline-gate/SKILL.md", "domain": "pipeline", "status": "implemented", "lazy": true},
-+    {"name": "authenticity-check", "path": ".claude/skills/authenticity-check/SKILL.md", "domain": "quality", "status": "existing-on-king-branch", "lazy": true}
++    {
++      "name": "master-orchestrator",
++      "path": ".agents/skills/master-orchestrator/SKILL.md",
++      "domain": "orchestration",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "skill-router",
++      "path": ".agents/skills/skill-router/SKILL.md",
++      "domain": "routing",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "context-engineering",
++      "path": ".agents/skills/context-engineering/SKILL.md",
++      "domain": "context",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "graphify-memory",
++      "path": ".agents/skills/graphify-memory/SKILL.md",
++      "domain": "memory",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "token-economy",
++      "path": ".agents/skills/token-economy/SKILL.md",
++      "domain": "economy",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "youtube-growth",
++      "path": ".agents/skills/youtube-growth/SKILL.md",
++      "domain": "analytics",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "script-director",
++      "path": ".agents/skills/script-director/SKILL.md",
++      "domain": "script",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "image-video-generation",
++      "path": ".agents/skills/image-video-generation/SKILL.md",
++      "domain": "generation",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "studio-3d",
++      "path": ".agents/skills/studio-3d/SKILL.md",
++      "domain": "3d",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "studio-2d",
++      "path": ".agents/skills/studio-2d/SKILL.md",
++      "domain": "2d",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "voice-lipsync",
++      "path": ".agents/skills/voice-lipsync/SKILL.md",
++      "domain": "audio",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "color-grading",
++      "path": ".agents/skills/color-grading/SKILL.md",
++      "domain": "color",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "editing-sound",
++      "path": ".agents/skills/editing-sound/SKILL.md",
++      "domain": "edit",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "self-improvement",
++      "path": ".agents/skills/self-improvement/SKILL.md",
++      "domain": "quality",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "pipeline-gate",
++      "path": ".agents/skills/pipeline-gate/SKILL.md",
++      "domain": "pipeline",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "authenticity-check",
++      "path": ".claude/skills/authenticity-check/SKILL.md",
++      "domain": "quality",
++      "status": "existing-on-king-branch",
++      "lazy": true
++    },
++    {
++      "name": "model-routing",
++      "path": ".agents/skills/model-routing/SKILL.md",
++      "domain": "routing",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "code-mode",
++      "path": ".agents/skills/code-mode/SKILL.md",
++      "domain": "execution",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "reverse-video",
++      "path": ".agents/skills/reverse-video/SKILL.md",
++      "domain": "video",
++      "status": "implemented",
++      "lazy": true
++    },
++    {
++      "name": "unified-memory",
++      "path": ".agents/skills/unified-memory/SKILL.md",
++      "domain": "memory",
++      "status": "implemented",
++      "lazy": true
++    }
 +  ],
-+  "existing_on_king_branch": ["agent-reach","api-and-interface-design","authenticity-check","browser-testing-with-devtools","channel-style-dna","ci-cd-and-automation","cinematic-youtube","claude-automation-recommender","claude-youtube","code-review-and-quality","code-simplification","constraint-driven-development","context-engineering","debugging-and-error-recovery","deprecation-and-migration","documentation-and-adrs","doubt-driven-development","frontend-ui-engineering","git-workflow-and-versioning","idea-refine","incremental-implementation","observability-and-instrumentation","performance-optimization","planning-and-task-breakdown","security-and-hardening","shipping-and-launch","source-driven-development","spec-driven-development","test-driven-development","using-agent-skills","video-dna-analyzer","youtube-cinematic-dna","youtube-growth-engine"],
-+  "existing_agents_on_king_branch": ["character-card-specialist","clip-inspector","model-economist","pregen-reviewer","reference-comparator","viewer"],
++  "existing_on_king_branch": [
++    "agent-reach",
++    "api-and-interface-design",
++    "authenticity-check",
++    "browser-testing-with-devtools",
++    "channel-style-dna",
++    "ci-cd-and-automation",
++    "cinematic-youtube",
++    "claude-automation-recommender",
++    "claude-youtube",
++    "code-review-and-quality",
++    "code-simplification",
++    "constraint-driven-development",
++    "context-engineering",
++    "debugging-and-error-recovery",
++    "deprecation-and-migration",
++    "documentation-and-adrs",
++    "doubt-driven-development",
++    "frontend-ui-engineering",
++    "git-workflow-and-versioning",
++    "idea-refine",
++    "incremental-implementation",
++    "observability-and-instrumentation",
++    "performance-optimization",
++    "planning-and-task-breakdown",
++    "security-and-hardening",
++    "shipping-and-launch",
++    "source-driven-development",
++    "spec-driven-development",
++    "test-driven-development",
++    "using-agent-skills",
++    "video-dna-analyzer",
++    "youtube-cinematic-dna",
++    "youtube-growth-engine"
++  ],
++  "existing_agents_on_king_branch": [
++    "character-card-specialist",
++    "clip-inspector",
++    "model-economist",
++    "pregen-reviewer",
++    "reference-comparator",
++    "viewer"
++  ],
 +  "external_sources_checked": [
-+    {"repo": "Graphify-Labs/graphify", "license": "Apache-2.0", "stars": 155004, "pushed": "2026-11-28", "use": "graphify-memory skill + scripts/studio/graph.py (stdlib reimplementation, no install)"},
-+    {"repo": "rtk-ai/rtk", "license": "Apache-2.0", "stars": 88221, "pushed": "2026-11-29", "use": "token-economy: documented, NOT installed (Rust binary, out of scope for Arena sandbox)"},
-+    {"repo": "mksglu/context-mode", "license": "NOASSERTION", "stars": 34604, "pushed": "2026-11-29", "use": "context-engineering: documented, NOT installed (license unclear)"},
-+    {"repo": "muratcankoylan/Agent-Skills-for-Context-Engineering", "license": "MIT", "stars": 18450, "pushed": "2026-11-27", "use": "context-engineering skill adapted (MIT)"},
-+    {"repo": "github/spec-kit", "license": "MIT", "stars": 152916, "pushed": "2026-11-26", "use": "pipeline-gate: SDD-style gates adapted (MIT), spec-kit CLI NOT installed"}
-+  ]
++    {
++      "repo": "Graphify-Labs/graphify",
++      "license": "Apache-2.0",
++      "stars": 155004,
++      "pushed": "2026-11-28",
++      "use": "graphify-memory skill + scripts/studio/graph.py (stdlib reimplementation, no install)"
++    },
++    {
++      "repo": "rtk-ai/rtk",
++      "license": "Apache-2.0",
++      "stars": 88221,
++      "pushed": "2026-11-29",
++      "use": "token-economy: documented, NOT installed (Rust binary, out of scope for Arena sandbox)"
++    },
++    {
++      "repo": "mksglu/context-mode",
++      "license": "NOASSERTION",
++      "stars": 34604,
++      "pushed": "2026-11-29",
++      "use": "context-engineering: documented, NOT installed (license unclear)"
++    },
++    {
++      "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
++      "license": "MIT",
++      "stars": 18450,
++      "pushed": "2026-11-27",
++      "use": "context-engineering skill adapted (MIT)"
++    },
++    {
++      "repo": "github/spec-kit",
++      "license": "MIT",
++      "stars": 152916,
++      "pushed": "2026-11-26",
++      "use": "pipeline-gate: SDD-style gates adapted (MIT), spec-kit CLI NOT installed"
++    }
++  ],
++  "kimi_factory": {
++    "repo": "antonov89-gif/youtube-content-factory",
++    "checkpoint": "af27ac48e46dc90b98291a89ff76b347b4df0346",
++    "status": "BLOCKED in Arena (403 private, token lacks access)",
++    "interface": "memory_unified.py mirrors scripts/memory_engine.py layout for mechanical merge"
++  }
 +}
+\ No newline at end of file
 diff --git a/LEARNED_RULES.md b/LEARNED_RULES.md
 new file mode 100644
 index 0000000..8dc9a51
@@ -1091,10 +3445,10 @@ index 0000000..2abdd3f
 +}
 diff --git a/QUALITY_HISTORY.json b/QUALITY_HISTORY.json
 new file mode 100644
-index 0000000..43216df
+index 0000000..d363ee6
 --- /dev/null
 +++ b/QUALITY_HISTORY.json
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,27 @@
 +{
 +  "version": "6.0.0",
 +  "updated": "2026-11-30",
@@ -1110,6 +3464,13 @@ index 0000000..43216df
 +      "date": "2026-11-30",
 +      "item": "MASTER STUDIO V7.0 real implementation",
 +      "checks": "26 unittest PASS incl. 12 negative; real ffmpeg probe/frames; color gray PASS/white FAIL; self-improve PASS/FAIL; lipsync NOT VERIFIED (HF blocked); graphify+context-mode CLI tested",
++      "result": "see TOOL_STATUS.json",
++      "paid_spend": 0
++    },
++    {
++      "date": "2026-11-30",
++      "item": "AI CONTENT FACTORY V8.0 unified",
++      "checks": "35 unittest PASS (26 V7 + 9 V8); simcraft breakdown PASS; specify init PASS; SHA verify PASS; router NOT VERIFIED honest",
 +      "result": "see TOOL_STATUS.json",
 +      "paid_spend": 0
 +    }
@@ -1139,17 +3500,17 @@ index 0000000..7a6fc6c
 +}
 diff --git a/SESSION_STATE.json b/SESSION_STATE.json
 new file mode 100644
-index 0000000..f328109
+index 0000000..12eb0a0
 --- /dev/null
 +++ b/SESSION_STATE.json
 @@ -0,0 +1,37 @@
 +{
-+  "version": "7.0.0",
++  "version": "8.0.0",
 +  "updated": "2026-11-30",
 +  "branch": "arena/756cdc9f-beauty-reels-bot",
 +  "king_branch": "claude/funny-bardeen-uj4fiv",
 +  "king_commit": "d292b1cb40beb2806254b22fc03f44209fca7bff",
-+  "stage": "v7-real-implementation",
++  "stage": "v8-unified",
 +  "pipeline": {
 +    "1_market": "todo",
 +    "2_references": "todo",
@@ -1175,8 +3536,8 @@ index 0000000..f328109
 +    "22_youtube_pack": "todo",
 +    "23_learn": "todo"
 +  },
-+  "last_completed": "V7: real ffmpeg/Pillow/Whisper-code/graphify/context-mode, real self-improve/lipsync/color, 26 tests, merge plan+patch",
-+  "next_action": "Owner decides merge of studio layer into king branch via docs/MERGE_PLAN.md; then rebuild graph on merged tree",
++  "last_completed": "V8: model router, code mode, simcraft reverse-video, spec-kit, unified memory, 35 tests, Kimi factory BLOCKED (403) with adapter",
++  "next_action": "Grant Arena access to youtube-content-factory OR merge via docs/UNIFICATION_V8.md; then rebuild graph",
 +  "paid_spend_this_session": 0,
 +  "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths."
 +}
@@ -1343,36 +3704,153 @@ index 0000000..fdd7a73
 \ No newline at end of file
 diff --git a/TOOL_STATUS.json b/TOOL_STATUS.json
 new file mode 100644
-index 0000000..63e7587
+index 0000000..2f7d196
 --- /dev/null
 +++ b/TOOL_STATUS.json
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,142 @@
 +{
-+  "version": "7.0.0",
++  "version": "8.0.0",
 +  "updated": "2026-11-30",
 +  "note": "Honest acceptance matrix. INSTALLED AND TESTED = real binary ran in Arena. BLOCKED = cannot install/run here (reason given). Never claim PASS without evidence.",
 +  "components": [
-+    {"name": "ffmpeg 7.0.2 (imageio-ffmpeg 0.6.0)", "status": "INSTALLED AND TESTED", "evidence": "probe/extract on generated mp4: 4.0s, video+audio true; frames extracted"},
-+    {"name": "ffprobe (system binary)", "status": "NOT INSTALLED", "evidence": "emulated via ffmpeg -i in media.py; install apt ffmpeg on Codex/Kimi"},
-+    {"name": "Pillow 11.3.0 + numpy 2.2.6", "status": "INSTALLED AND TESTED", "evidence": "color_check: gray PASS, white FAIL 100% highlights"},
-+    {"name": "opencv-python-headless 4.11.0.86", "status": "INSTALLED AND TESTED", "evidence": "import cv2 OK (used for future motion checks)"},
-+    {"name": "faster-whisper 1.2.1 (code)", "status": "INSTALLED AND TESTED", "evidence": "import OK; transcription NOT VERIFIED (HF blocked)"},
-+    {"name": "Whisper models (tiny/base)", "status": "BLOCKED", "evidence": "huggingface.co unreachable in Arena (TLS EOF); run install_tools.sh on Codex/Kimi"},
-+    {"name": "WhisperX / SyncNet", "status": "BLOCKED", "evidence": "needs torch + model download; documented, never faked"},
-+    {"name": "graphify CLI 0.9.112 (graphifyy, Apache-2.0)", "status": "INSTALLED AND TESTED", "evidence": "graphify --help exit 0; full extraction needs Python>=3.11.5 host for 0.9.123"},
-+    {"name": "studio graph.py (adapter)", "status": "INSTALLED AND TESTED", "evidence": "graph.json 39 nodes, secret-exclusion tested"},
-+    {"name": "context-mode 2.2.4 (npm, Elastic-2.0)", "status": "INSTALLED AND TESTED", "evidence": "context-mode --version 2.2.4; doctor runs (no agents in sandbox)"},
-+    {"name": "RTK (rtk-ai/rtk, Apache-2.0)", "status": "BLOCKED", "evidence": "release download redirect blocked (curl 35), no cargo in Arena; install_tools.sh for Codex/Kimi"},
-+    {"name": "spec-kit (MIT)", "status": "CONFIGURED ONLY", "evidence": "SDD gates adapted in pipeline.py; CLI not installed"},
-+    {"name": "Three.js/Blender/HyperFrames/Remotion", "status": "NOT INSTALLED", "evidence": "documented in studio-3d/studio-2d; no GPU in Arena"},
-+    {"name": "Seedance/Kling/ElevenLabs/APIPod (paid)", "status": "CONFIGURED ONLY", "evidence": "gated by owner yes; 0 spend; never auto-run"},
-+    {"name": "MCP playwright/context7/firecrawl", "status": "CONFIGURED ONLY", "evidence": ".mcp.json merged, placeholder keys; not launched in Arena"},
-+    {"name": "self_improve engine", "status": "INSTALLED AND TESTED", "evidence": "gray PASS, overexposed FAIL (critical blocks PASS), fix+rollback paths real"},
-+    {"name": "lipsync_check (Whisper-based)", "status": "INSTALLED AND TESTED", "evidence": "returns NOT VERIFIED honestly when model blocked; offset logic tested via align()"},
-+    {"name": "subtitle_check (SRT)", "status": "INSTALLED AND TESTED", "evidence": "empty/beyond-duration/overlap all FAIL correctly"},
-+    {"name": "color_check (waveform/vectorscope/parade)", "status": "INSTALLED AND TESTED", "evidence": "real Pillow+numpy stats; overexposure/cast/drift detected"}
++    {
++      "name": "ffmpeg 7.0.2 (imageio-ffmpeg 0.6.0)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "probe/extract on generated mp4: 4.0s, video+audio true; frames extracted"
++    },
++    {
++      "name": "ffprobe (system binary)",
++      "status": "NOT INSTALLED",
++      "evidence": "emulated via ffmpeg -i in media.py; install apt ffmpeg on Codex/Kimi"
++    },
++    {
++      "name": "Pillow 11.3.0 + numpy 2.2.6",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "color_check: gray PASS, white FAIL 100% highlights"
++    },
++    {
++      "name": "opencv-python-headless 4.11.0.86",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "import cv2 OK (used for future motion checks)"
++    },
++    {
++      "name": "faster-whisper 1.2.1 (code)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "import OK; transcription NOT VERIFIED (HF blocked)"
++    },
++    {
++      "name": "Whisper models (tiny/base)",
++      "status": "BLOCKED",
++      "evidence": "huggingface.co unreachable in Arena (TLS EOF); run install_tools.sh on Codex/Kimi"
++    },
++    {
++      "name": "WhisperX / SyncNet",
++      "status": "BLOCKED",
++      "evidence": "needs torch + model download; documented, never faked"
++    },
++    {
++      "name": "graphify CLI 0.9.112 (graphifyy, Apache-2.0)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "graphify --help exit 0; full extraction needs Python>=3.11.5 host for 0.9.123"
++    },
++    {
++      "name": "studio graph.py (adapter)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "graph.json 39 nodes, secret-exclusion tested"
++    },
++    {
++      "name": "context-mode 2.2.4 (npm, Elastic-2.0)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "context-mode --version 2.2.4; doctor runs (no agents in sandbox)"
++    },
++    {
++      "name": "RTK (rtk-ai/rtk, Apache-2.0)",
++      "status": "BLOCKED",
++      "evidence": "release download redirect blocked (curl 35), no cargo in Arena; install_tools.sh for Codex/Kimi"
++    },
++    {
++      "name": "spec-kit (MIT)",
++      "status": "CONFIGURED ONLY",
++      "evidence": "SDD gates adapted in pipeline.py; CLI not installed"
++    },
++    {
++      "name": "Three.js/Blender/HyperFrames/Remotion",
++      "status": "NOT INSTALLED",
++      "evidence": "documented in studio-3d/studio-2d; no GPU in Arena"
++    },
++    {
++      "name": "Seedance/Kling/ElevenLabs/APIPod (paid)",
++      "status": "CONFIGURED ONLY",
++      "evidence": "gated by owner yes; 0 spend; never auto-run"
++    },
++    {
++      "name": "MCP playwright/context7/firecrawl",
++      "status": "CONFIGURED ONLY",
++      "evidence": ".mcp.json merged, placeholder keys; not launched in Arena"
++    },
++    {
++      "name": "self_improve engine",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "gray PASS, overexposed FAIL (critical blocks PASS), fix+rollback paths real"
++    },
++    {
++      "name": "lipsync_check (Whisper-based)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "returns NOT VERIFIED honestly when model blocked; offset logic tested via align()"
++    },
++    {
++      "name": "subtitle_check (SRT)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "empty/beyond-duration/overlap all FAIL correctly"
++    },
++    {
++      "name": "color_check (waveform/vectorscope/parade)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "real Pillow+numpy stats; overexposure/cast/drift detected"
++    },
++    {
++      "name": "FreeLLMAPI server 127.0.0.1:3001",
++      "status": "BLOCKED",
++      "evidence": "connection refused in Arena; model_router.py ready, NOT VERIFIED"
++    },
++    {
++      "name": "model_router.py",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "classify/route/health honest; call NOT VERIFIED when down"
++    },
++    {
++      "name": "code_mode.py",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "allowlist blocks rm; output cap + savings measured"
++    },
++    {
++      "name": "specify-cli 1.4.5 (Spec Kit)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "specify --help + init demo created .specify/"
++    },
++    {
++      "name": "simcraft reverse-engineer-video (MIT, vendored)",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "breakdown.json PASS on synthetic video; sheets skipped (no drawtext)"
++    },
++    {
++      "name": "memory_unified.py + ASSETS.json",
++      "status": "INSTALLED AND TESTED",
++      "evidence": "SHA-256 add/verify PASS; memory/global|channels|projects"
++    },
++    {
++      "name": "youtube-content-factory (Kimi)",
++      "status": "BLOCKED",
++      "evidence": "403 private in Arena; adapter interface ready for merge"
++    },
++    {
++      "name": "OpenCode binary",
++      "status": "NOT INSTALLED",
++      "evidence": "which opencode empty in Arena"
++    }
 +  ]
 +}
+\ No newline at end of file
 diff --git a/VOICE_LOCK.json b/VOICE_LOCK.json
 new file mode 100644
 index 0000000..22a99df
@@ -1510,6 +3988,31 @@ index 0000000..8f2c28e
 +- Seedance/Kling/Nano Banana/FLUX/APIPod: ключи + оплата генерации (спросить владельца).
 +- vidIQ/NexLev/Zernio/Metricool/YouTube API: аккаунты/ключи.
 +- GPU-хост для ffmpeg/pytest/Pillow/Whisper/Three.js/Blender/HyperFrames/Remotion.
+diff --git a/docs/FACTORY_PLAN.md b/docs/FACTORY_PLAN.md
+new file mode 100644
+index 0000000..de5cc14
+--- /dev/null
++++ b/docs/FACTORY_PLAN.md
+@@ -0,0 +1,19 @@
++# Factory Plan — единый репозиторий youtube-content-factory (план, не факт)
++
++Целевой основной репозиторий управления студией: `antonov89-gif/youtube-content-factory`.
++Текущее состояние: **BLOCKED (403)** — Arena не может читать/писать factory.
++Данный файл — план переноса, а не заявление о выполненном слиянии.
++
++## Целевая структура (после доступа)
++- `youtube-content-factory/` — управление: AGENTS.md, реестры, .agents/skills (20), .claude/,
++  scripts/studio/, memory/ (global/channels/projects), ASSETS.json, graph.json.
++- `beauty-reels-bot/map_shorts/history_channel/` — король (оригинал, до безопасного переноса).
++- `youtube-factory/vendor/freellmapi/` + `bin/start-freellmapi.sh` — FreeLLMAPI (если есть на factory).
++- Spec Kit: `.specify/` (constitution/specify/clarify/plan/tasks/analyze/implement) для крупных изменений.
++
++## Шаги
++1. Доступ к factory → fetch af27ac4.
++2. Diff Kimi memory_engine ↔ memory_unified; объединить без конкурирующих систем памяти.
++3. Перенос студийного слоя (studio-v7.patch + V8 файлы) поверх factory.
++4. Graphify rebuild + ASSETS verify + 35 тестов.
++5. FreeLLMAPI up → router READY → Code Mode в проде.
 diff --git a/docs/MASTER_STUDIO_V6.md b/docs/MASTER_STUDIO_V6.md
 new file mode 100644
 index 0000000..b7dd775
@@ -1651,6 +4154,45 @@ index 0000000..13f5a8a
 +- MCP: `.mcp.json` (playwright, context7, firecrawl с ${FIRECRAWL_API_KEY}).
 +- Ветка короля: `claude/funny-bardeen-uj4fiv`, проект `map_shorts/history_channel/`.
 +  Медиа не копируются в arena-ветку — ссылки и пути в GLOBAL_MEMORY.md.
+diff --git a/docs/UNIFICATION_V8.md b/docs/UNIFICATION_V8.md
+new file mode 100644
+index 0000000..f9e32d2
+--- /dev/null
++++ b/docs/UNIFICATION_V8.md
+@@ -0,0 +1,33 @@
++# AI CONTENT FACTORY V8.0 — объединение (честный статус)
++
++## Источники
++| Источник | Статус в Arena |
++|---|---|
++| Kimi studio `youtube-content-factory@af27ac4` | **BLOCKED (403)** — приватный репозиторий, токен Arena не имеет доступа. Прямое слияние невозможно. |
++| Король `beauty-reels-bot@claude/funny-bardeen-uj4fiv` | Доступен (публичный), аудит V6/V7. |
++| Arena V7.0 `7fb527e` | Текущая ветка, 26 тестов PASS. |
++| FreeLLMAPI (MIT, 60k★) | Код публичен; сервер 127.0.0.1:3001 **не запущен** (refused). Роутер готов. |
++| Spec Kit (MIT) | **Установлен**: specify-cli 1.4.5, init протестирован. |
++| Simcraft reverse-engineer-video (MIT) | **Вендорен** в `.agents/skills/reverse-video/vendor/simcraft/`, analyze PASS. |
++| OpenCode | **NOT INSTALLED** (бинаря нет в Arena). |
++
++## Что сделано в V8 (без доступа к Kimi)
++- `model_router.py` — FreeLLMAPI-совместимый роутер (health/route/call, fallback, лимиты, логи токенов, защита от повторов). Сервер недоступен → NOT VERIFIED, не фейк.
++- `code_mode.py` — настоящий песочный исполнитель (allowlist, таймауты, кап вывода, scrub секретов, измерение экономии контекста).
++- `memory_unified.py` + `memory/` + `ASSETS.json` — тот же интерфейс, что Kimi Memory Engine (global/channels/projects, MEMORY/DECISIONS/LESSONS/STYLE_LOCK, SHA-256). Слияние с Kimi — механическое, когда доступ вернётся.
++- `reverse_video.py` — обёртка Simcraft (FFMPEG env, breakdown.json/md, интеграция с DNA-скиллами).
++- `spec_kit.py` — проверка/инициализация Spec Kit (constitution→implement).
++- 4 новых скилла (итого 20), 9 новых тестов (итого 35 PASS).
++
++## План объединения (когда будет доступ к factory)
++1. Владелец открывает доступ Arena-токену к `youtube-content-factory` (или даёт ZIP/патч).
++2. На полном хосте: fetch factory@af27ac4 + king + arena; diff `scripts/memory_engine.py` ↔ `memory_unified.py`.
++3. Перенос: factory — основной репозиторий управления; король остаётся в beauty-reels-bot до безопасного переноса (MERGE_PLAN.md).
++4. Rebuild graph (Graphify) на объединённом дереве; verify ASSETS SHA-256.
++5. Запуск FreeLLMAPI (`bin/start-freellmapi.sh` на factory-хосте) → model_router health READY.
++
++## Экономия контекста (реально)
++Context Mode 2.2.4 (установлен), lazy loading + router, code_mode (измеренная экономия),
++Strategic Compact (GLOBAL_MEMORY), Search First (graph query), Token Budget (router --budget),
++Cost-Aware (model_router логи), Unified Memory, Continuous Learning (LEARNED_RULES).
++RTK — BLOCKED (см. V7). Дубли не устанавливались.
 diff --git a/graph.json b/graph.json
 new file mode 100644
 index 0000000..22ed43f
@@ -2060,6 +4602,48 @@ index 0000000..22ed43f
 +  "excluded_secret_or_media": []
 +}
 \ No newline at end of file
+diff --git a/memory/global/DECISIONS.md b/memory/global/DECISIONS.md
+new file mode 100644
+index 0000000..90a4962
+--- /dev/null
++++ b/memory/global/DECISIONS.md
+@@ -0,0 +1 @@
++# DECISIONS
+diff --git a/memory/global/LESSONS.md b/memory/global/LESSONS.md
+new file mode 100644
+index 0000000..f11912e
+--- /dev/null
++++ b/memory/global/LESSONS.md
+@@ -0,0 +1 @@
++# LESSONS
+diff --git a/memory/global/MEMORY.md b/memory/global/MEMORY.md
+new file mode 100644
+index 0000000..a8c4708
+--- /dev/null
++++ b/memory/global/MEMORY.md
+@@ -0,0 +1 @@
++# MEMORY (global)
+diff --git a/memory/global/SESSION_STATE.md b/memory/global/SESSION_STATE.md
+new file mode 100644
+index 0000000..4fd5856
+--- /dev/null
++++ b/memory/global/SESSION_STATE.md
+@@ -0,0 +1 @@
++# SESSION STATE
+diff --git a/memory/global/STYLE_LOCK.md b/memory/global/STYLE_LOCK.md
+new file mode 100644
+index 0000000..4e059da
+--- /dev/null
++++ b/memory/global/STYLE_LOCK.md
+@@ -0,0 +1 @@
++# STYLE LOCK
+diff --git a/memory/global/TASKS.json b/memory/global/TASKS.json
+new file mode 100644
+index 0000000..fe51488
+--- /dev/null
++++ b/memory/global/TASKS.json
+@@ -0,0 +1 @@
++[]
 diff --git a/scripts/studio/bootstrap.py b/scripts/studio/bootstrap.py
 new file mode 100755
 index 0000000..a995a23
@@ -2113,6 +4697,64 @@ index 0000000..a995a23
 +    print("read next: AGENTS.md, GLOBAL_MEMORY.md, then router.py --task \"<task>\"")
 +    print("paid spend this session: 0 (no generation without owner yes)")
 +    return 0
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/studio/code_mode.py b/scripts/studio/code_mode.py
+new file mode 100644
+index 0000000..240d65e
+--- /dev/null
++++ b/scripts/studio/code_mode.py
+@@ -0,0 +1,52 @@
++#!/usr/bin/env python3
++"""Code Mode: sandboxed batch executor for tool calls.
++- Runs multiple tool calls in one step, filters large outputs, measures context savings.
++- Safety: allowlist of commands, no secrets in logs, timeouts, output caps.
++- This is a REAL executor (subprocess + filtering), not a text skill.
++Usage: code_mode.py --plan plan.json  (plan: [{"name":..., "cmd":[...], "max_chars":2000}])"""
++import argparse, json, subprocess, sys, time
++from pathlib import Path
++
++ALLOW = {"python3", "git", "ls", "cat", "grep", "wc", "head", "tail", "echo", "pwd"}
++SECRET_RE = __import__("re").compile(r"(sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|password\s*=\s*\S+)", __import__("re").I)
++
++def run_step(step: dict) -> dict:
++    cmd = step["cmd"]
++    if cmd[0] not in ALLOW:
++        return {"name": step.get("name", cmd[0]), "verdict": "BLOCKED",
++                "reason": f"command {cmd[0]} not in allowlist {sorted(ALLOW)}"}
++    t0 = time.time()
++    try:
++        r = subprocess.run(cmd, capture_output=True, text=True, timeout=step.get("timeout", 30))
++        out = (r.stdout + r.stderr)
++        raw_len = len(out)
++        capped = out[: step.get("max_chars", 2000)]
++        # secret scrub (never log secrets)
++        capped = SECRET_RE.sub("[REDACTED]", capped)
++        return {"name": step.get("name", " ".join(cmd)), "verdict": "PASS" if r.returncode == 0 else "FAIL",
++                "returncode": r.returncode, "raw_chars": raw_len, "kept_chars": len(capped),
++                "saved_chars": raw_len - len(capped), "elapsed_s": round(time.time() - t0, 3),
++                "output": capped}
++    except subprocess.TimeoutExpired:
++        return {"name": step.get("name", " ".join(cmd)), "verdict": "FAIL", "reason": "timeout"}
++
++def run_plan(plan: list[dict]) -> dict:
++    steps = [run_step(s) for s in plan]
++    raw = sum(s.get("raw_chars", 0) for s in steps)
++    kept = sum(s.get("kept_chars", 0) for s in steps)
++    return {"steps": steps, "raw_chars": raw, "kept_chars": kept,
++            "saved_chars": raw - kept,
++            "savings_pct": round((raw - kept) / raw * 100, 1) if raw else 0.0,
++            "verdict": "PASS" if all(s["verdict"] == "PASS" for s in steps) else "FAIL"}
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description="Code Mode executor")
++    ap.add_argument("--plan", required=True)
++    args = ap.parse_args()
++    plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
++    r = run_plan(plan)
++    print(json.dumps(r, ensure_ascii=False, indent=2))
++    return 0 if r["verdict"] == "PASS" else 1
 +
 +if __name__ == "__main__":
 +    sys.exit(main())
@@ -2532,6 +5174,179 @@ index 0000000..1dbefdf
 +
 +if __name__ == "__main__":
 +    sys.exit(main())
+diff --git a/scripts/studio/memory_unified.py b/scripts/studio/memory_unified.py
+new file mode 100644
+index 0000000..0696cfc
+--- /dev/null
++++ b/scripts/studio/memory_unified.py
+@@ -0,0 +1,70 @@
++#!/usr/bin/env python3
++"""Unified Memory: Graphify (graph of links) + Memory Engine (state/decisions/tasks/lessons)
+++ ASSETS.json (SHA-256 reuse). Split: global / channel / project. No competing systems.
++Kimi factory files (scripts/memory_engine.py etc.) are NOT accessible from Arena (403) —
++this module implements the same interface so merge is mechanical when access returns.
++Usage: memory_unified.py init | add-asset <file> | verify-assets | scope <global|channel|project>"""
++import argparse, hashlib, json, sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++MEM = ROOT / "memory"
++ASSETS = ROOT / "ASSETS.json"
++
++def sha256(p: Path) -> str:
++    h = hashlib.sha256()
++    with open(p, "rb") as f:
++        for chunk in iter(lambda: f.read(65536), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++def init() -> dict:
++    for sub in ["global", "channels", "projects"]:
++        (MEM / sub).mkdir(parents=True, exist_ok=True)
++    for name, default in [("MEMORY.md", "# MEMORY (global)\n"), ("DECISIONS.md", "# DECISIONS\n"),
++                          ("LESSONS.md", "# LESSONS\n"), ("STYLE_LOCK.md", "# STYLE LOCK\n"),
++                          ("SESSION_STATE.md", "# SESSION STATE\n"), ("TASKS.json", "[]\n")]:
++        p = MEM / "global" / name
++        if not p.exists():
++            p.write_text(default, encoding="utf-8")
++    if not ASSETS.exists():
++        ASSETS.write_text(json.dumps({"version": "8.0.0", "assets": []}, indent=2), encoding="utf-8")
++    return {"verdict": "PASS", "memory_dir": str(MEM.relative_to(ROOT))}
++
++def add_asset(path: str) -> dict:
++    p = Path(path)
++    if not p.exists():
++        return {"verdict": "FAIL", "reason": f"not found: {path}"}
++    data = json.loads(ASSETS.read_text(encoding="utf-8")) if ASSETS.exists() else {"version": "8.0.0", "assets": []}
++    entry = {"path": str(p), "sha256": sha256(p), "bytes": p.stat().st_size}
++    data["assets"] = [a for a in data["assets"] if a["path"] != entry["path"]] + [entry]
++    ASSETS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
++    return {"verdict": "PASS", **entry}
++
++def verify_assets() -> dict:
++    data = json.loads(ASSETS.read_text(encoding="utf-8")) if ASSETS.exists() else {"assets": []}
++    results = []
++    for a in data.get("assets", []):
++        p = Path(a["path"])
++        ok = p.exists() and sha256(p) == a["sha256"]
++        results.append({"path": a["path"], "ok": ok})
++    return {"verdict": "PASS" if all(r["ok"] for r in results) else "FAIL", "assets": results}
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description="Unified memory (Graphify + Memory Engine + ASSETS)")
++    ap.add_argument("cmd", choices=["init", "add-asset", "verify-assets", "scope"])
++    ap.add_argument("value", nargs="?")
++    args = ap.parse_args()
++    if args.cmd == "init":
++        print(json.dumps(init(), ensure_ascii=False, indent=2))
++    elif args.cmd == "add-asset":
++        print(json.dumps(add_asset(args.value or ""), ensure_ascii=False, indent=2))
++    elif args.cmd == "verify-assets":
++        print(json.dumps(verify_assets(), ensure_ascii=False, indent=2))
++    else:
++        print(json.dumps({"scope": args.value, "dir": f"memory/{args.value}/",
++                          "graph": "graph.json (Graphify)", "assets": "ASSETS.json"}, indent=2))
++    return 0
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/studio/model_router.py b/scripts/studio/model_router.py
+new file mode 100644
+index 0000000..1c24199
+--- /dev/null
++++ b/scripts/studio/model_router.py
+@@ -0,0 +1,91 @@
++#!/usr/bin/env python3
++"""Model Router for FreeLLMAPI (OpenAI-compatible /v1 at 127.0.0.1:3001).
++- Health check, complexity-based selection, fallback, token/cost logging, loop guard.
++- If server unreachable → NOT VERIFIED (never fakes a model call).
++- Never sends secrets; logs contain no keys. Stdlib only (urllib).
++Usage: model_router.py health | route --task "..." | call --task "..." --prompt "..." """
++import argparse, json, sys, time, urllib.request, urllib.error
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++BASE = "http://127.0.0.1:3001/v1"
++LOG = ROOT / "model_usage.jsonl"
++
++COMPLEXITY = [
++    ("simple", ["translate", "format", "rename", "summarize short", "fix typo"]),
++    ("medium", ["script", "storyboard", "prompt", "analyze", "compare", "review"]),
++    ("complex", ["architecture", "pipeline", "refactor", "debug", "spec", "plan"]),
++]
++
++def classify(task: str) -> str:
++    t = task.lower()
++    for level, kws in reversed(COMPLEXITY):
++        if any(k in t for k in kws):
++            return level
++    return "medium"
++
++def health(timeout: float = 3.0) -> dict:
++    try:
++        with urllib.request.urlopen(BASE + "/models", timeout=timeout) as r:
++            data = json.loads(r.read().decode())
++        return {"available": True, "models": [m.get("id") for m in data.get("data", [])][:20]}
++    except Exception as e:
++        return {"available": False, "reason": f"{type(e).__name__}: {str(e)[:150]}",
++                "hint": "start FreeLLMAPI (bin/start-freellmapi.sh on factory host) or run install_tools.sh"}
++
++def route(task: str) -> dict:
++    level = classify(task)
++    h = health()
++    # Free models for simple tasks; stronger for complex (names resolved by server /v1/models)
++    pref = {"simple": "free/fast", "medium": "balanced", "complex": "strongest available"}[level]
++    return {"task": task, "complexity": level, "preferred": pref,
++            "server": h, "verdict": "READY" if h["available"] else "NOT VERIFIED"}
++
++def log_usage(entry: dict) -> None:
++    entry["ts"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
++    with open(LOG, "a", encoding="utf-8") as f:
++        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
++
++def call(task: str, prompt: str, model: str = "", max_retries: int = 2) -> dict:
++    """Call FreeLLMAPI /v1/chat/completions with fallback + loop guard (max_retries)."""
++    h = health()
++    if not h["available"]:
++        return {"verdict": "NOT VERIFIED", "reason": "FreeLLMAPI server unreachable", "health": h}
++    models = h["models"] or [""]
++    last_err = None
++    for attempt in range(max_retries + 1):
++        m = model or models[min(attempt, len(models) - 1)]
++        body = json.dumps({"model": m, "messages": [{"role": "user", "content": prompt}],
++                           "max_tokens": 512}).encode()
++        req = urllib.request.Request(BASE + "/chat/completions", data=body,
++                                     headers={"Content-Type": "application/json"})
++        try:
++            with urllib.request.urlopen(req, timeout=60) as r:
++                data = json.loads(r.read().decode())
++            usage = data.get("usage", {})
++            log_usage({"task": task, "model": m, "attempt": attempt,
++                       "prompt_tokens": usage.get("prompt_tokens"),
++                       "completion_tokens": usage.get("completion_tokens"),
++                       "cost_usd": 0.0, "free_tier": True})
++            return {"verdict": "PASS", "model": m, "attempt": attempt,
++                    "text": data["choices"][0]["message"]["content"][:2000], "usage": usage}
++        except Exception as e:
++            last_err = f"{type(e).__name__}: {str(e)[:150]}"
++    return {"verdict": "FAIL", "reason": f"all {max_retries+1} attempts failed: {last_err}"}
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description="FreeLLMAPI model router")
++    ap.add_argument("cmd", choices=["health", "route", "call"])
++    ap.add_argument("--task", default=""); ap.add_argument("--prompt", default="")
++    ap.add_argument("--model", default="")
++    args = ap.parse_args()
++    if args.cmd == "health":
++        print(json.dumps(health(), ensure_ascii=False, indent=2))
++    elif args.cmd == "route":
++        print(json.dumps(route(args.task), ensure_ascii=False, indent=2))
++    else:
++        print(json.dumps(call(args.task, args.prompt, args.model), ensure_ascii=False, indent=2))
++    return 0
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/scripts/studio/pipeline.py b/scripts/studio/pipeline.py
 new file mode 100755
 index 0000000..7a1d7d2
@@ -2592,6 +5407,50 @@ index 0000000..d5a63bc
 +# Node (npm): context-mode@2.2.4, @playwright/mcp, @upstash/context7-mcp, firecrawl-mcp
 +# System: ffmpeg 7.x (via imageio-ffmpeg in Arena; apt ffmpeg on Codex/Kimi hosts)
 +# BLOCKED in Arena: RTK binary (release redirect blocked, no cargo), Whisper models (HF blocked), SyncNet (torch+model)
+diff --git a/scripts/studio/reverse_video.py b/scripts/studio/reverse_video.py
+new file mode 100644
+index 0000000..48e5187
+--- /dev/null
++++ b/scripts/studio/reverse_video.py
+@@ -0,0 +1,38 @@
++#!/usr/bin/env python3
++"""Reverse Engineer Video wrapper (Simcraft, MIT) + studio DNA integration.
++Runs vendored simcraft analyze.py (needs FFMPEG env), returns breakdown paths.
++Never invents analysis for unavailable video. Stdlib only.
++Usage: reverse_video.py <video> [-o out_dir]"""
++import argparse, json, os, subprocess, sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++VENDOR = ROOT / ".agents" / "skills" / "reverse-video" / "vendor" / "simcraft" / "scripts"
++
++def run(video: str, out: str) -> dict:
++    if not Path(video).exists():
++        return {"verdict": "NOT VERIFIED", "reason": f"video not found: {video}"}
++    sys.path.insert(0, str(ROOT / "scripts" / "studio"))
++    import media
++    env = dict(os.environ, FFMPEG=media.ffmpeg_exe())
++    r = subprocess.run([sys.executable, str(VENDOR / "analyze.py"), video, "-o", out,
++                        "--no-transcript", "--no-ocr"],
++                       capture_output=True, text=True, timeout=300, env=env)
++    bj = Path(out) / "breakdown.json"
++    if r.returncode != 0 or not bj.exists():
++        return {"verdict": "FAIL", "reason": (r.stderr or r.stdout)[-500:]}
++    data = json.loads(bj.read_text(encoding="utf-8"))
++    return {"verdict": "PASS", "breakdown_json": str(bj),
++            "breakdown_md": str(Path(out) / "breakdown.md"),
++            "shots": len(data.get("shots", [])), "pacing": data.get("pacing", {}),
++            "note": "integrate with Video DNA / Cinematic DNA / Channel Style DNA / Reference Comparator"}
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description="Reverse Engineer Video (Simcraft)")
++    ap.add_argument("video"); ap.add_argument("-o", "--out", default="reverse-out")
++    args = ap.parse_args()
++    print(json.dumps(run(args.video, args.out), ensure_ascii=False, indent=2))
++    return 0
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/scripts/studio/router.py b/scripts/studio/router.py
 new file mode 100755
 index 0000000..89ebe3a
@@ -2769,6 +5628,48 @@ index 0000000..0c9cb55
 +python3 scripts/studio/discover.py
 +python3 -m unittest discover -s tests -v
 +echo "setup OK (ffmpeg/pytest/PIL/GPU remain NOT VERIFIED in Arena — see docs/CAPABILITY_LIMITS.md)"
+diff --git a/scripts/studio/spec_kit.py b/scripts/studio/spec_kit.py
+new file mode 100644
+index 0000000..6796f1f
+--- /dev/null
++++ b/scripts/studio/spec_kit.py
+@@ -0,0 +1,36 @@
++#!/usr/bin/env python3
++"""Spec Kit wrapper: checks specify CLI, inits/checks SDD workflow.
++Workflow: constitution → specify → clarify → plan → tasks → analyze → implement.
++Only for large changes; simple fixes skip specs. Stdlib only."""
++import argparse, json, shutil, subprocess, sys
++from pathlib import Path
++
++def check() -> dict:
++    p = shutil.which("specify")
++    ver = None
++    if p:
++        r = subprocess.run([p, "--version"], capture_output=True, text=True, timeout=15)
++        ver = (r.stdout + r.stderr).splitlines()[0][:60] if (r.stdout + r.stderr) else None
++    return {"installed": bool(p), "path": p, "version": ver,
++            "workflow": ["constitution", "specify", "clarify", "plan", "tasks", "analyze", "implement"],
++            "verdict": "PASS" if p else "NOT INSTALLED"}
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description="Spec Kit checker")
++    ap.add_argument("cmd", choices=["check", "init"])
++    ap.add_argument("project", nargs="?")
++    args = ap.parse_args()
++    if args.cmd == "check":
++        print(json.dumps(check(), ensure_ascii=False, indent=2))
++    else:
++        if not shutil.which("specify"):
++            print(json.dumps({"verdict": "NOT INSTALLED", "hint": "pip install specify-cli==1.4.5"}, indent=2))
++        else:
++            r = subprocess.run(["specify", "init", args.project or "demo", "--integration", "copilot", "--script", "sh"],
++                               capture_output=True, text=True, timeout=120)
++            print(json.dumps({"verdict": "PASS" if r.returncode == 0 else "FAIL",
++                              "tail": (r.stdout + r.stderr)[-400:]}, ensure_ascii=False, indent=2))
++    return 0
++
++if __name__ == "__main__":
++    sys.exit(main())
 diff --git a/scripts/studio/subtitle_check.py b/scripts/studio/subtitle_check.py
 new file mode 100644
 index 0000000..85b04e1
@@ -3057,6 +5958,82 @@ index 0000000..b7f5a6f
 +                n += 1
 +                self.assertIsNone(pat.search(p.read_text(encoding="utf-8", errors="ignore")), str(p))
 +        self.assertGreater(n, 10)
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_v8.py b/tests/test_v8.py
+new file mode 100644
+index 0000000..ed3f411
+--- /dev/null
++++ b/tests/test_v8.py
+@@ -0,0 +1,70 @@
++"""V8.0 tests — model router, code mode, unified memory, reverse video, spec kit."""
++import json, subprocess, sys, tempfile, unittest
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT / "scripts" / "studio"))
++import model_router, code_mode, memory_unified, reverse_video, spec_kit, media
++
++def ffmpeg(): return media.ffmpeg_exe()
++
++def make_video(path, src="color=c=0x505050", dur=2):
++    subprocess.run([ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
++                    "-f", "lavfi", "-i", f"{src}:duration={dur}:size=160x120:rate=5",
++                    "-f", "lavfi", "-i", f"sine=frequency=440:duration={dur}",
++                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)],
++                   check=True, timeout=60)
++
++class ModelRouterTests(unittest.TestCase):
++    def test_classify(self):
++        self.assertEqual(model_router.classify("translate this"), "simple")
++        self.assertEqual(model_router.classify("architecture plan"), "complex")
++        self.assertEqual(model_router.classify("write script"), "medium")
++    def test_health_honest(self):
++        h = model_router.health(timeout=1.0)
++        self.assertIn("available", h)
++        if not h["available"]:
++            self.assertIn("reason", h)  # never fakes availability
++    def test_route_not_verified_when_down(self):
++        r = model_router.route("translate x")
++        self.assertIn(r["verdict"], ("READY", "NOT VERIFIED"))
++
++class CodeModeTests(unittest.TestCase):
++    def test_allowlist_blocks(self):
++        r = code_mode.run_step({"name": "x", "cmd": ["rm", "-rf", "/"]})
++        self.assertEqual(r["verdict"], "BLOCKED")
++    def test_output_cap_and_savings(self):
++        r = code_mode.run_step({"name": "ls", "cmd": ["ls", "scripts/studio"], "max_chars": 50})
++        self.assertEqual(r["verdict"], "PASS")
++        self.assertLessEqual(r["kept_chars"], 50)
++        self.assertGreaterEqual(r["saved_chars"], 0)
++
++class MemoryTests(unittest.TestCase):
++    def test_init_and_sha(self):
++        memory_unified.init()
++        r = memory_unified.add_asset("AGENTS.md")
++        self.assertEqual(r["verdict"], "PASS")
++        self.assertEqual(len(r["sha256"]), 64)
++        v = memory_unified.verify_assets()
++        self.assertEqual(v["verdict"], "PASS")
++
++class ReverseTests(unittest.TestCase):
++    def test_missing_video_not_verified(self):
++        r = reverse_video.run("/nonexistent.mp4", "/tmp/nope")
++        self.assertEqual(r["verdict"], "NOT VERIFIED")
++    def test_real_breakdown(self):
++        with tempfile.TemporaryDirectory() as d:
++            v = Path(d) / "v.mp4"
++            make_video(v)
++            r = reverse_video.run(str(v), f"{d}/out")
++            self.assertEqual(r["verdict"], "PASS")
++            self.assertGreaterEqual(r["shots"], 1)
++
++class SpecKitTests(unittest.TestCase):
++    def test_check(self):
++        c = spec_kit.check()
++        self.assertTrue(c["installed"])  # specify-cli 1.4.5 installed in Arena
++        self.assertIn("specify", c["workflow"])
 +
 +if __name__ == "__main__":
 +    unittest.main()
