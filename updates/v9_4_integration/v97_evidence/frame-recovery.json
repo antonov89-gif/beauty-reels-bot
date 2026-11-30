@@ -1,0 +1,12 @@
+{
+  "schema": "v97-recovery/1",
+  "source_state_sha256": "3acd7637aaf9238ca27c2f65556d679ee27c821cae250623cbe8dce58054e717",
+  "source_frame_set_sha256": "9d41bf08af58afe6b2eb892c44cdc5af3e2564566ddeeb801582c0759cf9b9d8",
+  "damaged_frames": [
+    21
+  ],
+  "affected_scenes": [
+    1
+  ],
+  "scope": "new derived job; original job not modified; review output manually"
+}
