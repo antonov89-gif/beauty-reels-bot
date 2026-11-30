@@ -63,6 +63,7 @@ on:
           - password-match
           - export-video
           - routing-audit
+          - objective-benchmark
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -459,6 +460,24 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Live routing audit::$report"
+
+      - name: Run limited objective tasks on explicit zero-priced anonymous models
+        if: ${{ env.ACTION == 'objective-benchmark' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          for port in 4096 3001; do
+            P="$(bash scripts/codespace-control.sh port-status "$port")"
+            case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port is not private'; exit 1;; esac
+          done
+          output="$(timeout 200 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-free-benchmark.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Limited objective free-model benchmark::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
