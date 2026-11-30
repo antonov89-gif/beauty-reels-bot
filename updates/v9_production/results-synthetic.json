@@ -1,0 +1,82 @@
+{
+  "version": "9-alpha",
+  "scope": "offline supplied-assets assembly; not complete generation",
+  "stages": {
+    "inputs": {
+      "status": "PASS",
+      "script_and_storyboard": "supplied; authorship and content NOT VERIFIED"
+    },
+    "subtitles": {
+      "status": "PASS",
+      "cue_count": 2,
+      "issues": [],
+      "scope": "SRT structure only"
+    },
+    "reference_analysis": {
+      "status": "PASS",
+      "shots": 1,
+      "scope": "upstream Simcraft with documented Arena patch via existing adapter"
+    },
+    "render": {
+      "status": "PASS",
+      "duration_sec": 30.0,
+      "sha256": "844b44b104c7dacca20eebd7ffe6dda43fa78a2c4cf25f6c62426de8a6c5679b",
+      "subtitles": "embedded selectable mov_text stream verified; not verified visually"
+    },
+    "color_exposure": {
+      "status": "PASS",
+      "issues": [],
+      "scope": "sampled frames only"
+    },
+    "audio_measurement": {
+      "status": "PASS",
+      "rms_db": -21.076592,
+      "peak_db": -17.829283,
+      "silence_segments": 0,
+      "scope": "signal only, not intelligibility or lip sync"
+    },
+    "visual_quality": {
+      "status": "BLOCKED",
+      "reason": "sampled color only; semantic review missing"
+    },
+    "editing": {
+      "status": "BLOCKED",
+      "reason": "editing quality not assessed"
+    },
+    "narration": {
+      "status": "BLOCKED",
+      "reason": "intelligibility and voice identity not tested"
+    },
+    "lip_sync": {
+      "status": "BLOCKED",
+      "reason": "facial synchrony not measured"
+    },
+    "retention": {
+      "status": "BLOCKED",
+      "reason": "audience retention not measurable from file"
+    },
+    "reference_similarity": {
+      "status": "BLOCKED",
+      "reason": "semantic similarity not verified"
+    },
+    "tool_interoperability": {
+      "status": "BLOCKED",
+      "reason": "OpenMontage, HyperFrames, Graphify, Spec Kit, Code Mode, FreeLLMAPI, RTK and OpenCode not executed in this chain"
+    },
+    "generation": {
+      "status": "BLOCKED",
+      "reason": "script, storyboard, visuals and voice supplied rather than generated"
+    }
+  },
+  "inputs_sha256": {
+    "reference": "c12f5f8dd81de26e099b1da6695761d92252b2c200520ca6a5a40631b5a4309c",
+    "script": "0b4206c047ef77869728a941675eaed4514d4255c5913f2dffc40121146058ec",
+    "storyboard": "36813d846d6f221c7015a188e88e8827d19b563ef8e48d0c1f94de143fa09f8f",
+    "visual": "c12f5f8dd81de26e099b1da6695761d92252b2c200520ca6a5a40631b5a4309c",
+    "voice": "3e01f476ac3d97593a00b7b5d4b676c0b4efd9b9b91b20775e21dcdd5da7bbf4",
+    "subtitles": "b8888f3540232d5a9c5d6379db4ce4075d50b42e400487d3e38fc1b5d9b00236"
+  },
+  "E2E_VERIFIED": false,
+  "paid_calls": 0,
+  "status": "PARTIAL"
+}

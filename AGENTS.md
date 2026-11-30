@@ -104,3 +104,12 @@ Rules added in V8.2 (binding for every agent and session):
 | `scripts/studio/freellmapi_ctl.py status \| doctor \| start-hint` | original FreeLLMAPI tree (MIT, pin `6a5705a`), deps, local `.env` key present but never printed, native-driver state, server health, exact blocker + recovery |
 | `scripts/studio/opencode_skills.py status \| list \| ensure \| drift` | OpenCode 1.19.6 (MIT), official `skills` CLI route, installed-vs-vendor byte drift, `ensure` never re-installs |
 | `vendor/fetch-rtk.sh` · `vendor/fetch-freellmapi.sh` | pinned upstream fetch, license/version printed, refuses to reinstall what already verifies |
+
+## V9 execution preview (additive; no replacement of existing session rules)
+For video tasks, after the existing session-start instructions, run the read-only task context:
+`python3 updates/v9_production/session.py --studio-root . --task "<task>"`.
+It reports existing memory hashes, agent paths and task-matched skill paths without rewriting them.
+The local executable pipeline is `updates/v9_production/orchestrator.py` (see its `--help`).
+It currently assembles supplied assets and leaves generation, true visual lip-sync and unsupported
+original engines BLOCKED; a PARTIAL result is not production approval. Never call paid services or
+publish without explicit per-call approval. These instructions do not prove a client loaded them.

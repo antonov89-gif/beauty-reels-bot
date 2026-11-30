@@ -1,0 +1,28 @@
+name: V8 portable audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/studio/**'
+      - '.github/workflows/v8-portable-audit.yml'
+  pull_request:
+    paths:
+      - 'scripts/studio/**'
+      - '.github/workflows/v8-portable-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read-only tool and session readiness audit
+        run: python3 scripts/studio/v8_portable_audit.py | tee v8-portable-audit.json
+      - name: Validate router
+        run: python3 scripts/studio/v8_orchestrator.py --task 'plan a short video' > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v8-readiness-report
+          path: v8-portable-audit.json
+          retention-days: 7

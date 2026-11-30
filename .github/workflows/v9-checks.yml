@@ -1,0 +1,28 @@
+name: V9 additive checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'updates/v9_production/**'
+      - '.github/workflows/v9-checks.yml'
+  pull_request:
+    paths:
+      - 'updates/v9_production/**'
+      - '.github/workflows/v9-checks.yml'
+permissions:
+  contents: read
+jobs:
+  offline-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check code and safe install tests
+        run: |
+          python3 -m compileall -q updates/v9_production
+          python3 -m unittest discover -s updates/v9_production/tests -v
+      - name: Check preserved archives
+        working-directory: artifacts/v8
+        run: |
+          sha256sum -c Unified-Content-Factory-V8-08e67df.zip.sha256
+          sha256sum -c unified-v8.7-safe-update-7520497.zip.sha256

@@ -1,0 +1,82 @@
+{
+  "date_utc": "2026-11-30",
+  "environment": "Arena sandbox, not target V8.7; absence here does not prove absence in factory",
+  "components": {
+    "RTK": {
+      "INSTALLED": "NOT_FOUND_ON_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "Spec Kit": {
+      "INSTALLED": "NOT_FOUND_ON_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "Graphify": {
+      "INSTALLED": "NOT_FOUND_ON_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "Whisper": {
+      "INSTALLED": "NOT_FOUND_ON_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "OpenCode": {
+      "INSTALLED": "NOT_FOUND_ON_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "OpenMontage": {
+      "INSTALLED": "NOT_FOUND_AT_PROBED_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "FreeLLMAPI": {
+      "INSTALLED": "NOT_FOUND_AT_PROBED_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "HyperFrames": {
+      "INSTALLED": "NOT_FOUND_AT_PROBED_PATH",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false
+    },
+    "Reverse Engineer Video": {
+      "INSTALLED": "VENDORED: upstream plus documented Arena patch",
+      "FUNCTIONAL": "PASS on synthetic reference via existing adapter",
+      "INTEGRATED": "PASS for local FFmpeg assembly test only",
+      "E2E_VERIFIED": false
+    },
+    "FFmpeg": {
+      "INSTALLED": "imageio-ffmpeg 0.6.0 isolated runtime",
+      "FUNCTIONAL": "PASS: real 30 second render; FFmpeg 7.0.2 static",
+      "INTEGRATED": "PASS for local assembly test only",
+      "E2E_VERIFIED": false
+    },
+    "Code Mode": {
+      "INSTALLED": "original @cloudflare/codemode not found via node resolution",
+      "FUNCTIONAL": "NOT VERIFIED",
+      "INTEGRATED": "NOT VERIFIED",
+      "E2E_VERIFIED": false,
+      "note": "Existing local code_mode.py is a pattern implementation, not original Cloudflare Code Mode."
+    }
+  },
+  "session_activation": "NOT VERIFIED in actual fresh Codex or Arena sessions",
+  "paid_calls": 0,
+  "tests": {
+    "v9_suite": "5 passed in isolated media runtime; includes real synthetic MP4 assembly and safe installer checks",
+    "synthetic_media": "results-synthetic.json",
+    "existing_asset_registry": "PASS strict after additive AGENTS.md update",
+    "v87_real_checkout": "BLOCKED: GitHub PR 403",
+    "github_actions": "NOT RUN at time of commit"
+  }
+}
