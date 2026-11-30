@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Two bounded personal-CLI requests with explicit credit-off and no API-key env."""
-import json,os,re,shutil,signal,subprocess,tempfile,time
+import json,os,re,shutil,signal,subprocess,sys,tempfile,time
 from pathlib import Path
 def emit(k,v):print(k+'='+str(v),flush=True)
 exe=shutil.which('agy');home=Path.home()
