@@ -55,3 +55,10 @@ try:
  for word in ('kilo-anon-nvidia','nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3.5-super-vl:free'):
   emit('dist_proxy_contains_'+('provider_marker' if word=='kilo-anon-nvidia' else 'lightning' if 'lightning' in word else 'supervl'),word in dist)
 except Exception:emit('patch_inspection_error',True)
+try:
+ patch=run('git','-C',str(T),'diff','--','server/src/routes/proxy.ts').stdout
+ added='\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+') and not line.startswith('+++')).lower()
+ removed='\n'.join(line[1:] for line in patch.splitlines() if line.startswith('-') and not line.startswith('---')).lower()
+ for name,pattern in {'router_use':r'\b(?:proxyrouter|router)\.use\s*\(', 'router_post':r'\b(?:proxyrouter|router)\.post\s*\(', 'middleware':r'\bnext\s*\(', 'body_model':r'req\.body.*model', 'filter':r'\.filter\s*\(', 'forbidden_403':r'(?:status\s*\(\s*403|\b403\b)', 'bad_request_400':r'(?:status\s*\(\s*400|\b400\b)', 'free_suffix':r':free', 'auto':r'\bauto\b', 'disabled':r'\bdisabled\b', 'upstream':r'\bupstream\b', 'fallback':r'\bfallback\b', 'keyless':r'keyless'}.items():emit('patch_pattern_'+name,bool(re.search(pattern,added)))
+ emit('proxy_patch_removed_lines',len(removed.splitlines()))
+except Exception:emit('patch_pattern_error',True)
