@@ -1,0 +1,10 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "series": "Louis XIV — candlelight Versailles",
+  "skin_tone": "natural, no orange/yellow cast",
+  "white_balance": "warm candlelight, consistent across adjacent scenes",
+  "saturation_contrast": "cinematic, no clipping; check waveform/vectorscope/RGB parade where tools exist",
+  "shot_matching": "adjacent scenes matched for exposure + skin tone",
+  "check": "scripts/studio/color_check.py (PPM stats; JPEG/full scopes NOT VERIFIED in Arena — needs Pillow/ffmpeg host)"
+}

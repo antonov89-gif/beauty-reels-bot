@@ -1,0 +1,15 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "tests": [
+    {"id": "R01", "name": "registries-valid-json", "command": "python3 -m unittest tests.test_studio.RegistryTests -v"},
+    {"id": "R02", "name": "router-selects-skills", "command": "python3 -m unittest tests.test_studio.RouterTests -v"},
+    {"id": "R03", "name": "graph-excludes-secrets", "command": "python3 -m unittest tests.test_studio.GraphTests -v"},
+    {"id": "R04", "name": "pipeline-gates", "command": "python3 -m unittest tests.test_studio.PipelineTests -v"},
+    {"id": "R05", "name": "lipsync-srt-check", "command": "python3 -m unittest tests.test_studio.LipsyncTests -v"},
+    {"id": "R06", "name": "color-ppm-check", "command": "python3 -m unittest tests.test_studio.ColorTests -v"},
+    {"id": "R07", "name": "memory-roundtrip", "command": "python3 -m unittest tests.test_studio.MemoryTests -v"},
+    {"id": "R08", "name": "no-secrets-in-repo", "command": "python3 -m unittest tests.test_studio.SecretScanTests -v"},
+    {"id": "R09", "name": "full-suite", "command": "python3 -m unittest discover -s tests -v"}
+  ]
+}

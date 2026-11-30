@@ -1,0 +1,34 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "canonical_dir": ".agents/skills",
+  "claude_dir": ".claude/skills",
+  "note": "Canonical skills live in .agents/skills. .claude/skills holds thin adapters only (no content duplication). King-branch skills (33, incl. authenticity-check, youtube-cinematic-dna, video-dna-analyzer) are referenced, not copied.",
+  "skills": [
+    {"name": "master-orchestrator", "path": ".agents/skills/master-orchestrator/SKILL.md", "domain": "orchestration", "status": "implemented", "lazy": true},
+    {"name": "skill-router", "path": ".agents/skills/skill-router/SKILL.md", "domain": "routing", "status": "implemented", "lazy": true},
+    {"name": "context-engineering", "path": ".agents/skills/context-engineering/SKILL.md", "domain": "context", "status": "implemented", "lazy": true},
+    {"name": "graphify-memory", "path": ".agents/skills/graphify-memory/SKILL.md", "domain": "memory", "status": "implemented", "lazy": true},
+    {"name": "token-economy", "path": ".agents/skills/token-economy/SKILL.md", "domain": "economy", "status": "implemented", "lazy": true},
+    {"name": "youtube-growth", "path": ".agents/skills/youtube-growth/SKILL.md", "domain": "analytics", "status": "implemented", "lazy": true},
+    {"name": "script-director", "path": ".agents/skills/script-director/SKILL.md", "domain": "script", "status": "implemented", "lazy": true},
+    {"name": "image-video-generation", "path": ".agents/skills/image-video-generation/SKILL.md", "domain": "generation", "status": "implemented", "lazy": true},
+    {"name": "studio-3d", "path": ".agents/skills/studio-3d/SKILL.md", "domain": "3d", "status": "implemented", "lazy": true},
+    {"name": "studio-2d", "path": ".agents/skills/studio-2d/SKILL.md", "domain": "2d", "status": "implemented", "lazy": true},
+    {"name": "voice-lipsync", "path": ".agents/skills/voice-lipsync/SKILL.md", "domain": "audio", "status": "implemented", "lazy": true},
+    {"name": "color-grading", "path": ".agents/skills/color-grading/SKILL.md", "domain": "color", "status": "implemented", "lazy": true},
+    {"name": "editing-sound", "path": ".agents/skills/editing-sound/SKILL.md", "domain": "edit", "status": "implemented", "lazy": true},
+    {"name": "self-improvement", "path": ".agents/skills/self-improvement/SKILL.md", "domain": "quality", "status": "implemented", "lazy": true},
+    {"name": "pipeline-gate", "path": ".agents/skills/pipeline-gate/SKILL.md", "domain": "pipeline", "status": "implemented", "lazy": true},
+    {"name": "authenticity-check", "path": ".claude/skills/authenticity-check/SKILL.md", "domain": "quality", "status": "existing-on-king-branch", "lazy": true}
+  ],
+  "existing_on_king_branch": ["agent-reach","api-and-interface-design","authenticity-check","browser-testing-with-devtools","channel-style-dna","ci-cd-and-automation","cinematic-youtube","claude-automation-recommender","claude-youtube","code-review-and-quality","code-simplification","constraint-driven-development","context-engineering","debugging-and-error-recovery","deprecation-and-migration","documentation-and-adrs","doubt-driven-development","frontend-ui-engineering","git-workflow-and-versioning","idea-refine","incremental-implementation","observability-and-instrumentation","performance-optimization","planning-and-task-breakdown","security-and-hardening","shipping-and-launch","source-driven-development","spec-driven-development","test-driven-development","using-agent-skills","video-dna-analyzer","youtube-cinematic-dna","youtube-growth-engine"],
+  "existing_agents_on_king_branch": ["character-card-specialist","clip-inspector","model-economist","pregen-reviewer","reference-comparator","viewer"],
+  "external_sources_checked": [
+    {"repo": "Graphify-Labs/graphify", "license": "Apache-2.0", "stars": 155004, "pushed": "2026-11-28", "use": "graphify-memory skill + scripts/studio/graph.py (stdlib reimplementation, no install)"},
+    {"repo": "rtk-ai/rtk", "license": "Apache-2.0", "stars": 88221, "pushed": "2026-11-29", "use": "token-economy: documented, NOT installed (Rust binary, out of scope for Arena sandbox)"},
+    {"repo": "mksglu/context-mode", "license": "NOASSERTION", "stars": 34604, "pushed": "2026-11-29", "use": "context-engineering: documented, NOT installed (license unclear)"},
+    {"repo": "muratcankoylan/Agent-Skills-for-Context-Engineering", "license": "MIT", "stars": 18450, "pushed": "2026-11-27", "use": "context-engineering skill adapted (MIT)"},
+    {"repo": "github/spec-kit", "license": "MIT", "stars": 152916, "pushed": "2026-11-26", "use": "pipeline-gate: SDD-style gates adapted (MIT), spec-kit CLI NOT installed"}
+  ]
+}

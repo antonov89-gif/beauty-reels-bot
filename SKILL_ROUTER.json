@@ -1,0 +1,22 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "default": ["master-orchestrator", "pipeline-gate"],
+  "routes": [
+    {"keywords": ["skill", "router", "route", "which skill"], "skills": ["skill-router", "master-orchestrator"]},
+    {"keywords": ["context", "token", "compact", "budget", "cost", "economy"], "skills": ["context-engineering", "token-economy", "master-orchestrator"]},
+    {"keywords": ["graph", "memory", "index", "graphify"], "skills": ["graphify-memory", "context-engineering"]},
+    {"keywords": ["youtube", "vidiq", "nexlev", "trend", "competitor", "seo", "thumbnail", "retention", "hook", "analytics"], "skills": ["youtube-growth", "pipeline-gate"]},
+    {"keywords": ["script", "story", "comedy", "dialogue", "storyboard", "director", "history", "fact"], "skills": ["script-director", "pipeline-gate"]},
+    {"keywords": ["image", "video", "kling", "seedance", "comfy", "higgsfield", "nano banana", "flux", "apipod", "character card", "face lock", "i2v"], "skills": ["image-video-generation", "pipeline-gate"]},
+    {"keywords": ["3d", "three.js", "blender", "rig", "animation", "pbr", "hdri", "render"], "skills": ["studio-3d", "image-video-generation"]},
+    {"keywords": ["2d", "hyperframes", "remotion", "motion graphics", "svg", "parallax"], "skills": ["studio-2d", "editing-sound"]},
+    {"keywords": ["voice", "elevenlabs", "lumean", "lip", "sync", "whisper", "tts", "accent"], "skills": ["voice-lipsync", "pipeline-gate"]},
+    {"keywords": ["color", "grading", "colour", "skin tone", "exposure", "waveform", "vectorscope"], "skills": ["color-grading", "pipeline-gate"]},
+    {"keywords": ["edit", "ffmpeg", "sound", "foley", "subtitle", "srt", "mix"], "skills": ["editing-sound", "pipeline-gate"]},
+    {"keywords": ["improve", "self", "learn", "inspect", "critic", "retest", "loop"], "skills": ["self-improvement", "master-orchestrator"]},
+    {"keywords": ["authenticity", "audit", "verify", "check"], "skills": ["authenticity-check", "self-improvement"]}
+  ],
+  "lazy_loading": true,
+  "max_skills_per_task": 4
+}

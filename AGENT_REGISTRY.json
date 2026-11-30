@@ -1,0 +1,18 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "agents": [
+    {"name": "orchestrator", "path": ".claude/agents/orchestrator.md", "role": "Master Orchestrator: routes tasks, enforces gates", "status": "implemented"},
+    {"name": "producer", "path": ".claude/agents/producer.md", "role": "Creates clips/scripts (never judges own result)", "status": "implemented"},
+    {"name": "inspector", "path": ".claude/agents/inspector.md", "role": "Independent visual/audio inspection", "status": "implemented"},
+    {"name": "critic", "path": ".claude/agents/critic.md", "role": "Compares vs reference + bible, finds defects", "status": "implemented"},
+    {"name": "improver", "path": ".claude/agents/improver.md", "role": "Local fixes without full re-creation", "status": "implemented"},
+    {"name": "learning-agent", "path": ".claude/agents/learning-agent.md", "role": "Writes LEARNED_RULES / ERROR_REGISTRY / memory", "status": "implemented"},
+    {"name": "character-card-specialist", "path": "king-branch:.claude/agents/character-card-specialist.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"},
+    {"name": "clip-inspector", "path": "king-branch:.claude/agents/clip-inspector.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"},
+    {"name": "model-economist", "path": "king-branch:.claude/agents/model-economist.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"},
+    {"name": "pregen-reviewer", "path": "king-branch:.claude/agents/pregen-reviewer.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"},
+    {"name": "reference-comparator", "path": "king-branch:.claude/agents/reference-comparator.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"},
+    {"name": "viewer", "path": "king-branch:.claude/agents/viewer.md", "role": "Existing on king branch — referenced, not copied", "status": "existing"}
+  ]
+}

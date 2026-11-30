@@ -1,0 +1,8 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "master": "map_shorts/history_channel/louis_card/face_master_v3/ (king branch)",
+  "identity_refs": ["A3_white_wig.jpg", "face_front_talking.jpg", "face_three_quarter.jpg", "face_smile.jpg"],
+  "rule": "Every first frame from face master; side-by-side check before video. Card v2 / old C07+ frames are NOT identity sources.",
+  "gate": "SFace to A3 median >= 0.65, p10 >= 0.45, eye check (from bible Reference gate)"
+}

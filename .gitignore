@@ -1,0 +1,19 @@
+# Secrets & local env (never commit)
+.env
+*.pem
+*.key
+# Renders & media (king media lives on king branch, not here)
+*.mp4
+*.mov
+*.m4a
+*.mp3
+*.wav
+*.jpg
+*.jpeg
+*.png
+*.db
+# Python
+__pycache__/
+*.pyc
+# Node
+node_modules/

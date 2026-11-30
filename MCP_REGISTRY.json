@@ -1,0 +1,11 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "source": "Merged from king-branch .mcp.json (3 servers). No secrets stored; keys via env placeholders only.",
+  "servers": [
+    {"name": "playwright", "command": "npx", "args": ["-y", "@playwright/mcp@latest"], "status": "configured-not-tested", "needs": "network to npm registry"},
+    {"name": "context7", "command": "npx", "args": ["-y", "@upstash/context7-mcp"], "status": "configured-not-tested", "needs": "network to npm registry"},
+    {"name": "firecrawl", "command": "npx", "args": ["-y", "firecrawl-mcp"], "env": {"FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"}, "status": "configured-needs-key", "needs": "FIRECRAWL_API_KEY env (never commit)"}
+  ],
+  "note": "Arena sandbox allows only github/npm/pypi hosts. MCP servers requiring other hosts will fail here — recorded as limitation, not as PASS."
+}

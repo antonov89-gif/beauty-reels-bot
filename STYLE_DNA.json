@@ -1,0 +1,10 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "series": "Louis XIV (map_shorts/history_channel, king branch)",
+  "format": "live selfie-vlog, hand-held phone, ultra-wide close framing",
+  "camera": {"handheld": true, "static_allowed": false, "phone_mistakes_per_take": ">=1", "frozen_background_max_pct": 10},
+  "sound": {"music": false, "bed": "voice + room tone + foley only", "video_model_audio": "always muted"},
+  "script": {"opener_fixed": true, "outro_fixed": true, "self_praise_per_video": 1, "pace_wpm": "60-90", "language": "natural English, contractions, no AI patterns"},
+  "separate_formats": ["2D HyperFrames/Remotion shorts (reference youtube.com/shorts/iOGZWIEkXX0) — do NOT mix with Louis style", "3D refs youtube.com/shorts/0Ku47t9J92k + instagram reel DfwT8L4BsB5 — separate standards"]
+}

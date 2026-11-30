@@ -1,0 +1,402 @@
+{
+  "version": "6.0.0",
+  "nodes": [
+    {
+      "id": "skill:authenticity-check",
+      "kind": "skill",
+      "label": "authenticity-check",
+      "path": ".agents/skills/authenticity-check/SKILL.md"
+    },
+    {
+      "id": "skill:color-grading",
+      "kind": "skill",
+      "label": "color-grading",
+      "path": ".agents/skills/color-grading/SKILL.md"
+    },
+    {
+      "id": "skill:context-engineering",
+      "kind": "skill",
+      "label": "context-engineering",
+      "path": ".agents/skills/context-engineering/SKILL.md"
+    },
+    {
+      "id": "skill:editing-sound",
+      "kind": "skill",
+      "label": "editing-sound",
+      "path": ".agents/skills/editing-sound/SKILL.md"
+    },
+    {
+      "id": "skill:graphify-memory",
+      "kind": "skill",
+      "label": "graphify-memory",
+      "path": ".agents/skills/graphify-memory/SKILL.md"
+    },
+    {
+      "id": "skill:image-video-generation",
+      "kind": "skill",
+      "label": "image-video-generation",
+      "path": ".agents/skills/image-video-generation/SKILL.md"
+    },
+    {
+      "id": "skill:master-orchestrator",
+      "kind": "skill",
+      "label": "master-orchestrator",
+      "path": ".agents/skills/master-orchestrator/SKILL.md"
+    },
+    {
+      "id": "skill:pipeline-gate",
+      "kind": "skill",
+      "label": "pipeline-gate",
+      "path": ".agents/skills/pipeline-gate/SKILL.md"
+    },
+    {
+      "id": "skill:script-director",
+      "kind": "skill",
+      "label": "script-director",
+      "path": ".agents/skills/script-director/SKILL.md"
+    },
+    {
+      "id": "skill:self-improvement",
+      "kind": "skill",
+      "label": "self-improvement",
+      "path": ".agents/skills/self-improvement/SKILL.md"
+    },
+    {
+      "id": "skill:skill-router",
+      "kind": "skill",
+      "label": "skill-router",
+      "path": ".agents/skills/skill-router/SKILL.md"
+    },
+    {
+      "id": "skill:studio-2d",
+      "kind": "skill",
+      "label": "studio-2d",
+      "path": ".agents/skills/studio-2d/SKILL.md"
+    },
+    {
+      "id": "skill:studio-3d",
+      "kind": "skill",
+      "label": "studio-3d",
+      "path": ".agents/skills/studio-3d/SKILL.md"
+    },
+    {
+      "id": "skill:token-economy",
+      "kind": "skill",
+      "label": "token-economy",
+      "path": ".agents/skills/token-economy/SKILL.md"
+    },
+    {
+      "id": "skill:voice-lipsync",
+      "kind": "skill",
+      "label": "voice-lipsync",
+      "path": ".agents/skills/voice-lipsync/SKILL.md"
+    },
+    {
+      "id": "skill:youtube-growth",
+      "kind": "skill",
+      "label": "youtube-growth",
+      "path": ".agents/skills/youtube-growth/SKILL.md"
+    },
+    {
+      "id": "agent:critic",
+      "kind": "agent",
+      "label": "critic",
+      "path": ".claude/agents/critic.md"
+    },
+    {
+      "id": "agent:improver",
+      "kind": "agent",
+      "label": "improver",
+      "path": ".claude/agents/improver.md"
+    },
+    {
+      "id": "agent:inspector",
+      "kind": "agent",
+      "label": "inspector",
+      "path": ".claude/agents/inspector.md"
+    },
+    {
+      "id": "agent:learning-agent",
+      "kind": "agent",
+      "label": "learning-agent",
+      "path": ".claude/agents/learning-agent.md"
+    },
+    {
+      "id": "agent:orchestrator",
+      "kind": "agent",
+      "label": "orchestrator",
+      "path": ".claude/agents/orchestrator.md"
+    },
+    {
+      "id": "agent:producer",
+      "kind": "agent",
+      "label": "producer",
+      "path": ".claude/agents/producer.md"
+    },
+    {
+      "id": "registry:GLOBAL_SKILL_REGISTRY.json",
+      "kind": "registry",
+      "label": "GLOBAL_SKILL_REGISTRY.json",
+      "path": "GLOBAL_SKILL_REGISTRY.json"
+    },
+    {
+      "id": "registry:TOOL_REGISTRY.json",
+      "kind": "registry",
+      "label": "TOOL_REGISTRY.json",
+      "path": "TOOL_REGISTRY.json"
+    },
+    {
+      "id": "registry:MCP_REGISTRY.json",
+      "kind": "registry",
+      "label": "MCP_REGISTRY.json",
+      "path": "MCP_REGISTRY.json"
+    },
+    {
+      "id": "registry:AGENT_REGISTRY.json",
+      "kind": "registry",
+      "label": "AGENT_REGISTRY.json",
+      "path": "AGENT_REGISTRY.json"
+    },
+    {
+      "id": "registry:SKILL_ROUTER.json",
+      "kind": "registry",
+      "label": "SKILL_ROUTER.json",
+      "path": "SKILL_ROUTER.json"
+    },
+    {
+      "id": "registry:CAPABILITY_MATRIX.json",
+      "kind": "registry",
+      "label": "CAPABILITY_MATRIX.json",
+      "path": "CAPABILITY_MATRIX.json"
+    },
+    {
+      "id": "registry:SESSION_STATE.json",
+      "kind": "registry",
+      "label": "SESSION_STATE.json",
+      "path": "SESSION_STATE.json"
+    },
+    {
+      "id": "registry:STYLE_DNA.json",
+      "kind": "registry",
+      "label": "STYLE_DNA.json",
+      "path": "STYLE_DNA.json"
+    },
+    {
+      "id": "registry:BRAND_LOCK.json",
+      "kind": "registry",
+      "label": "BRAND_LOCK.json",
+      "path": "BRAND_LOCK.json"
+    },
+    {
+      "id": "registry:FACE_LOCK.json",
+      "kind": "registry",
+      "label": "FACE_LOCK.json",
+      "path": "FACE_LOCK.json"
+    },
+    {
+      "id": "registry:VOICE_LOCK.json",
+      "kind": "registry",
+      "label": "VOICE_LOCK.json",
+      "path": "VOICE_LOCK.json"
+    },
+    {
+      "id": "registry:COLOR_LOCK.json",
+      "kind": "registry",
+      "label": "COLOR_LOCK.json",
+      "path": "COLOR_LOCK.json"
+    },
+    {
+      "id": "doc:AGENTS.md",
+      "kind": "doc",
+      "label": "AGENTS.md",
+      "path": "AGENTS.md"
+    },
+    {
+      "id": "doc:GLOBAL_MEMORY.md",
+      "kind": "doc",
+      "label": "GLOBAL_MEMORY.md",
+      "path": "GLOBAL_MEMORY.md"
+    },
+    {
+      "id": "doc:LEARNED_RULES.md",
+      "kind": "doc",
+      "label": "LEARNED_RULES.md",
+      "path": "LEARNED_RULES.md"
+    },
+    {
+      "id": "doc:BEST_PRACTICES.md",
+      "kind": "doc",
+      "label": "BEST_PRACTICES.md",
+      "path": "BEST_PRACTICES.md"
+    },
+    {
+      "id": "doc:FAILED_APPROACHES.md",
+      "kind": "doc",
+      "label": "FAILED_APPROACHES.md",
+      "path": "FAILED_APPROACHES.md"
+    }
+  ],
+  "edges": [
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:skill-router",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:master-orchestrator",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:context-engineering",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:token-economy",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:master-orchestrator",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:graphify-memory",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:context-engineering",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:youtube-growth",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:pipeline-gate",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:script-director",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:pipeline-gate",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:image-video-generation",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:pipeline-gate",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:studio-3d",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:image-video-generation",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:studio-2d",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:editing-sound",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:voice-lipsync",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:pipeline-gate",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:color-grading",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:pipeline-gate",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:editing-sound",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:pipeline-gate",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:self-improvement",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:master-orchestrator",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:authenticity-check",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:self-improvement",
+      "why": "routes keyword"
+    },
+    {
+      "from": "agent:orchestrator",
+      "to": "agent:producer",
+      "why": "self-improvement loop"
+    },
+    {
+      "from": "agent:orchestrator",
+      "to": "agent:inspector",
+      "why": "self-improvement loop"
+    },
+    {
+      "from": "agent:orchestrator",
+      "to": "agent:critic",
+      "why": "self-improvement loop"
+    },
+    {
+      "from": "agent:orchestrator",
+      "to": "agent:improver",
+      "why": "self-improvement loop"
+    },
+    {
+      "from": "agent:orchestrator",
+      "to": "agent:learning-agent",
+      "why": "self-improvement loop"
+    }
+  ],
+  "excluded_secret_or_media": []
+}
