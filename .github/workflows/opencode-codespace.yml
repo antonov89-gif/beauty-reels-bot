@@ -43,6 +43,7 @@ on:
           - guardian-check
           - opencode-recovery-diagnostic
           - opencode-port-recover
+          - opencode-forwarded-api-test
           - disable-login-watchdog
           - isolated-recovery-test
           - stage-ultra
@@ -391,6 +392,38 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Login watchdog disable::$report"
+
+      - name: Test authenticated API and SSE through private SSH forwarding
+        if: ${{ env.ACTION == 'opencode-forwarded-api-test' }}
+        timeout-minutes: 4
+        env:
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+          OPENCODE_CHECK_DIRECTORY: /workspaces/codespaces-blank
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          localport="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
+          timeout 180 gh codespace ports forward "4096:$localport" -c "$CODESPACE_NAME" >/dev/null 2>&1 &
+          forward_pid=$!
+          trap 'kill "$forward_pid" 2>/dev/null || true; wait "$forward_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 20); do
+            if CHECK_LOCAL_PORT="$localport" python3 -c 'import os,socket; s=socket.create_connection(("127.0.0.1",int(os.environ["CHECK_LOCAL_PORT"])),1);s.close()' 2>/dev/null; then ready=1; break; fi
+            kill -0 "$forward_pid" 2>/dev/null || break
+            sleep 1
+          done
+          [ "$ready" = 1 ] || { echo '::error::Private forwarding failed'; exit 1; }
+          set +e
+          output="$(CHECK_ATTEMPTS=1 bash scripts/check-api.sh "http://127.0.0.1:$localport" local --deep)"
+          result=$?
+          set -e
+          report=""
+          while IFS= read -r line; do
+            if [[ "$line" =~ ^[a-z_]+=[A-Za-z0-9_./-]+$ ]]; then report="${report}${line}%0A"; fi
+          done <<< "$output"
+          echo "::notice title=Private forwarded API and SSE::$report"
+          [ "$result" -eq 0 ] || { echo '::error::Forwarded API check failed'; exit 1; }
 
       - name: Recover private OpenCode tunnel without touching server
         if: ${{ env.ACTION == 'opencode-port-recover' }}

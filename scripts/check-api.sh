@@ -79,7 +79,8 @@ from urllib.parse import urlsplit,quote
 base=urlsplit(os.environ['OPENCODE_CHECK_BASE']);password=os.environ.get('OPENCODE_SERVER_PASSWORD','')
 if not password:raise SystemExit('deep_check_missing_auth')
 auth='Basic '+base64.b64encode(('opencode:'+password).encode()).decode()
-directory='/workspaces/codespaces-blank' if os.path.isdir('/workspaces/codespaces-blank') else os.path.expanduser('~')
+directory=os.environ.get('OPENCODE_CHECK_DIRECTORY') or ('/workspaces/codespaces-blank' if os.path.isdir('/workspaces/codespaces-blank') else os.path.expanduser('~'))
+if not directory.startswith('/') or '\x00' in directory:raise SystemExit('invalid_test_directory')
 query='?directory='+quote(directory,safe='')
 def request(path,method='GET',body=None,stream=False):
  c=http.client.HTTPConnection(base.hostname,base.port,timeout=5)
