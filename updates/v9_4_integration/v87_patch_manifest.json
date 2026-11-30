@@ -9,7 +9,7 @@
     "updates/v9_2_engine/fetch_models.py": "7c1562316f06f6424ec747b0a2cc6bc9bc5d9b41c074572a67c8f4e90fbaa995",
     "updates/v9_production/recover.py": "6a01ce98c702b68f149e836f0c5b83725698f99ea31b88faa440158556cf48a3",
     "updates/v9_4_integration/OVERLAY_README.md": "1d970ba10d8be8c0c1477afafe84f410061469d0bc7b5abbc7f3e9955eea3733",
-    "updates/v9_4_integration/blender_stage.py": "ff0a2cba968241e690ade669accb762289961677405fd7c60928e5fe598b9d8b",
+    "updates/v9_4_integration/blender_stage.py": "2eda5bda7736185b275aebbacd3344918b680648eb6877e99f54552a18e7e483",
     "updates/v9_4_integration/blender_scene.py": "5b5a6d48716a17b6e9e1a75cdc1e156baba9e780a3ff358bd06f177292ee9238"
   },
   "status": "V8.7 compatibility NOT VERIFIED; verify HEAD and preserve existing files",

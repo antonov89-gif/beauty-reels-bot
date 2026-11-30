@@ -13,7 +13,7 @@ def run(job,state,save,blender,ffmpeg,ffprobe,width,height,fps,frames):
   p=Path(executable)
   if not p.is_absolute() or not p.is_file() or not os.access(p,os.X_OK):raise ValueError('trusted executable absolute path required')
  scene=Path(__file__).with_name('blender_scene.py');dest=job/'blender_scene'
- fingerprint=hashlib.sha256(json.dumps({'scene_sha256':digest(scene),'width':width,'height':height,'fps':fps,'frames':frames},sort_keys=True).encode()).hexdigest()
+ fingerprint=hashlib.sha256(json.dumps({'scene_sha256':digest(scene),'stage_sha256':digest(Path(__file__)),'blender_sha256':digest(Path(blender)),'ffmpeg_sha256':digest(Path(ffmpeg)),'ffprobe_sha256':digest(Path(ffprobe)),'width':width,'height':height,'fps':fps,'frames':frames},sort_keys=True).encode()).hexdigest()
  old=state['stages'].get('blender_scene')
  if old:
   result=job/old['artifact']
