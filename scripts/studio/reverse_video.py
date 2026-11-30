@@ -9,14 +9,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VENDOR = ROOT / ".agents" / "skills" / "reverse-video" / "vendor" / "simcraft" / "scripts"
 
-def run(video: str, out: str) -> dict:
+def run(video: str, out: str, sensitivity: float | None = None, min_shot: float | None = None) -> dict:
     if not Path(video).exists():
         return {"verdict": "NOT VERIFIED", "reason": f"video not found: {video}"}
-    sys.path.insert(0, str(ROOT / "scripts" / "studio"))
+    if str(ROOT / "scripts" / "studio") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts" / "studio"))
     import media
     env = dict(os.environ, FFMPEG=media.ffmpeg_exe())
-    r = subprocess.run([sys.executable, str(VENDOR / "analyze.py"), video, "-o", out,
-                        "--no-transcript", "--no-ocr"],
+    cmd = [sys.executable, str(VENDOR / "analyze.py"), video, "-o", out, "--no-transcript", "--no-ocr"]
+    if sensitivity is not None:
+        cmd += ["--sensitivity", str(sensitivity)]
+    if min_shot is not None:
+        cmd += ["--min-shot", str(min_shot)]
+    r = subprocess.run(cmd,
                        capture_output=True, text=True, timeout=300, env=env)
     bj = Path(out) / "breakdown.json"
     if r.returncode != 0 or not bj.exists():
@@ -30,8 +35,9 @@ def run(video: str, out: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Reverse Engineer Video (Simcraft)")
     ap.add_argument("video"); ap.add_argument("-o", "--out", default="reverse-out")
+    ap.add_argument("--sensitivity", type=float); ap.add_argument("--min-shot", type=float)
     args = ap.parse_args()
-    print(json.dumps(run(args.video, args.out), ensure_ascii=False, indent=2))
+    print(json.dumps(run(args.video, args.out, args.sensitivity, args.min_shot), ensure_ascii=False, indent=2))
     return 0
 
 if __name__ == "__main__":

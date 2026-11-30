@@ -1,5 +1,5 @@
 {
-  "version": "8.0.0",
+  "version": "8.1.0",
   "updated": "2026-11-30",
   "note": "Honest acceptance matrix. INSTALLED AND TESTED = real binary ran in Arena. BLOCKED = cannot install/run here (reason given). Never claim PASS without evidence.",
   "components": [
@@ -137,6 +137,51 @@
       "name": "OpenCode binary",
       "status": "NOT INSTALLED",
       "evidence": "which opencode empty in Arena"
+    },
+    {
+      "name": "transfer/apply.sh (factory applier)",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "simulated Kimi base: apply rc=0, 47/47 tests OK, verify.sh 15 PASS/0 FAIL, idempotent 2nd run, 0 deletions, Kimi-owned files byte-intact"
+    },
+    {
+      "name": "transfer/verify.sh",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "15 PASS / 0 FAIL in simulation"
+    },
+    {
+      "name": "scripts/studio/recover.py + COMPONENT_MANIFEST.json",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "9 present / 4 missing honest; auth SKIPPED; Kimi components never reinstalled"
+    },
+    {
+      "name": "scripts/studio/skill_union.py + SKILL_UNION.json",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "14 domains, arena 20 + king 33 -> 51 unique; foreign base skills detected separately (hyperframes); uncovered=[]"
+    },
+    {
+      "name": "scripts/studio/autoactivate.py + AUTOACTIVATE.json + SESSION_START.md",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "14 triggers; DNA/publish matches correct; no false activation on 'привет'"
+    },
+    {
+      "name": "scripts/studio/merge_json.py / merge_settings.py",
+      "status": "INSTALLED AND TESTED",
+      "evidence": "union keeps target values, auth untouched, idempotent, backups written"
+    },
+    {
+      "name": "king 33 skills + 6 agents + require_preflight.py",
+      "status": "EXPORTED VERBATIM",
+      "evidence": "transfer/king-export/ fetched via gh api raw from claude/funny-bardeen-uj4fiv"
+    },
+    {
+      "name": "youtube-content-factory contents (Kimi base)",
+      "status": "BLOCKED",
+      "evidence": "403 private; write access not granted -> delivered as transfer package, not a push"
+    },
+    {
+      "name": "RTK / HyperFrames / OpenCode / FreeLLMAPI server",
+      "status": "NOT VERIFIED",
+      "evidence": "Kimi cloud-only; verify inside factory via recover.py --report"
     }
   ]
 }

@@ -30,6 +30,18 @@ def run_step(step: dict) -> dict:
     except subprocess.TimeoutExpired:
         return {"name": step.get("name", " ".join(cmd)), "verdict": "FAIL", "reason": "timeout"}
 
+def verdict_of(steps: list[dict]) -> str:
+    """PASS only when every step passed. A safety BLOCK is reported as BLOCKED, not FAIL."""
+    vs = [s["verdict"] for s in steps]
+    if all(v == "PASS" for v in vs):
+        return "PASS"
+    if any(v == "FAIL" for v in vs):
+        return "FAIL"
+    if any(v == "BLOCKED" for v in vs):
+        return "BLOCKED"
+    return "FAIL"
+
+
 def run_plan(plan: list[dict]) -> dict:
     steps = [run_step(s) for s in plan]
     raw = sum(s.get("raw_chars", 0) for s in steps)
@@ -37,7 +49,7 @@ def run_plan(plan: list[dict]) -> dict:
     return {"steps": steps, "raw_chars": raw, "kept_chars": kept,
             "saved_chars": raw - kept,
             "savings_pct": round((raw - kept) / raw * 100, 1) if raw else 0.0,
-            "verdict": "PASS" if all(s["verdict"] == "PASS" for s in steps) else "FAIL"}
+            "verdict": verdict_of(steps)}
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Code Mode executor")

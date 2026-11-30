@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ffprobe *)",
+      "mcp__vidIQ__vidiq_job_poll",
+      "mcp__vidIQ__vidiq_balance",
+      "mcp__Nexlev__youtube_video_details",
+      "mcp__Nexlev__get_video_transcript",
+      "Bash(python3 vid_all.py*)",
+      "Bash(cd /home/claude/v32 && python3 vid_all.py*)"
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "local": {
+      "source": {
+        "source": "directory",
+        "path": "./.claude/plugins"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "ecc@local": true,
+    "ponytail@local": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /home/user/beauty-reels-bot/.claude/hooks/require_preflight.py"
+          }
+        ]
+      }
+    ]
+  }
+}

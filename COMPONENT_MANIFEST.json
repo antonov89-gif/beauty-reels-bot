@@ -1,0 +1,273 @@
+{
+  "version": "8.1.0",
+  "purpose": "Recovery manifest: restore missing components WITHOUT full reinstall. Kimi-owned components are verify-only (never reinstalled over a working factory setup).",
+  "updated": "2026-11-30",
+  "components": [
+    {
+      "id": "graphify",
+      "owner": "kimi",
+      "kind": "python",
+      "package": "graphifyy",
+      "pinned": "0.9.112",
+      "note": "Kimi factory may use 0.9.123 (needs Python>=3.11.5). Arena has 0.9.112 CLI at /usr/local/bin/graphify.",
+      "verify": [
+        "graphify",
+        "--help"
+      ],
+      "install": [
+        "pip",
+        "install",
+        "--break-system-packages",
+        "graphifyy==0.9.112"
+      ],
+      "cache": [],
+      "recoverable_without_install": false,
+      "do_not_reinstall_if_present": true
+    },
+    {
+      "id": "rtk",
+      "owner": "kimi",
+      "kind": "binary",
+      "package": "rtk",
+      "pinned": "dev-1.3.0-rc.701",
+      "verify": [
+        "rtk",
+        "--version"
+      ],
+      "install": [
+        "echo",
+        "download rtk-x86_64-unknown-linux-musl.tar.gz from github.com/rtk-ai/rtk releases"
+      ],
+      "cache": [],
+      "recoverable_without_install": false,
+      "blocked_in": [
+        "arena (release download curl exit 35, no cargo)"
+      ]
+    },
+    {
+      "id": "context-mode",
+      "owner": "kimi",
+      "kind": "npm",
+      "package": "context-mode",
+      "pinned": "2.2.4",
+      "verify": [
+        "context-mode",
+        "--version"
+      ],
+      "install": [
+        "npm",
+        "install",
+        "-g",
+        "context-mode@2.2.4"
+      ],
+      "cache": [
+        "/tmp/cm/node_modules"
+      ],
+      "recoverable_without_install": true
+    },
+    {
+      "id": "spec-kit",
+      "owner": "shared",
+      "kind": "python",
+      "package": "specify-cli",
+      "pinned": "1.4.5",
+      "verify": [
+        "specify",
+        "--help"
+      ],
+      "install": [
+        "pip",
+        "install",
+        "--break-system-packages",
+        "specify-cli==1.4.5"
+      ],
+      "cache": [],
+      "recoverable_without_install": false
+    },
+    {
+      "id": "simcraft-reverse-video",
+      "owner": "arena",
+      "kind": "vendor",
+      "package": null,
+      "pinned": "2026-11 snapshot",
+      "verify": [
+        "python3",
+        "scripts/studio/reverse_video.py",
+        "--help"
+      ],
+      "install": [
+        "echo",
+        "already vendored in .agents/skills/reverse-video/vendor/simcraft (MIT)"
+      ],
+      "cache": [
+        ".agents/skills/reverse-video/vendor/simcraft"
+      ],
+      "recoverable_without_install": true,
+      "restore_from": "git (tracked files) or docs/studio-v7.patch"
+    },
+    {
+      "id": "ffmpeg",
+      "owner": "shared",
+      "kind": "python-bundled",
+      "package": "imageio-ffmpeg",
+      "pinned": "0.6.0",
+      "verify": [
+        "python3",
+        "-c",
+        "import imageio_ffmpeg,sys;print(imageio_ffmpeg.get_ffmpeg_exe())"
+      ],
+      "install": [
+        "pip",
+        "install",
+        "--break-system-packages",
+        "imageio-ffmpeg==0.6.0"
+      ],
+      "cache": [
+        "/usr/local/lib/python3.11/dist-packages/imageio_ffmpeg/binaries"
+      ],
+      "recoverable_without_install": true,
+      "note": "static build has no drawtext filter -> simcraft sheets skipped honestly"
+    },
+    {
+      "id": "pillow-numpy-cv2",
+      "owner": "shared",
+      "kind": "python",
+      "package": "Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.11.0.86",
+      "pinned": "see package",
+      "verify": [
+        "python3",
+        "-c",
+        "import PIL,numpy,cv2;print(PIL.__version__,numpy.__version__,cv2.__version__)"
+      ],
+      "install": [
+        "pip",
+        "install",
+        "--break-system-packages",
+        "-r",
+        "requirements-studio.txt"
+      ],
+      "cache": [],
+      "recoverable_without_install": false
+    },
+    {
+      "id": "faster-whisper",
+      "owner": "shared",
+      "kind": "python",
+      "package": "faster-whisper",
+      "pinned": "1.2.1",
+      "verify": [
+        "python3",
+        "-c",
+        "import faster_whisper;print(faster_whisper.__version__)"
+      ],
+      "install": [
+        "pip",
+        "install",
+        "--break-system-packages",
+        "faster-whisper==1.2.1"
+      ],
+      "cache": [],
+      "recoverable_without_install": false,
+      "note": "code OK; model weights BLOCKED in Arena (huggingface.co TLS) -> lipsync reports NOT VERIFIED"
+    },
+    {
+      "id": "freellmapi-server",
+      "owner": "kimi",
+      "kind": "service",
+      "package": "freellmapi",
+      "pinned": "main",
+      "verify": [
+        "python3",
+        "-c",
+        "import sys;sys.path.insert(0,'scripts/studio');import model_router;sys.exit(0 if model_router.health(timeout=2.0)['available'] else 1)"
+      ],
+      "install": [
+        "echo",
+        "start on factory host: bin/start-freellmapi.sh (server 127.0.0.1:3001 /v1)"
+      ],
+      "cache": [],
+      "recoverable_without_install": false,
+      "do_not_reinstall_if_present": true,
+      "note": "verify fails when server is down (no false PASS)"
+    },
+    {
+      "id": "opencode",
+      "owner": "kimi",
+      "kind": "binary",
+      "package": "opencode",
+      "pinned": "factory-pinned",
+      "verify": [
+        "opencode",
+        "--version"
+      ],
+      "install": [
+        "echo",
+        "install per factory docs (OpenCode CLI)"
+      ],
+      "cache": [],
+      "recoverable_without_install": false,
+      "do_not_reinstall_if_present": true
+    },
+    {
+      "id": "memory-engine",
+      "owner": "kimi",
+      "kind": "repo",
+      "package": null,
+      "pinned": "af27ac4",
+      "verify": [
+        "python3",
+        "-c",
+        "import pathlib,sys;sys.exit(0 if (pathlib.Path('scripts/memory_engine.py').exists() or pathlib.Path('scripts/studio/memory_unified.py').exists()) else 1)"
+      ],
+      "install": [
+        "echo",
+        "factory scripts/memory_engine.py is authoritative; scripts/studio/memory_unified.py is the compatible adapter"
+      ],
+      "cache": [
+        "scripts/studio/memory_unified.py"
+      ],
+      "recoverable_without_install": true,
+      "do_not_reinstall_if_present": true
+    },
+    {
+      "id": "hyperframes-2d-3d",
+      "owner": "kimi",
+      "kind": "repo",
+      "package": null,
+      "pinned": "factory snapshot",
+      "verify": [
+        "python3",
+        "-c",
+        "import pathlib,sys;c=[p for p in pathlib.Path('.').rglob('*') if 'hyperframe' in p.name.lower()][:1];print(c or 'NOT FOUND');sys.exit(0 if c else 1)"
+      ],
+      "install": [
+        "echo",
+        "Kimi-owned: restore from factory branch main af27ac4, never rebuild"
+      ],
+      "cache": [],
+      "recoverable_without_install": false,
+      "do_not_reinstall_if_present": true
+    },
+    {
+      "id": "mcp-authorizations",
+      "owner": "kimi",
+      "kind": "auth",
+      "package": null,
+      "pinned": null,
+      "verify": [
+        "python3",
+        "-c",
+        "import json,pathlib,sys;p=pathlib.Path('.mcp.json');d=json.loads(p.read_text()) if p.exists() else {};sys.exit(0 if d.get('mcpServers') else 1)"
+      ],
+      "install": [
+        "echo",
+        "AUTH: never modified by recovery (no key rotation, no scope changes)"
+      ],
+      "cache": [],
+      "recoverable_without_install": true,
+      "do_not_reinstall_if_present": true,
+      "never_touch": true,
+      "note": "verify requires .mcp.json with mcpServers; recovery never edits it"
+    }
+  ]
+}

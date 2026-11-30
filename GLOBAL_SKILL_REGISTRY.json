@@ -1,5 +1,5 @@
 {
-  "version": "8.0.0",
+  "version": "8.1.0",
   "updated": "2026-11-30",
   "canonical_dir": ".agents/skills",
   "claude_dir": ".claude/skills",
@@ -228,8 +228,14 @@
   ],
   "kimi_factory": {
     "repo": "antonov89-gif/youtube-content-factory",
+    "branch": "main",
     "checkpoint": "af27ac48e46dc90b98291a89ff76b347b4df0346",
-    "status": "BLOCKED in Arena (403 private, token lacks access)",
-    "interface": "memory_unified.py mirrors scripts/memory_engine.py layout for mechanical merge"
-  }
+    "role": "MAIN STUDIO BASE (owner decision)",
+    "arena_access": "403 read+write blocked",
+    "delivery": "transfer/ package (arena-additive.patch 135 files + apply.sh + verify.sh + king-export)",
+    "tested": "simulated Kimi base: apply rc=0, 37 tests OK, verify 15/15, idempotent, no deletions"
+  },
+  "union": "SKILL_UNION.json (14 domains, 51 unique skills)",
+  "autoactivation": "AUTOACTIVATE.json + SESSION_START.md + .claude/hooks/session_start.py",
+  "recovery": "COMPONENT_MANIFEST.json + scripts/studio/recover.py (no full reinstall)"
 }

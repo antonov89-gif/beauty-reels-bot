@@ -34,11 +34,32 @@ class RegistryTests(unittest.TestCase):
                 json.loads((ROOT / f).read_text(encoding="utf-8"))
     def test_agents_md_exists(self):
         self.assertTrue((ROOT / "AGENTS.md").exists())
+    def arena_owned_skills(self) -> set[str]:
+        """Arena-authored skills per SKILL_UNION.json. Skills of another base (Kimi factory)
+        are foreign: they must be preserved as-is, so they are not required to carry our block."""
+        u = json.loads((ROOT / "SKILL_UNION.json").read_text(encoding="utf-8"))
+        names = set()
+        for dom in u["domains"].values():
+            if dom["canonical"]["source"] == "arena":
+                names.add(dom["canonical"]["name"])
+            for m in dom["merged_duplicates"]:
+                if m["source"] == "arena":
+                    names.add(m["name"])
+        return names
+
     def test_skills_have_v7_block(self):
+        arena = self.arena_owned_skills()
+        self.assertGreaterEqual(len(arena), 20, "arena skill union shrank")
+        foreign = []
         for d in (ROOT / ".agents" / "skills").iterdir():
-            if d.is_dir():
-                with self.subTest(skill=d.name):
-                    self.assertIn("V7.0 real implementation", (d / "SKILL.md").read_text(encoding="utf-8"))
+            if not d.is_dir():
+                continue
+            if d.name not in arena:
+                foreign.append(d.name)
+                continue
+            with self.subTest(skill=d.name):
+                self.assertIn("V7.0 real implementation", (d / "SKILL.md").read_text(encoding="utf-8"))
+        self.foreign_skills = foreign  # reported, never rewritten
 
 class RouterTests(unittest.TestCase):
     def setUp(self):

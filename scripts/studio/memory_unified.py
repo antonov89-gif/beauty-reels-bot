@@ -8,6 +8,9 @@ import argparse, hashlib, json, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# Regenerated at session start / by tests -> hash pinning would produce false MISMATCH.
+VOLATILE = {"AUTOACTIVATE.json", "SESSION_START.md", "RECOVERY_REPORT.json", "SKILL_UNION.json",
+            "ASSETS.arena.json", "graph.json"}
 MEM = ROOT / "memory"
 ASSETS = ROOT / "ASSETS.json"
 
@@ -31,28 +34,89 @@ def init() -> dict:
         ASSETS.write_text(json.dumps({"version": "8.0.0", "assets": []}, indent=2), encoding="utf-8")
     return {"verdict": "PASS", "memory_dir": str(MEM.relative_to(ROOT))}
 
+def resolve(path: str) -> Path:
+    """Relative paths are repo-relative (never CWD-relative), so the tool works from any directory
+    and on any base (Arena branch or the Kimi factory)."""
+    q = Path(path)
+    return q if q.is_absolute() else ROOT / q
+
+
 def add_asset(path: str) -> dict:
-    p = Path(path)
+    p = resolve(path)
     if not p.exists():
         return {"verdict": "FAIL", "reason": f"not found: {path}"}
-    data = json.loads(ASSETS.read_text(encoding="utf-8")) if ASSETS.exists() else {"version": "8.0.0", "assets": []}
-    entry = {"path": str(p), "sha256": sha256(p), "bytes": p.stat().st_size}
-    data["assets"] = [a for a in data["assets"] if a["path"] != entry["path"]] + [entry]
-    ASSETS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {"verdict": "PASS", **entry}
+    data = json.loads(ASSETS.read_text(encoding="utf-8")) if ASSETS.exists() else {}
+    data.setdefault("version", "8.0.0")
+    assets = data.setdefault("assets", [])  # keeps every other key the factory put here
+    entry = {"path": path if not Path(path).is_absolute() else str(p),
+             "sha256": sha256(p), "bytes": p.stat().st_size}
+    if p.name in VOLATILE:
+        entry["volatile"] = True
+    data["assets"] = [a for a in assets if a.get("path") != entry["path"]] + [entry]
+    ASSETS.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"verdict": "PASS", **entry, "foreign_keys_preserved": sorted(k for k in data if k not in ("version", "assets"))}
 
-def verify_assets() -> dict:
+def verify_assets(strict: bool = False) -> dict:
+    """Verify SHA-256 of registered assets.
+
+    Non-strict (default, safe on a foreign base such as the Kimi factory): verdict reflects only
+    assets this studio registered; foreign entries are listed under `attention` and never silently
+    rewritten. Strict: any mismatch or missing file fails the whole registry.
+    """
     data = json.loads(ASSETS.read_text(encoding="utf-8")) if ASSETS.exists() else {"assets": []}
-    results = []
+    own = {a.get("path") for a in _own_entries()} | {str(resolve(a.get("path", ""))) for a in _own_entries()}
+    results, attention = [], []
     for a in data.get("assets", []):
-        p = Path(a["path"])
-        ok = p.exists() and sha256(p) == a["sha256"]
-        results.append({"path": a["path"], "ok": ok})
-    return {"verdict": "PASS" if all(r["ok"] for r in results) else "FAIL", "assets": results}
+        path = a.get("path", "")
+        p = resolve(path)
+        volatile = bool(a.get("volatile")) or p.name in VOLATILE
+        if not p.exists():
+            status = "MISSING"
+        elif volatile:
+            status = "OK"  # volatile artifact: presence is the contract, content is regenerated
+        elif sha256(p) == a.get("sha256"):
+            status = "OK"
+        else:
+            status = "MISMATCH"
+        row = {"path": path, "status": status, "owner": "arena" if path in own else "foreign",
+               "volatile": bool(a.get("volatile")) or Path(path).name in VOLATILE}
+        results.append(row)
+        if status != "OK" and row["owner"] == "foreign":
+            attention.append(row)
+    bad_own = [r for r in results if r["status"] != "OK" and r["owner"] == "arena"]
+    bad_any = [r for r in results if r["status"] != "OK"]
+    verdict = "PASS" if not (bad_any if strict else bad_own) else "FAIL"
+    return {"verdict": verdict, "strict": strict, "assets": results,
+            "attention_foreign": attention,
+            "note": "foreign entries are never modified by this tool"}
+
+
+def _own_entries() -> list[dict]:
+    p = ROOT / "ASSETS.arena.json"
+    return json.loads(p.read_text(encoding="utf-8")).get("assets", []) if p.exists() else []
+
+def register_all(paths: list[str]) -> dict:
+    """Register studio-owned files (SHA-256) so recovery can verify them without reinstall."""
+    own = ROOT / "ASSETS.arena.json"
+    data = {"version": "8.1.0", "assets": []}
+    for rel in paths:
+        p = ROOT / rel
+        if p.exists():
+            e = {"path": rel, "sha256": sha256(p), "bytes": p.stat().st_size}
+            if p.name in VOLATILE:
+                e["volatile"] = True
+            data["assets"].append(e)
+    own.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    for a in data["assets"]:
+        add_asset(a["path"])
+    return {"verdict": "PASS", "registered": len(data["assets"]), "index": str(own.name)}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Unified memory (Graphify + Memory Engine + ASSETS)")
-    ap.add_argument("cmd", choices=["init", "add-asset", "verify-assets", "scope"])
+    ap.add_argument("cmd", choices=["init", "add-asset", "verify-assets", "scope", "register-all"])
+    ap.add_argument("--strict", action="store_true")
+    ap.add_argument("--paths", default="")
     ap.add_argument("value", nargs="?")
     args = ap.parse_args()
     if args.cmd == "init":
@@ -60,7 +124,13 @@ def main() -> int:
     elif args.cmd == "add-asset":
         print(json.dumps(add_asset(args.value or ""), ensure_ascii=False, indent=2))
     elif args.cmd == "verify-assets":
-        print(json.dumps(verify_assets(), ensure_ascii=False, indent=2))
+        print(json.dumps(verify_assets(args.strict), ensure_ascii=False, indent=2))
+    elif args.cmd == "register-all":
+        pats = [x for x in args.paths.split(",") if x.strip()] or [
+            "AGENTS.md", "scripts/studio/recover.py", "scripts/studio/memory_unified.py",
+            "scripts/studio/skill_union.py", "scripts/studio/autoactivate.py",
+            "COMPONENT_MANIFEST.json", "SKILL_UNION.json", "AUTOACTIVATE.json"]
+        print(json.dumps(register_all(pats), ensure_ascii=False, indent=2))
     else:
         print(json.dumps({"scope": args.value, "dir": f"memory/{args.value}/",
                           "graph": "graph.json (Graphify)", "assets": "ASSETS.json"}, indent=2))

@@ -1,0 +1,59 @@
+# AGENTS.md — MASTER STUDIO V6.0 (portable rules for Arena / Kimi / Codex / Claude Code / OpenCode)
+
+> Single source of mandatory rules. Read this file FIRST in every new session.
+> Language: chat with owner in Russian; production files (scripts, prompts, metadata) in English.
+> King project: `map_shorts/history_channel/` on branch `claude/funny-bardeen-uj4fiv`
+> (Louis XIV series). This branch (`arena/*`) holds the portable studio layer only;
+> it does NOT copy the king's media binaries. Paths below are repo-relative.
+
+## 1. Session start (lazy loading — do NOT load all skills)
+1. Read this file.
+2. Check `SESSION_STATE.json` + `GLOBAL_MEMORY.md` (last saved stage).
+3. Run `python3 scripts/studio/bootstrap.py` — it prints the minimal context pack.
+4. Check Graphify graph: `graph.json` (GRAPH-FIRST). If stale, rebuild: `python3 scripts/studio/graph.py build`.
+5. Run `python3 scripts/studio/router.py --task "<task text>"` to select skills.
+6. Load ONLY the selected `SKILL.md` files. Never load the whole registry.
+
+## 2. Hard rules (from owner, inherited from CLAUDE.md on king branch)
+- Ask before EVERY paid generation; name model + price + best route + alternative + risks.
+  One "yes" = one call. No auto-chains, no silent retries.
+- Never spend paid credits, rent GPU, or publish without explicit owner permission.
+- Never print/commit secrets (API keys, tokens). `.mcp.json` uses `${VAR}` placeholders only.
+- Never delete episodes, character cards, voice settings, or accumulated knowledge.
+- Authenticity check is mandatory before any final/upload (see `authenticity-check` skill).
+- Louis XIV: NO music (voice + room tone + foley only); signature opener/outro;
+  self-praise ONCE per video in the opener; hand-held phone camera, never static.
+- Anything not verified = `NOT VERIFIED`, never `PASS`. No high scores without evidence.
+- Do not force-push, do not rewrite history, do not touch other projects in the repo.
+
+## 3. Pipeline (23 gates, see `scripts/studio/pipeline.py`)
+Market → References → Topic → History check → Script → Retention → Storyboard →
+Characters → Voice → Timing → Visuals → Generation → Clip check → Lip-sync →
+Color → Edit → Sound → Subtitles → Independent check → Self-fix → Export →
+YouTube pack → Learn. Do not skip a gate; record each gate in `SESSION_STATE.json`.
+
+## 4. Self-improvement loop (max 3 cycles per budget)
+CREATE → RENDER → INSPECT → COMPARE → DIAGNOSE → IMPROVE → RETEST → LEARN.
+Roles: Producer / Inspector / Critic / Improver / Learning Agent / Orchestrator.
+Fix locally; keep best version + rollback. See `self-improvement` skill.
+
+## 5. Token & cost economy
+- Lazy-load skills; prefer `router.py` + `graph.json` over full-repo scans.
+- Reuse cached analyses; never repeat identical paid requests.
+- `token-economy` skill: budget advisor + cost-aware pipeline (estimate before spend).
+
+## 6. Where things live
+- Canonical portable skills: `.agents/skills/<name>/SKILL.md`
+- Claude-compatible skills: `.claude/skills/<name>/SKILL.md` (thin adapters, no duplication)
+- Agents: `.claude/agents/*.md` + `.agents/agents/*.md`
+- Registries: `GLOBAL_SKILL_REGISTRY.json`, `TOOL_REGISTRY.json`, `MCP_REGISTRY.json`,
+  `AGENT_REGISTRY.json`, `SKILL_ROUTER.json`, `CAPABILITY_MATRIX.json`
+- Memory & locks: `GLOBAL_MEMORY.md`, `SESSION_STATE.json`, `LEARNED_RULES.md`,
+  `ERROR_REGISTRY.json`, `QUALITY_HISTORY.json`, `STYLE_DNA.json`, `BRAND_LOCK.json`,
+  `FACE_LOCK.json`, `VOICE_LOCK.json`, `COLOR_LOCK.json`
+- Studio code: `scripts/studio/*.py` (stdlib only, no heavy installs)
+- Tests: `tests/test_studio.py` (`python3 -m unittest discover -s tests -v`)
+
+## 7. Compatibility honesty
+Not every platform supports hooks/MCP/plugins identically. Check `CAPABILITY_MATRIX.json`
+before assuming. If a hook is unsupported, use `bootstrap.py` + instructions instead.

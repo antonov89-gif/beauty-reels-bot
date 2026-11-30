@@ -1,0 +1,283 @@
+{
+  "version": "8.1.0",
+  "generated": "2026-11-30T01:20:01Z",
+  "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
+  "always_on": [
+    "session_start"
+  ],
+  "mandatory_gates": [
+    "pre_publish -> authenticity-check"
+  ],
+  "rules": [
+    {
+      "trigger": "session_start",
+      "pattern": "\\b(new session|новая сессия|resume|продолжи|bootstrap|восстанови)\\b",
+      "skills": [
+        {
+          "name": "master-orchestrator",
+          "path": ".agents/skills/master-orchestrator/SKILL.md"
+        },
+        {
+          "name": "skill-router",
+          "path": ".agents/skills/skill-router/SKILL.md"
+        },
+        {
+          "name": "context-engineering",
+          "path": "transfer/king-export/.claude/skills/context-engineering/SKILL.md"
+        },
+        {
+          "name": "unified-memory",
+          "path": ".agents/skills/unified-memory/SKILL.md"
+        }
+      ],
+      "mode": "always"
+    },
+    {
+      "trigger": "video_analysis",
+      "pattern": "(youtu\\.be|youtube\\.com|shorts|tiktok|разбери по dna|dna|reverse engineer|break ?down|how was this edited|shot list|ремейк|remake)",
+      "skills": [
+        {
+          "name": "video-dna-analyzer",
+          "path": "transfer/king-export/.claude/skills/video-dna-analyzer/SKILL.md"
+        },
+        {
+          "name": "youtube-cinematic-dna",
+          "path": "transfer/king-export/.claude/skills/youtube-cinematic-dna/SKILL.md"
+        },
+        {
+          "name": "channel-style-dna",
+          "path": "transfer/king-export/.claude/skills/channel-style-dna/SKILL.md"
+        },
+        {
+          "name": "reverse-video",
+          "path": ".agents/skills/reverse-video/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "video_production",
+      "pattern": "(сгенерируй|собери|сделай видео|эпизод|episode|render|сборка|монтаж|assemble|b-?roll|motion graphics)",
+      "skills": [
+        {
+          "name": "master-orchestrator",
+          "path": ".agents/skills/master-orchestrator/SKILL.md"
+        },
+        {
+          "name": "script-director",
+          "path": ".agents/skills/script-director/SKILL.md"
+        },
+        {
+          "name": "image-video-generation",
+          "path": ".agents/skills/image-video-generation/SKILL.md"
+        },
+        {
+          "name": "studio-2d",
+          "path": ".agents/skills/studio-2d/SKILL.md"
+        },
+        {
+          "name": "studio-3d",
+          "path": ".agents/skills/studio-3d/SKILL.md"
+        },
+        {
+          "name": "editing-sound",
+          "path": ".agents/skills/editing-sound/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "voice",
+      "pattern": "(голос|озвучк|voice|tts|elevenlabs|липсинк|lipsync|субтитр|subtitle|srt|перевод аудио)",
+      "skills": [
+        {
+          "name": "voice-lipsync",
+          "path": ".agents/skills/voice-lipsync/SKILL.md"
+        },
+        {
+          "name": "script-director",
+          "path": ".agents/skills/script-director/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "color",
+      "pattern": "(цвет|грейд|grading|lut|экспозиц|exposure|white balance|баланс белого|вектороскоп|waveform)",
+      "skills": [
+        {
+          "name": "color-grading",
+          "path": ".agents/skills/color-grading/SKILL.md"
+        },
+        {
+          "name": "self-improvement",
+          "path": ".agents/skills/self-improvement/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "pre_publish",
+      "pattern": "(перед публикацией|финал|final check|publish|загрузк|upload|постинг|pre-?publish|аудит канала)",
+      "skills": [
+        {
+          "name": "authenticity-check",
+          "path": "transfer/king-export/.claude/skills/authenticity-check/SKILL.md"
+        },
+        {
+          "name": "youtube-growth-engine",
+          "path": "transfer/king-export/.claude/skills/youtube-growth-engine/SKILL.md"
+        },
+        {
+          "name": "pipeline-gate",
+          "path": ".agents/skills/pipeline-gate/SKILL.md"
+        }
+      ],
+      "mode": "mandatory"
+    },
+    {
+      "trigger": "spec",
+      "pattern": "(спека|spec|конституция|constitution|план работ|task breakdown|архитектур|architecture|крупн|big change|sdd)",
+      "skills": [
+        {
+          "name": "spec-driven-development",
+          "path": "transfer/king-export/.claude/skills/spec-driven-development/SKILL.md"
+        },
+        {
+          "name": "planning-and-task-breakdown",
+          "path": "transfer/king-export/.claude/skills/planning-and-task-breakdown/SKILL.md"
+        },
+        {
+          "name": "source-driven-development",
+          "path": "transfer/king-export/.claude/skills/source-driven-development/SKILL.md"
+        },
+        {
+          "name": "documentation-and-adrs",
+          "path": "transfer/king-export/.claude/skills/documentation-and-adrs/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "context_memory",
+      "pattern": "(контекст|context|память|memory|граф|graph|graphify|компакт|compact|token budget|экономия токенов|session state|as ?sets|reuse)",
+      "skills": [
+        {
+          "name": "context-engineering",
+          "path": "transfer/king-export/.claude/skills/context-engineering/SKILL.md"
+        },
+        {
+          "name": "unified-memory",
+          "path": ".agents/skills/unified-memory/SKILL.md"
+        },
+        {
+          "name": "graphify-memory",
+          "path": ".agents/skills/graphify-memory/SKILL.md"
+        },
+        {
+          "name": "token-economy",
+          "path": ".agents/skills/token-economy/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "model_economy",
+      "pattern": "(модел|model|роутер|router|freellmapi|стоимост|cost|лимит|limit|кредит|credit|fallback|retry)",
+      "skills": [
+        {
+          "name": "model-routing",
+          "path": ".agents/skills/model-routing/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "execution_batch",
+      "pattern": "(батч|batch|много вызовов|tool calls|code mode|фильтр вывода|filter output|sandbox exec)",
+      "skills": [
+        {
+          "name": "code-mode",
+          "path": ".agents/skills/code-mode/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "quality_fix",
+      "pattern": "(упало|fail|ошибк|error|баг|bug|регресс|regression|self-?improve|почини|fix|degrad)",
+      "skills": [
+        {
+          "name": "self-improvement",
+          "path": ".agents/skills/self-improvement/SKILL.md"
+        },
+        {
+          "name": "debugging-and-error-recovery",
+          "path": "transfer/king-export/.claude/skills/debugging-and-error-recovery/SKILL.md"
+        },
+        {
+          "name": "doubt-driven-development",
+          "path": "transfer/king-export/.claude/skills/doubt-driven-development/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "engineering",
+      "pattern": "(код|code|рефакторинг|refactor|тест|test|review|ci/cd|api|security|frontend|performance|observability|git)",
+      "skills": [
+        {
+          "name": "incremental-implementation",
+          "path": "transfer/king-export/.claude/skills/incremental-implementation/SKILL.md"
+        },
+        {
+          "name": "test-driven-development",
+          "path": "transfer/king-export/.claude/skills/test-driven-development/SKILL.md"
+        },
+        {
+          "name": "code-review-and-quality",
+          "path": "transfer/king-export/.claude/skills/code-review-and-quality/SKILL.md"
+        },
+        {
+          "name": "git-workflow-and-versioning",
+          "path": "transfer/king-export/.claude/skills/git-workflow-and-versioning/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "idea",
+      "pattern": "(идея|idea|концепт|concept|brainstorm|сценарий|script|сторител|story)",
+      "skills": [
+        {
+          "name": "idea-refine",
+          "path": "transfer/king-export/.claude/skills/idea-refine/SKILL.md"
+        },
+        {
+          "name": "script-director",
+          "path": ".agents/skills/script-director/SKILL.md"
+        },
+        {
+          "name": "planning-and-task-breakdown",
+          "path": "transfer/king-export/.claude/skills/planning-and-task-breakdown/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "recovery",
+      "pattern": "(не хватает|missing|восстанови компонент|recover|reinstall|не установлено|not installed|зависимост|dependenc)",
+      "skills": [
+        {
+          "name": "unified-memory",
+          "path": ".agents/skills/unified-memory/SKILL.md"
+        },
+        {
+          "name": "model-routing",
+          "path": ".agents/skills/model-routing/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    }
+  ]
+}

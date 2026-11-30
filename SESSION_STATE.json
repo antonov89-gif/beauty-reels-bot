@@ -1,10 +1,10 @@
 {
-  "version": "8.0.0",
+  "version": "8.1.0",
   "updated": "2026-11-30",
   "branch": "arena/756cdc9f-beauty-reels-bot",
   "king_branch": "claude/funny-bardeen-uj4fiv",
   "king_commit": "d292b1cb40beb2806254b22fc03f44209fca7bff",
-  "stage": "v8-unified",
+  "stage": "kimi-base-transfer-ready",
   "pipeline": {
     "1_market": "todo",
     "2_references": "todo",
@@ -30,8 +30,17 @@
     "22_youtube_pack": "todo",
     "23_learn": "todo"
   },
-  "last_completed": "V8: model router, code mode, simcraft reverse-video, spec-kit, unified memory, 35 tests, Kimi factory BLOCKED (403) with adapter",
-  "next_action": "Grant Arena access to youtube-content-factory OR merge via docs/UNIFICATION_V8.md; then rebuild graph",
+  "last_completed": "V8.1 Kimi-base transfer package proven end-to-end on simulated factory: apply rc=0, 47/47 tests OK, verify 15/15, idempotent, 0 deletions, Kimi-owned intact; 11 defects fixed",
+  "next_action": "Run transfer/bootstrap-in-factory.sh inside youtube-content-factory (needs owner access), then recover.py --report to close RTK/HyperFrames/FreeLLMAPI/OpenCode",
   "paid_spend_this_session": 0,
-  "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths."
+  "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths.",
+  "base_repo": "antonov89-gif/youtube-content-factory@main (Kimi) — MAIN",
+  "blocked": [
+    "youtube-content-factory 403 from Arena",
+    "RTK",
+    "HyperFrames (Kimi cloud)",
+    "OpenCode",
+    "FreeLLMAPI server not running"
+  ],
+  "patch_files": 139
 }

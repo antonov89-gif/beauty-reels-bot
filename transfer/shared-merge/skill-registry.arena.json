@@ -1,0 +1,153 @@
+{
+  "arena_additions": {
+    "version": "8.0.0",
+    "skills": [
+      {
+        "name": "master-orchestrator",
+        "path": ".agents/skills/master-orchestrator/SKILL.md",
+        "domain": "orchestration",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "skill-router",
+        "path": ".agents/skills/skill-router/SKILL.md",
+        "domain": "routing",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "context-engineering",
+        "path": ".agents/skills/context-engineering/SKILL.md",
+        "domain": "context",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "graphify-memory",
+        "path": ".agents/skills/graphify-memory/SKILL.md",
+        "domain": "memory",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "token-economy",
+        "path": ".agents/skills/token-economy/SKILL.md",
+        "domain": "economy",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "youtube-growth",
+        "path": ".agents/skills/youtube-growth/SKILL.md",
+        "domain": "analytics",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "script-director",
+        "path": ".agents/skills/script-director/SKILL.md",
+        "domain": "script",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "image-video-generation",
+        "path": ".agents/skills/image-video-generation/SKILL.md",
+        "domain": "generation",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "studio-3d",
+        "path": ".agents/skills/studio-3d/SKILL.md",
+        "domain": "3d",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "studio-2d",
+        "path": ".agents/skills/studio-2d/SKILL.md",
+        "domain": "2d",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "voice-lipsync",
+        "path": ".agents/skills/voice-lipsync/SKILL.md",
+        "domain": "audio",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "color-grading",
+        "path": ".agents/skills/color-grading/SKILL.md",
+        "domain": "color",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "editing-sound",
+        "path": ".agents/skills/editing-sound/SKILL.md",
+        "domain": "edit",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "self-improvement",
+        "path": ".agents/skills/self-improvement/SKILL.md",
+        "domain": "quality",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "pipeline-gate",
+        "path": ".agents/skills/pipeline-gate/SKILL.md",
+        "domain": "pipeline",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "authenticity-check",
+        "path": ".claude/skills/authenticity-check/SKILL.md",
+        "domain": "quality",
+        "status": "existing-on-king-branch",
+        "lazy": true
+      },
+      {
+        "name": "model-routing",
+        "path": ".agents/skills/model-routing/SKILL.md",
+        "domain": "routing",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "code-mode",
+        "path": ".agents/skills/code-mode/SKILL.md",
+        "domain": "execution",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "reverse-video",
+        "path": ".agents/skills/reverse-video/SKILL.md",
+        "domain": "video",
+        "status": "implemented",
+        "lazy": true
+      },
+      {
+        "name": "unified-memory",
+        "path": ".agents/skills/unified-memory/SKILL.md",
+        "domain": "memory",
+        "status": "implemented",
+        "lazy": true
+      }
+    ],
+    "kimi_factory": {
+      "repo": "antonov89-gif/youtube-content-factory",
+      "checkpoint": "af27ac48e46dc90b98291a89ff76b347b4df0346",
+      "status": "BLOCKED in Arena (403 private, token lacks access)",
+      "interface": "memory_unified.py mirrors scripts/memory_engine.py layout for mechanical merge"
+    }
+  }
+}

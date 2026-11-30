@@ -1,0 +1,4 @@
+{
+  "mcpServers": {},
+  "note": "No MCP/auth changes proposed by the Arena layer. Factory .mcp.json, tokens, OAuth and permissions stay exactly as Kimi configured them. This file exists so merge_json.py is a no-op for MCP by design."
+}

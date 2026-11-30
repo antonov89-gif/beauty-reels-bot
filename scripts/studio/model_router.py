@@ -51,7 +51,9 @@ def call(task: str, prompt: str, model: str = "", max_retries: int = 2) -> dict:
     h = health()
     if not h["available"]:
         return {"verdict": "NOT VERIFIED", "reason": "FreeLLMAPI server unreachable", "health": h}
-    models = h["models"] or [""]
+    models = [m for m in (h.get("models") or []) if m]
+    if not models and not model:
+        return {"verdict": "NOT VERIFIED", "reason": "server up but /v1/models returned no model ids"}
     last_err = None
     for attempt in range(max_retries + 1):
         m = model or models[min(attempt, len(models) - 1)]

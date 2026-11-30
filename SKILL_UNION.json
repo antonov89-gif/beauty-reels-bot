@@ -1,0 +1,425 @@
+{
+  "version": "8.1.0",
+  "generated_by": "scripts/studio/skill_union.py",
+  "counts": {
+    "domains": 14,
+    "arena_skills": 20,
+    "king_skills": 33,
+    "foreign_base_skills": 0,
+    "unique_in_union": 51
+  },
+  "foreign_base_skills": [],
+  "uncovered": [],
+  "missing_paths": [],
+  "domains": {
+    "orchestration": {
+      "canonical": {
+        "name": "master-orchestrator",
+        "source": "arena",
+        "path": ".agents/skills/master-orchestrator/SKILL.md",
+        "description": "Routes every task through gates, selects skills, enforces owner rules. Use first."
+      },
+      "merged_duplicates": [
+        {
+          "name": "using-agent-skills",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/using-agent-skills/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "skill-router",
+          "source": "arena",
+          "path": ".agents/skills/skill-router/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "quality-gate": {
+      "canonical": {
+        "name": "authenticity-check",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/authenticity-check/SKILL.md",
+        "description": "MANDATORY gate for EVERY video of the Mr. Buck channel (YouTube, TikTok, Instagram copies; Shorts and long videos) before it is delivered to the user, uploaded or scheduled. Verifies claims, footage i"
+      },
+      "merged_duplicates": [
+        {
+          "name": "authenticity-check",
+          "source": "arena",
+          "path": ".agents/skills/authenticity-check/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "pipeline-gate",
+          "source": "arena",
+          "path": ".agents/skills/pipeline-gate/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "constraint-driven-development",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/constraint-driven-development/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "video-analysis": {
+      "canonical": {
+        "name": "video-dna-analyzer",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/video-dna-analyzer/SKILL.md",
+        "description": "Use when the user sends a YouTube (or Shorts/TikTok) link and asks to analyse it (\"Разбери по DNA\", \"анализ ролика\", \"разбери референс\", camera/dynamics/hook breakdown) or wants a new video built from"
+      },
+      "merged_duplicates": [
+        {
+          "name": "youtube-cinematic-dna",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/youtube-cinematic-dna/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "channel-style-dna",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/channel-style-dna/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "reverse-video",
+          "source": "arena",
+          "path": ".agents/skills/reverse-video/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "cinematic-youtube",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/cinematic-youtube/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "video-production": {
+      "canonical": {
+        "name": "claude-youtube",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/claude-youtube/SKILL.md",
+        "description": ">"
+      },
+      "merged_duplicates": [
+        {
+          "name": "studio-2d",
+          "source": "arena",
+          "path": ".agents/skills/studio-2d/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "studio-3d",
+          "source": "arena",
+          "path": ".agents/skills/studio-3d/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "image-video-generation",
+          "source": "arena",
+          "path": ".agents/skills/image-video-generation/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "editing-sound",
+          "source": "arena",
+          "path": ".agents/skills/editing-sound/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "voice": {
+      "canonical": {
+        "name": "voice-lipsync",
+        "source": "arena",
+        "path": ".agents/skills/voice-lipsync/SKILL.md",
+        "description": "ElevenLabs/Lumean voice + Whisper/forced alignment + lip-sync verification."
+      },
+      "merged_duplicates": []
+    },
+    "script-idea": {
+      "canonical": {
+        "name": "script-director",
+        "source": "arena",
+        "path": ".agents/skills/script-director/SKILL.md",
+        "description": "Creative Director + Scriptwriter + Historical Research + Fact Checking + Comedy."
+      },
+      "merged_duplicates": [
+        {
+          "name": "idea-refine",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/idea-refine/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "planning-and-task-breakdown",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/planning-and-task-breakdown/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "growth": {
+      "canonical": {
+        "name": "youtube-growth-engine",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/youtube-growth-engine/SKILL.md",
+        "description": "Use for any audit, growth analysis, pre-publish check or post-publish review of the Mr. Buck YouTube channel (@Mr.Buck000) and its TikTok copy. Applies YOUTUBE GROWTH INTELLIGENCE ENGINE V3.0 PRO: 4 m"
+      },
+      "merged_duplicates": [
+        {
+          "name": "youtube-growth",
+          "source": "arena",
+          "path": ".agents/skills/youtube-growth/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "context-memory": {
+      "canonical": {
+        "name": "context-engineering",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/context-engineering/SKILL.md",
+        "description": "Optimizes agent context setup. Use when starting a new session, when agent output quality degrades, when switching between tasks, or when you need to configure rules files and context for a project."
+      },
+      "merged_duplicates": [
+        {
+          "name": "context-engineering",
+          "source": "arena",
+          "path": ".agents/skills/context-engineering/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "unified-memory",
+          "source": "arena",
+          "path": ".agents/skills/unified-memory/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "graphify-memory",
+          "source": "arena",
+          "path": ".agents/skills/graphify-memory/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "token-economy",
+          "source": "arena",
+          "path": ".agents/skills/token-economy/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "model-economy": {
+      "canonical": {
+        "name": "model-routing",
+        "source": "arena",
+        "path": ".agents/skills/model-routing/SKILL.md",
+        "description": "FreeLLMAPI model router — complexity-based selection, fallback, token/cost logging."
+      },
+      "merged_duplicates": []
+    },
+    "execution": {
+      "canonical": {
+        "name": "code-mode",
+        "source": "arena",
+        "path": ".agents/skills/code-mode/SKILL.md",
+        "description": "Sandboxed batch tool executor — filters large outputs, measures context savings."
+      },
+      "merged_duplicates": [
+        {
+          "name": "claude-automation-recommender",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/claude-automation-recommender/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "self-improvement": {
+      "canonical": {
+        "name": "self-improvement",
+        "source": "arena",
+        "path": ".agents/skills/self-improvement/SKILL.md",
+        "description": "CREATE→RENDER→INSPECT→COMPARE→DIAGNOSE→IMPROVE→RETEST→LEARN loop (max 3 cycles)."
+      },
+      "merged_duplicates": [
+        {
+          "name": "debugging-and-error-recovery",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/debugging-and-error-recovery/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "doubt-driven-development",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/doubt-driven-development/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "color-grade": {
+      "canonical": {
+        "name": "color-grading",
+        "source": "arena",
+        "path": ".agents/skills/color-grading/SKILL.md",
+        "description": "Color grading, COLOR_LOCK, waveform/vectorscope/RGB parade, shot matching."
+      },
+      "merged_duplicates": []
+    },
+    "spec-sdd": {
+      "canonical": {
+        "name": "spec-driven-development",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/spec-driven-development/SKILL.md",
+        "description": "Creates specs before coding. Use when starting a new project, feature, or significant change and no specification exists yet. Use when drafting a PRD or requirements document with objectives and scope"
+      },
+      "merged_duplicates": [
+        {
+          "name": "source-driven-development",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/source-driven-development/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "documentation-and-adrs",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/documentation-and-adrs/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    },
+    "engineering": {
+      "canonical": {
+        "name": "incremental-implementation",
+        "source": "king",
+        "path": "transfer/king-export/.claude/skills/incremental-implementation/SKILL.md",
+        "description": "Delivers changes incrementally in thin, verifiable slices. Use when implementing any feature or change that touches more than one file, or when picking up the next task from a plan. Use when rolling a"
+      },
+      "merged_duplicates": [
+        {
+          "name": "test-driven-development",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/test-driven-development/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "code-review-and-quality",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/code-review-and-quality/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "code-simplification",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/code-simplification/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "api-and-interface-design",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/api-and-interface-design/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "performance-optimization",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/performance-optimization/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "observability-and-instrumentation",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/observability-and-instrumentation/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "security-and-hardening",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/security-and-hardening/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "frontend-ui-engineering",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/frontend-ui-engineering/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "browser-testing-with-devtools",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/browser-testing-with-devtools/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "ci-cd-and-automation",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/ci-cd-and-automation/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "git-workflow-and-versioning",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/git-workflow-and-versioning/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "deprecation-and-migration",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/deprecation-and-migration/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "shipping-and-launch",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/shipping-and-launch/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        },
+        {
+          "name": "agent-reach",
+          "source": "king",
+          "path": "transfer/king-export/.claude/skills/agent-reach/SKILL.md",
+          "action": "merged-into-canonical (no duplicate registry entry)"
+        }
+      ]
+    }
+  },
+  "kimi_reserved": [
+    {
+      "name": "hyperframes",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    },
+    {
+      "name": "factory-2d-lib",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    },
+    {
+      "name": "factory-3d-lib",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    },
+    {
+      "name": "memory-engine",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    },
+    {
+      "name": "rtk",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    },
+    {
+      "name": "context-mode",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    },
+    {
+      "name": "graphify",
+      "source": "kimi",
+      "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
+    }
+  ],
+  "principle": "merge by function, keep ONE canonical per function, duplicates are pointers not copies"
+}

@@ -1,0 +1,102 @@
+{
+  "version": "8.1.0",
+  "generated": "2026-11-30T01:20:02Z",
+  "mode": "report",
+  "summary": {
+    "present": 9,
+    "missing": 4
+  },
+  "components": [
+    {
+      "id": "graphify",
+      "owner": "kimi",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "Usage: graphify <command>\n\nCommands:\n  install [--platform P]  copy skill to platform config dir (claude|codex|opencode|kilo|aider|copilot|claw|droid|trae|trae-cn|hermes|kiro|pi|codebuddy|antigravity|antigravity-windows|windows|kimi|amp|agents|devin|gemini|cursor)\n  uninstall               remove gr"
+    },
+    {
+      "id": "rtk",
+      "owner": "kimi",
+      "present": false,
+      "verify_rc": 127,
+      "verify_out": "not found: rtk"
+    },
+    {
+      "id": "context-mode",
+      "owner": "kimi",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "2.2.4"
+    },
+    {
+      "id": "spec-kit",
+      "owner": "shared",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "███████╗██████╗ ███████╗ ██████╗██╗███████╗██╗   ██╗              \n              ██╔════╝██╔══██╗██╔════╝██╔════╝██║██╔════╝╚██╗ ██╔╝              \n              ███████╗██████╔╝█████╗  ██║     ██║█████╗   ╚████╔╝               \n              ╚════██║██╔═══╝ ██╔══╝  ██║     ██║██╔══╝    ╚██╔╝       "
+    },
+    {
+      "id": "simcraft-reverse-video",
+      "owner": "arena",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "usage: reverse_video.py [-h] [-o OUT] [--sensitivity SENSITIVITY]\n                        [--min-shot MIN_SHOT]\n                        video\n\nReverse Engineer Video (Simcraft)\n\npositional arguments:\n  video\n\noptions:\n  -h, --help            show this help message and exit\n  -o OUT, --out OUT\n  --se"
+    },
+    {
+      "id": "ffmpeg",
+      "owner": "shared",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "/usr/local/lib/python3.11/dist-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v7.0.2"
+    },
+    {
+      "id": "pillow-numpy-cv2",
+      "owner": "shared",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "11.3.0 2.2.6 4.11.0"
+    },
+    {
+      "id": "faster-whisper",
+      "owner": "shared",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "1.2.1"
+    },
+    {
+      "id": "freellmapi-server",
+      "owner": "kimi",
+      "present": false,
+      "verify_rc": 1,
+      "verify_out": ""
+    },
+    {
+      "id": "opencode",
+      "owner": "kimi",
+      "present": false,
+      "verify_rc": 127,
+      "verify_out": "not found: opencode"
+    },
+    {
+      "id": "memory-engine",
+      "owner": "kimi",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": ""
+    },
+    {
+      "id": "hyperframes-2d-3d",
+      "owner": "kimi",
+      "present": false,
+      "verify_rc": 1,
+      "verify_out": "NOT FOUND"
+    },
+    {
+      "id": "mcp-authorizations",
+      "owner": "kimi",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": ""
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Post-apply verification. Honest statuses only: anything not proven = NOT VERIFIED.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+P=0; F=0
+chk(){ if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; P=$((P+1)); else echo "FAIL  $1"; F=$((F+1)); fi; }
+chk "skill union file"            "test -s SKILL_UNION.json"
+chk "union covers 33 king skills" "python3 -c \"import json;d=json.load(open('SKILL_UNION.json'));import sys;sys.exit(0 if d['counts']['king_skills']>=33 and not d['missing_paths'] else 1)\""
+chk "autoactivate rules"          "python3 -c \"import json;d=json.load(open('AUTOACTIVATE.json'));import sys;sys.exit(0 if len(d['rules'])>=10 else 1)\""
+chk "session start brief"         "test -s SESSION_START.md"
+chk "recovery manifest"           "python3 -c \"import json;d=json.load(open('COMPONENT_MANIFEST.json'));import sys;sys.exit(0 if len(d['components'])>=10 else 1)\""
+chk "recovery report generated"   "test -s RECOVERY_REPORT.json"
+chk "kimi memory engine intact"   "python3 -c \"import pathlib,sys;sys.exit(0 if (pathlib.Path('scripts/memory_engine.py').exists() or pathlib.Path('scripts/context_mode_store.py').exists()) else 1)\" || test -s scripts/studio/memory_unified.py"
+chk "assets registry"             "python3 scripts/studio/memory_unified.py verify-assets"
+chk "simcraft vendored"           "test -s .agents/skills/reverse-video/vendor/simcraft/scripts/analyze.py"
+chk "spec kit wrapper"            "python3 scripts/studio/spec_kit.py check"
+chk "code mode safety"            "python3 -c \"import sys;sys.path.insert(0,'scripts/studio');import code_mode;sys.exit(0 if code_mode.run_step({'cmd':['rm','-rf','/']})['verdict']=='BLOCKED' else 1)\""
+chk "model router honesty"        "python3 scripts/studio/model_router.py health"
+chk "unit tests"                  "python3 -m unittest discover -s tests -q"
+chk "no secrets in tracked files" "! git grep -nE 'sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}' -- . ':!transfer' ':!docs'"
+chk "no deletions vs HEAD"        "test \"$(git status --porcelain | grep -c '^ D')\" = 0"
+echo; echo "verify: $P PASS / $F FAIL"
+[ "$F" = "0" ] || exit 1

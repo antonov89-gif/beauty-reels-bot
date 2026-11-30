@@ -47,6 +47,46 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(len(r["sha256"]), 64)
         v = memory_unified.verify_assets()
         self.assertEqual(v["verdict"], "PASS")
+        self.assertTrue(all(a["status"] == "OK" for a in v["assets"] if a["owner"] == "arena"))
+
+    def test_foreign_assets_never_fail_default_and_never_rewritten(self):
+        """Kimi factory owns ASSETS.json. Foreign entries are reported, not failed, not modified."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            foreign = d / "kimi_asset.bin"; foreign.write_bytes(b"KIMI-VIDEO-BYTES")
+            assets = d / "ASSETS.json"
+            assets.write_text(json.dumps({"version": "kimi", "index": {"channels": ["louis"]},
+                                          "assets": [{"path": str(foreign), "sha256": "deadbeef"}]}), encoding="utf-8")
+            old_assets, old_root = memory_unified.ASSETS, memory_unified.ROOT
+            memory_unified.ASSETS, memory_unified.ROOT = assets, d
+            try:
+                v = memory_unified.verify_assets()
+                self.assertEqual(v["verdict"], "PASS")           # foreign mismatch does not fail default
+                self.assertEqual(v["attention_foreign"][0]["status"], "MISMATCH")
+                vs = memory_unified.verify_assets(strict=True)
+                self.assertEqual(vs["verdict"], "FAIL")          # strict mode still honest
+                mine = d / "mine.md"; mine.write_text("# arena")
+                r = memory_unified.add_asset(str(mine))
+                self.assertEqual(r["verdict"], "PASS")
+                after = json.loads(assets.read_text(encoding="utf-8"))
+                self.assertEqual(after["version"], "kimi")       # foreign top-level keys preserved
+                self.assertEqual(after["index"], {"channels": ["louis"]})
+                self.assertTrue(any(a["sha256"] == "deadbeef" for a in after["assets"]))
+            finally:
+                memory_unified.ASSETS, memory_unified.ROOT = old_assets, old_root
+
+    def test_register_all_creates_index(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            old_assets, old_root = memory_unified.ASSETS, memory_unified.ROOT
+            memory_unified.ASSETS, memory_unified.ROOT = d / "ASSETS.json", d
+            try:
+                (d / "AGENTS.md").write_text("# x")
+                r = memory_unified.register_all(["AGENTS.md"])
+                self.assertEqual(r["verdict"], "PASS")
+                self.assertTrue((d / "ASSETS.arena.json").exists())
+            finally:
+                memory_unified.ASSETS, memory_unified.ROOT = old_assets, old_root
 
 class ReverseTests(unittest.TestCase):
     def test_missing_video_not_verified(self):

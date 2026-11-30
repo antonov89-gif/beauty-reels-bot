@@ -2,6 +2,43 @@
   "version": "8.0.0",
   "assets": [
     {
+      "path": "scripts/studio/recover.py",
+      "sha256": "d30e01f7c6fa21134898f87a2a9059d5593bb4a324c48f8a5129f8d9cc7e1208",
+      "bytes": 5931
+    },
+    {
+      "path": "scripts/studio/memory_unified.py",
+      "sha256": "1929f2f023be9053cfd70e4d99983ea5406d07844e7e78cca78fe574fba8fb7c",
+      "bytes": 6948
+    },
+    {
+      "path": "scripts/studio/skill_union.py",
+      "sha256": "441c2ee1e6d60c7954a6131711f22471ecda96b9920c67a4e444c41f5a6e0a91",
+      "bytes": 7405
+    },
+    {
+      "path": "scripts/studio/autoactivate.py",
+      "sha256": "0eace4babb3a65c0c7c5bb2e35c309715afc0d2288944b6a8dd5703535bdfc69",
+      "bytes": 9255
+    },
+    {
+      "path": "COMPONENT_MANIFEST.json",
+      "sha256": "95591caba96e74c324705dcfb2a44e7ea5e0554a71bfaa94a06f29af899c6a90",
+      "bytes": 7503
+    },
+    {
+      "path": "SKILL_UNION.json",
+      "sha256": "f8d31cb421b1c19c3019004371acd347245f2efbd83a56f4e19686b5d257af22",
+      "bytes": 16470,
+      "volatile": true
+    },
+    {
+      "path": "AUTOACTIVATE.json",
+      "sha256": "7daa9c12e47c792f6bbe104ab9a45555a4b4025d8e4e6d594f6b2cc7ad1e53d7",
+      "bytes": 9521,
+      "volatile": true
+    },
+    {
       "path": "AGENTS.md",
       "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
       "bytes": 3889

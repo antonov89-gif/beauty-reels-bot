@@ -22,6 +22,13 @@
       "checks": "35 unittest PASS (26 V7 + 9 V8); simcraft breakdown PASS; specify init PASS; SHA verify PASS; router NOT VERIFIED honest",
       "result": "see TOOL_STATUS.json",
       "paid_spend": 0
+    },
+    {
+      "date": "2026-11-30",
+      "item": "UNIFIED CONTENT FACTORY V8.0 — KIMI BASE transfer",
+      "checks": "47 unittest PASS (3x deterministic); simulated Kimi factory apply rc=0 with 47 tests OK; verify.sh 15 PASS/0 FAIL; idempotent re-run; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skill detection; secret scan clean",
+      "result": "MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
+      "paid_spend": 0
     }
   ]
 }
