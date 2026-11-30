@@ -68,3 +68,47 @@ for base,label in ((H/'freellmapi/server/data','home'),(F/'server/data','factory
     except sqlite3.Error:emit(label+'_db_enabled_'+n,'Unknown')
    conn.close()
   except Exception:emit(label+'_db_read_error',True)
+# Classify the 3001 listener's interpreter and source location; never print arbitrary command-line strings.
+for p in Path('/proc').iterdir():
+ if not p.name.isdigit():continue
+ try:
+  if not any(os.readlink(f).startswith('socket:[') and os.readlink(f)[8:-1] in inodes for f in (p/'fd').iterdir()):continue
+  args=(p/'cmdline').read_bytes().split(b'\0');comm=(p/'comm').read_text().strip().lower()
+  for name in ('python','node','bun','deno','tsx'):emit('listener_comm_'+name,comm.startswith(name))
+  for word in (b'proxy',b'router',b'server',b'freeapi',b'freellmapi',b'kilo',b'guard'):
+   emit('listener_cmd_mentions_'+word.decode(),any(word in a.lower() for a in args))
+  cwd=Path(os.readlink(p/'cwd'));emit('listener_cwd_exact_factory',cwd==F)
+  candidates=[]
+  for a in args[1:]:
+   x=a.decode(errors='replace')
+   if x.endswith(('.py','.js','.mjs','.cjs','.ts')) and not x.startswith('-'):
+    path=Path(x) if os.path.isabs(x) else cwd/x
+    try:
+     if path.is_file() and path.stat().st_size<2_000_000:candidates.append(path)
+    except OSError:pass
+  emit('listener_source_files_found',len(candidates))
+  for path in candidates[:1]:
+   try:
+    text=path.read_text(errors='replace').lower()
+    for name in ('kimi','fallback','allowlist','whitelist','pricing','free','kilo','openrouter','gemini','anthropic','chat/completions','uvicorn','fastapi','flask','express'):
+     emit('listener_source_mentions_'+name.replace('/','_').replace('-','_'),name in text)
+    emit('listener_source_under_factory',str(path.resolve()).startswith(str(F)+'/'))
+   except OSError:pass
+ except (OSError,PermissionError):pass
+# Detect potential secrets in local commit without printing file content.
+try:
+ entries=git('ls-tree','-r','-z','HEAD').stdout.split(b'\0');sensitive=0;text_files=0;media=0;total=0
+ patterns=[rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',rb'gh[pousr]_[A-Za-z0-9_]{20,}',rb'github_pat_[A-Za-z0-9_]{20,}',rb'AIza[0-9A-Za-z_-]{30,}',rb'sk-[A-Za-z0-9_-]{20,}']
+ for e in entries:
+  if not e:continue
+  meta,_,filename=e.partition(b'\t');oid=meta.split()[-1];size=git('cat-file','-s',oid.decode()).stdout
+  try:n=int(size)
+  except ValueError:continue
+  total+=n
+  if re.search(rb'(?i)\.(mp4|mov|mp3|wav|jpg|png|webm)$',filename):media+=1;continue
+  if n>2_000_000:continue
+  data=git('cat-file','blob',oid.decode()).stdout
+  if b'\0' not in data:
+   text_files+=1;sensitive+=sum(1 for pat in patterns if re.search(pat,data))
+ emit('commit_nonmedia_text_files_scanned',text_files);emit('commit_media_files',media);emit('commit_common_credential_pattern_matches',sensitive);emit('commit_total_bytes',total)
+except Exception:emit('commit_scan_error',True)
