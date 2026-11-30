@@ -16,7 +16,7 @@ except Exception:emit('git_error',True)
 for name,path in {'source_index':T/'server/src/index.ts','dist_index':T/'server/dist/index.js','source_proxy':T/'server/src/routes/proxy.ts','source_models':T/'server/src/routes/models.ts','source_app':T/'server/src/app.ts'}.items():
  try:
   text=path.read_text(errors='replace').lower()
-  for word in ('allowlist','whitelist','fallback','kimi','starthealthchecker','startcatalogsync','startcustommodelsync','startbuiltinmodeldiscovery','startcooldownprobe','startmodelprobe','checkallkeys','freemodel','keyless','nvidia/nemotron','kilogateway','free-only'):
+  for word in ('allowlist','fallback','kimi','starthealthchecker','startcatalogsync','startcustommodelsync','startbuiltinmodeldiscovery','startcooldownprobe','startmodelprobe','checkallkeys') if name=='dist_index' else ():
    emit(name+'_mentions_'+word.replace('-','_').replace('/','_'),word in text)
  except OSError:emit(name+'_readable',False)
 if D.is_file() and not D.is_symlink():
@@ -25,7 +25,7 @@ if D.is_file() and not D.is_symlink():
   for table in ('models','api_keys','fallback_config'):
    try:
     columns={x[1] for x in c.execute('PRAGMA table_info('+table+')')};emit('db_'+table+'_exists',bool(columns))
-    for col in ('enabled','model_id','platform','input_price','output_price','price_input','price_output','cost_per_1m_input','cost_per_1m_output'):emit('db_'+table+'_has_'+col,col in columns)
+    for col in ():emit('db_'+table+'_has_'+col,col in columns)
     if 'enabled' in columns:emit('db_'+table+'_enabled',c.execute('select count(*) from '+table+' where enabled=1').fetchone()[0])
    except sqlite3.Error:emit('db_'+table+'_error',True)
   for n,q in {
@@ -40,3 +40,8 @@ if D.is_file() and not D.is_symlink():
    except sqlite3.Error:emit('db_'+n,'Unknown')
   c.close()
  except Exception:emit('db_read_error',True)
+
+try:
+ for part in run('git','-C',str(T),'diff','--name-only').stdout.splitlines():
+  if re.fullmatch(r'[A-Za-z0-9_./-]{1,120}',part) and not re.search(r'(?i)(secret|token|credential|password|private|\.env)',part):emit('changed_tracked_path',part.replace('/','_'))
+except Exception:pass
