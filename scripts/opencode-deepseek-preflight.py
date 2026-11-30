@@ -13,8 +13,9 @@ def password():
  if len(vals)!=1 or len(vals[0])!=1:raise ValueError('auth')
  return vals[0][0]
 def req(path,pw):
- c=http.client.HTTPConnection('127.0.0.1',4096,timeout=20);c.request('GET',path,headers={'Authorization':'Basic '+base64.b64encode(('opencode:'+pw).encode()).decode()});r=c.getresponse();data=r.read(8000001);s=r.status;c.close()
- if len(data)>8000000:raise ValueError('oversize')
+ c=http.client.HTTPConnection('127.0.0.1',4096,timeout=20);c.request('GET',path,headers={'Authorization':'Basic '+base64.b64encode(('opencode:'+pw).encode()).decode()});r=c.getresponse();data=r.read(80000001);s=r.status;c.close()
+ emit('response_size_bytes',len(data))
+ if len(data)>80000000:raise ValueError('oversize')
  emit('response_http_status',s);emit('response_nonempty',bool(data))
  try:return s,json.loads(data)
  except ValueError:emit('response_json_valid',False);raise
