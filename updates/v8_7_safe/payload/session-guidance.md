@@ -1,0 +1,3 @@
+# Session startup guidance (proposal; not automatically activated)
+
+For a new Codex or Arena session, read the repository's existing AGENTS.md and instructions first; never override them. Run `python3 .unified-v87/doctor.py`, then `python3 .unified-v87/router.py --task '<task>'`. Load only relevant existing skills. Treat absent or unverified tools as BLOCKED, not PASS. Do not install tools already present, reveal credentials, publish video, or make paid calls without explicit approval per call. This file alone does not guarantee discovery: a maintainer must review and integrate this guidance into the agent's supported startup mechanism, then verify in real fresh sessions.

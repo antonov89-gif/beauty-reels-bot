@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "target_commit_claimed_by_user": "461c1f7300d398164bba39261fe52518c14933f8",
+  "target_review": "BLOCKED: repository access 403",
+  "license": "Repository terms; no upstream tools bundled in this update",
+  "payload_sha256": {
+    "doctor.py": "bd84745e9236eead1673069ca92e8494e201995ee8f2a56bf707ff35175c2333",
+    "router.py": "d7345c6e3e6dc549627aecf18e2272c0b29f1d2cdc9ac816a763858f723b4891",
+    "shorts_test.py": "f84e705fae831f05d014539a1fa23972925a228311b4d3d975aea6b6a8aaabcc",
+    "session-guidance.md": "e7c443c48cf0659c9a016a642bfc25956cdc099027812e9d0e9a5485f064a4a6"
+  },
+  "changes": {
+    "installer": "add-only .unified-v87 namespace; checks exact HEAD, package hashes, refuses collisions",
+    "doctor": "read-only bounded local probes; unproven statuses remain blocked",
+    "router": "delegates to existing router only; no automatic execution",
+    "shorts_test": "local supplied-asset assembly smoke test; not full E2E",
+    "session-guidance": "manual review required; no hooks or existing guidance changed"
+  },
+  "not_provided": [
+    "automatic session activation",
+    "automatic dependency installation",
+    "functional verification on V8.7",
+    "full multi-tool video production E2E"
+  ]
+}
