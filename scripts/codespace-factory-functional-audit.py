@@ -25,3 +25,14 @@ if V.is_file() and not V.is_symlink() and shutil.which('ffmpeg'):
    m=re.search(label+r':\s*(-?[0-9.]+) dB',p.stderr)
    if m:emit('audio_'+label+'_db',m.group(1))
  except Exception:emit('audio_audit_error',True)
+# Real offline math checks, deliberately no rendering, plugin import, model calls or network.
+if shutil.which('blender'):
+ try:
+  expr='from mathutils import Vector,Matrix; import math; p=Matrix.Translation((3,4,5)) @ Matrix.Rotation(math.pi/2,4,"Z") @ Matrix.Diagonal((2,1,1,1)) @ Vector((1,0,0,1)); assert all(abs(a-b)<1e-5 for a,b in zip(p[:3],(3,6,5))); print("ARENA_BLEND_MATH_OK")'
+  r=subprocess.run(['blender','--background','--factory-startup','--disable-autoexec','--python-expr',expr],capture_output=True,text=True,timeout=35,env={'PATH':os.environ.get('PATH',''),'HOME':os.environ.get('HOME','/tmp'),'BLENDER_USER_CONFIG':'/nonexistent'});emit('blender_offline_transform_pass',r.returncode==0 and 'ARENA_BLEND_MATH_OK' in r.stdout)
+ except Exception:emit('blender_offline_transform_error',True)
+if shutil.which('node') and F.is_dir():
+ for label,js in {'three':"import('three').then(({Vector3,Matrix4})=>{let p=new Vector3(1,2,3).applyMatrix4(new Matrix4().makeScale(2,3,4)).applyMatrix4(new Matrix4().makeTranslation(-1,1,2));if(p.x!==1||p.y!==7||p.z!==14)process.exit(1);console.log('PASS')}).catch(()=>process.exit(1))",'remotion':"import('remotion').then(({interpolate,Sequence})=>{if(interpolate(10,[0,20],[0,1])!==0.5||!Sequence)process.exit(1);console.log('PASS')}).catch(()=>process.exit(1))"}.items():
+  try:
+   r=subprocess.run(['node','--input-type=module','-e',js],cwd=str(F),capture_output=True,text=True,timeout=25,env={'PATH':os.environ.get('PATH',''),'HOME':os.environ.get('HOME','/tmp'),'NODE_OPTIONS':''});emit(label+'_offline_math_pass',r.returncode==0 and 'PASS' in r.stdout)
+  except Exception:emit(label+'_offline_math_error',True)
