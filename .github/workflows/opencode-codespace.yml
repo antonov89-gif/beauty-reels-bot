@@ -70,6 +70,7 @@ on:
           - private-video
           - export-safe-report
           - tools-provenance
+          - memory-schema
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -574,6 +575,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Tool provenance::$report"
+
+      - name: Inspect memory schema without revealing values
+        if: ${{ env.ACTION == 'memory-schema' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/shared-memory-inventory.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Shared memory schema::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
