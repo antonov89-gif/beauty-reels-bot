@@ -53,6 +53,7 @@ on:
           - factory-functional-audit
           - blender-e2e
           - graphify-e2e
+          - openmontage-e2e
           - inspect-local-commit
           - local-checkpoint
           - private-video
@@ -516,6 +517,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Graphify synthetic code extraction::$report"
+
+      - name: Exercise verified OpenMontage trimmer on synthetic media
+        if: ${{ env.ACTION == 'openmontage-e2e' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 150 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-openmontage-e2e.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Original OpenMontage trimming test::$report"
 
       - name: Run offline tool and existing video measurements
         if: ${{ env.ACTION == 'factory-functional-audit' }}
