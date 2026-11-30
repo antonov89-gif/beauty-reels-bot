@@ -23,10 +23,13 @@ def main():
         try:
             if not all(decimal.Decimal(str(v))==0 for v in pricing.values()):continue
         except (decimal.InvalidOperation,ValueError,TypeError):continue
-        candidates.append(mid)
+        params=m.get('supported_parameters') or []
+        candidates.append((mid,'tools' in params))
     emit('catalog_free_nvidia_candidates',len(candidates))
     if not candidates:emit('test_blocked','no_verified_explicit_model');return
-    model=sorted(candidates)[0];emit('model',model)
+    for mid,supports in sorted(candidates):emit('candidate',mid);emit('candidate_declares_tools',supports)
+    candidates.sort(key=lambda x: (not x[1], 'super' not in x[0], 'ultra' not in x[0], x[0]))
+    model=candidates[0][0];emit('model',model)
     def chat(messages,**kw):
         return request('/chat/completions',dict(model=model,messages=messages,max_tokens=120,temperature=0,stream=False,**kw))
     def message(res):
@@ -39,10 +42,13 @@ def main():
         tree=ast.parse(code); good=any(isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name=='add' for n in tree.body)
     except SyntaxError:good=False
     emit('real_code_parses_with_add_function',good)
+    if good:
+        good=any(isinstance(n,ast.Return) and isinstance(n.value,ast.BinOp) and isinstance(n.value.op,ast.Add) and isinstance(n.value.left,ast.Name) and n.value.left.id=='a' and isinstance(n.value.right,ast.Name) and n.value.right.id=='b' for n in ast.walk(tree))
+    emit('real_code_returns_a_plus_b',good)
     tool={'type':'function','function':{'name':'add_numbers','description':'Add two small integers','parameters':{'type':'object','properties':{'a':{'type':'integer'},'b':{'type':'integer'}},'required':['a','b'],'additionalProperties':False}}}
     messages=[{'role':'user','content':'Call add_numbers with a=2 and b=3, then report the result.'}]
     r=chat(messages,tools=[tool],tool_choice={'type':'function','function':{'name':'add_numbers'}});m=message(r)
-    calls=m.get('tool_calls') or []; ok=False
+    calls=m.get('tool_calls') or []; emit('tool_call_count',len(calls));ok=False
     if len(calls)==1 and calls[0].get('function',{}).get('name')=='add_numbers':
         try: ok=json.loads(calls[0]['function']['arguments'])=={'a':2,'b':3}
         except (ValueError,KeyError,TypeError):pass
