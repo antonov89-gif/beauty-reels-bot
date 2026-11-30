@@ -21,7 +21,7 @@ def frames(db,job,start,end):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest='action',required=True)
-    r=sub.add_parser('render');r.add_argument('--prefix',required=True);r.add_argument('--job',required=True);r.add_argument('--width',type=int,default=360);r.add_argument('--height',type=int,default=640);r.add_argument('--fps',type=int,default=30);r.add_argument('--start',type=int,required=True);r.add_argument('--end',type=int,required=True);r.add_argument('--hdr');r.add_argument('--captions');r.add_argument('--repair',action='store_true')
+    r=sub.add_parser('render');r.add_argument('--prefix',required=True);r.add_argument('--job',required=True);r.add_argument('--width',type=int,default=360);r.add_argument('--height',type=int,default=640);r.add_argument('--fps',type=int,default=30);r.add_argument('--start',type=int,required=True);r.add_argument('--end',type=int,required=True);r.add_argument('--hdr');r.add_argument('--captions');r.add_argument('--shots');r.add_argument('--repair',action='store_true')
     s=sub.add_parser('status');s.add_argument('--job',required=True);s.add_argument('--start',type=int,required=True);s.add_argument('--end',type=int,required=True)
     e=sub.add_parser('encode');e.add_argument('--job',required=True);e.add_argument('--out',required=True);e.add_argument('--start',type=int,required=True);e.add_argument('--end',type=int,required=True)
     a=p.parse_args();job=Path(a.job).absolute()
@@ -31,6 +31,7 @@ def main():
             if job.is_symlink(): raise ValueError('job directory is a symlink')
             cfg={k:getattr(a,k) for k in ('width','height','fps','start','end','hdr','repair')}
             cfg['captions']=[]
+            cfg['shots']=json.loads(Path(a.shots).read_text(encoding='utf8')) if a.shots else None
             if a.captions:
                 def secs(t):
                     h,m,rest=t.split(':');sec,ms=rest.split(',');return int(h)*3600+int(m)*60+int(sec)+int(ms)/1000

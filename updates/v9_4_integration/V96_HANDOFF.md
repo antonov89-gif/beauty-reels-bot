@@ -1,0 +1,22 @@
+# V9.6 partial production handoff — 2026-11-30
+
+Status: PARTIAL, not production-ready. User reports V9.5 overlay at `youtube-content-factory` branch `unified-content-factory-v95-overlay-review`, commit `ef18adf0538e31ac5a8a80c34bdc2401381f7c09`; independent GitHub API verification returned 403. Do not overwrite its existing overlay.
+
+## What changed
+
+The existing V9.2 frame renderer accepts optional storyboard shots. `production.py` is an additive adapter to the existing V9.4 job state, Kokoro/Whisper artifacts, frame ledger and FFmpeg; it does not replace the controller. Each accepted scene must specify contiguous start/end, a short title or description, and `visual: {"kind": "sphere|cube|torus|knot", "color": "#RRGGBB"}`. Scene times are proportionally scaled to the generated audio duration. Only conceptual 3D primitives are supported; this is NOT an arbitrary semantic visual plan. No agent code or HTML is executed. Use trusted local renderer and dependencies only.
+
+After existing `factory.py init`, `accept`, and `speech` steps, run the adapter with `--job JOB --prefix GRAPHICS_PREFIX --ffprobe FFPROBE` and optionally `--hdr HDR --width 360 --height 640 --fps 30`. `factory.py status --job JOB` checks recorded artifacts. No browser network access: rendering is run in a user/network namespace with loopback enabled. Chromium's OS sandbox is disabled; network isolation is not filesystem isolation. The rendering and FFmpeg dependencies must already be trusted. Avoid enabling the optional MP4 subtitle track while burned-in subtitles are visible, or captions may appear twice. Sources and visuals still require human factual, authenticity, legibility and editorial review; no publishing occurs.
+
+## Actual tests
+
+- An original agent-format ocean-currents plan → existing `accept` → local Kokoro → local Whisper → 197 rendered Three.js/SwiftShader frames → FFmpeg MP4 with audio and subtitle track succeeded, 360×640, 30 fps, 6.55 s audio, 16 Whisper words. FFprobe counted 197 frames and confirmed video, audio and subtitle streams; FFmpeg decoded video and audio. SHA-256 `6715af976536e5b39c37f6b49e06a8cd8fb72eb0fb989385c3ba21ff8a731024`. This is a technical test with conceptual shapes, not a reviewed video or full-stack certification. Temporary output `/tmp/v96-e2e/production.mp4` is not durable or transferred.
+- First mux verification failed (196 rather than 197 frames because the audio duration truncated the last frame); fixed by using the frame-rounded video duration. Rerun reused all 197 verified frames and created output; a further rerun reused output and all frames. Job status integrity PASS.
+- Legacy no-shots renderer: one real frame and ledger validation PASS. A first isolated attempt failed because loopback was down; retried with loopback enabled inside the namespace, without weakening network isolation.
+- V9.4 integration tests 8/8, V9.2 safety 4/4, V9.3 4/4 PASS. No human audiovisual inspection, full legacy video regression, or cross-machine cache validation was performed.
+
+## Transfer scope and blockers
+
+Changed files: `updates/v9_2_engine/{engine.py,render.mjs,scene.mjs}`; new files: `updates/v9_4_integration/production.py` and `tests/test_production.py`. These depend on existing V9.2/V9.4 source and installed local runtimes. This is not an add-only V9.5 overlay: existing renderer files would need a reviewed, backup-first patch or merge, not blind copying. The existing V9.5 8-file overlay and manifest remain unchanged; this document is not a complete minimal production package.
+
+HyperFrames, Remotion, OpenMontage and simcraft are not connected to this new path; previous independent tests and reference-cut evidence remain in V9.5 reports. RTK original binary remains unavailable (release download failed; cargo/rustc unavailable). FreeLLMAPI provider inference, verified free pricing and full OpenCode agent cycle remain untested; no paid calls or GPU used. Portable job data was previously tested by copying to another local process, not an actual Arena ↔ Codex transfer. Full new-environment recovery remains unverified. Existing graph snapshot predates this change. Do not use model_router `call()` until provider and cost controls are verified. Next: validate real cross-agent handoff and target compatibility, add safely sandboxed original tool integrations, recover and verify RTK from its original distribution, verify genuinely free model inference without paid fallbacks, and test recovery in an isolated clean environment. Preserve existing user data and model/tool installations.

@@ -15,7 +15,7 @@ const req=createRequire(path.resolve(prefix,'package.json')), chromium=req('@spa
 const base=path.resolve(prefix,'node_modules/three'); const source=fileURLToPath(new URL('scene.mjs',import.meta.url));
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const hdr=cfg.hdr?path.resolve(cfg.hdr):null;
-const renderConfig={width:cfg.width,height:cfg.height,fps:cfg.fps,hdr:hdr?pathToFileURL(hdr).href:null,captions:cfg.captions||[]};
+const renderConfig={width:cfg.width,height:cfg.height,fps:cfg.fps,hdr:hdr?pathToFileURL(hdr).href:null,captions:cfg.captions||[],shots:cfg.shots||null};
 if(hdr && fs.statSync(hdr).size>8*1024*1024) throw Error('HDR file too large for offline renderer');
 const pageConfig={...renderConfig,hdr:hdr?'data:application/octet-stream;base64,'+fs.readFileSync(hdr).toString('base64'):null};
 const dependencyFingerprint=['three','@sparticuz/chromium','puppeteer-core'].map(n=>digest(fs.readFileSync(path.join(prefix,'node_modules',n,'package.json')))).join('');
