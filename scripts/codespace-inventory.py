@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Bounded metadata-only search. No configuration, history, session, or secret content is printed."""
-import os, re, shutil, time
+import os, re, shutil, time, subprocess, json
 from collections import Counter
 home=os.path.expanduser('~'); roots=[('/workspaces','workspace'),(home,'home')]
 exclude={'.git','.ssh','.gnupg','.aws','.azure','.kube','.npm','.cache','.local/share/Trash','proc','sys','dev','node_modules','.venv','venv','__pycache__'}
 needles={'freellmapi':('freellmapi','free-llm-api'),'openmontage':('openmontage',),'hyperframes':('hyperframes',),'codemode':('code-mode','codemode'),'speckit':('spec-kit','speckit'),'graphify':('graphify',),'antigravity':('antigravity',),'skill':('skills','skill'),'agents':('agents','agent'),'mcp':('mcp',)}
-counts=Counter(); seen=0; deadline=time.monotonic()+30; truncated=False
+counts=Counter(); free_trees=[]; git_trees=[]; seen=0; deadline=time.monotonic()+30; truncated=False
 for root,label in roots:
     if not os.path.isdir(root):continue
     stack=[(root,0)]
@@ -16,10 +16,12 @@ for root,label in roots:
             with os.scandir(path) as it: entries=list(it)
         except OSError:counts[label+'_denied']+=1;continue
         names={e.name for e in entries}
-        if '.git' in names:counts[label+'_git_roots']+=1
+        if '.git' in names:
+            counts[label+'_git_roots']+=1;git_trees.append(path)
         if {'AGENTS.md','GLOBAL_MEMORY.md'} <= names:counts[label+'_factory_signature']+=1
         if {'AGENTS.md','memory','scripts'} <= names:counts[label+'_factory_structure']+=1
-        if {'package.json','server','client'} <= names and 'freellmapi' in path.lower():counts[label+'_freeapi_tree_signature']+=1
+        if {'package.json','server','client'} <= names and 'freellmapi' in path.lower():
+            counts[label+'_freeapi_tree_signature']+=1;free_trees.append(path)
         for entry in entries:
             name=entry.name.lower()
             for key,values in needles.items():
@@ -37,3 +39,33 @@ for name in ('opencode','antigravity','graphify','specify','hyperframes'):
 for name,path in {'opencode_config':'.config/opencode','opencode_data':'.local/share/opencode','opencode_sessions':'.local/share/opencode/storage/session','antigravity_config':'.config/Antigravity','antigravity_hidden':'.antigravity','home_agents':'.agents','home_claude':'.claude','bash_history':'.bash_history','zsh_history':'.zsh_history'}.items():
     print('exists_'+name+'='+str(os.path.exists(os.path.join(home,path))))
 print('dirs_visited='+str(seen));print('scan_truncated='+str(truncated))
+
+# Inspect only package metadata, git metadata and file presence. Never print arbitrary paths or content.
+if len(free_trees)==1:
+    p=free_trees[0]
+    try:
+        package=json.load(open(os.path.join(p,'package.json')))
+        print('freeapi_package_parse=True')
+    except Exception:print('freeapi_package_parse=False')
+    for name,rel in {'deps':'node_modules','server_deps':'server/node_modules','env':'.env','server_src':'server/src','server_dist':'server/dist','git':'.git','tsx':'node_modules/.bin/tsx','server_db':'server/data'}.items():
+        print('freeapi_'+name+'_present='+str(os.path.exists(os.path.join(p,rel))))
+    try:
+        r=subprocess.run(['git','-C',p,'rev-parse','HEAD'],capture_output=True,text=True,timeout=3)
+        rev=r.stdout.strip();print('freeapi_git_pinned='+str(rev=='6a5705a844b689d7138c5ca7891d7233de1fdce6'))
+    except Exception:print('freeapi_git_pinned=Unknown')
+    for prefix,label in ((os.path.join(home,'.local'),'home_local'),(os.path.join(home,'projects'),'home_projects'),(os.path.join(home,'vendor'),'home_vendor'),('/workspaces','workspaces')):
+        print('freeapi_under_'+label+'='+str(p.startswith(prefix+'/')))
+for item in ('beauty-reels-bot','youtube-content-factory','codespaces-blank'):
+    matched=0
+    for path in git_trees:
+        try:
+            r=subprocess.run(['git','-C',path,'config','--get','remote.origin.url'],capture_output=True,text=True,timeout=2)
+            if re.search(r'(^|[/:])'+re.escape(item)+r'(?:\.git)?$',r.stdout.strip(),re.I):matched+=1
+        except Exception:pass
+    print('git_origin_'+item.replace('-','_')+'='+str(matched))
+for hist in ('.bash_history','.zsh_history'):
+    try:
+        with open(os.path.join(home,hist),encoding='utf8',errors='replace') as f: data=f.read(2000000).lower()
+        for item in ('freellmapi','openmontage','hyperframes','antigravity'):
+            print(hist[1:].replace('.','_')+'_'+item+'_mentioned='+str(item in data))
+    except OSError:pass
