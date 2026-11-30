@@ -32,12 +32,12 @@ def cone(name,loc,radius,depth,material):
 def area(loc,energy,size,color,target=(0,0,1)):
  bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.data.energy=energy;o.data.size=size;o.data.color=color;o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
 
-floor=material('Forest floor',(.045,.105,.09));wood=material('Tree bark',(.12,.071,.045));leaves=material('Pine needles',(.025,.15,.11));leaves2=material('Pine blue',(.035,.12,.18));stone=material('Stones',(.15,.20,.23));water=material('River reflections',(.035,.16,.21),.65,.16);metal=material('Lantern metal',(.22,.15,.06),.75,.28);glow=material('Lantern light',(.95,.48,.08),0,.35,1.5)
+floor=material('Forest floor',(.045,.105,.09));wood=material('Tree bark',(.12,.071,.045));leaves=material('Pine needles',(.025,.15,.11));leaves2=material('Pine blue',(.035,.12,.18));stone=material('Stones',(.15,.20,.23));water=material('River reflections',(.035,.16,.21),.65,.16);metal=material('Lantern metal',(.22,.15,.06),.75,.28);glow=material('Lantern light',(.95,.48,.08) if shot in ('offer','home') else (.08,.10,.12),0,.35,1.5 if shot in ('offer','home') else None)
 cube('Ground',(0,0,-.13),(32,32,.2),floor)
 random.seed(53)
 for i in range(28):
- x=random.uniform(-10,10);y=random.uniform(-4,13)
- if abs(x)<2.4 and -2<y<6:continue
+ x=random.uniform(-10,10);y=random.uniform(3.5,13)
+ if abs(x)<2.4 and y<6:continue
  z=random.uniform(3.4,5.5);h=random.uniform(2.8,4.0)
  cone('Trunk',(x,y,h*.3),.23,h*.6,wood)
  cone('Pine lower',(x,y,h*.7),random.uniform(.8,1.2),h*.9,leaves if i%2 else leaves2)
@@ -85,8 +85,8 @@ elif shot=='offer':
 if shot in ('offer','home'):
  bpy.ops.object.light_add(type='POINT',location=(0,-.7,1.35));warm=bpy.context.object;warm.data.energy=110;warm.data.color=(1,.43,.10)
 
-bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=40;cam.data.dof.use_dof=True;cam.data.dof.focus_distance=7.0;cam.data.dof.aperture_fstop=6.3
-views={'hook':((2.6,-6.2,3.0),(1.8,-5.2,2.6)), 'walk':((4.5,-5.5,2.6),(3.1,-4.7,2.4)), 'river':((5.2,-4.4,3.0),(4.2,-3.7,2.8)), 'pause':((3,-6.5,3.2),(2,-5.7,2.8)), 'meeting':((3.4,-7,3),(2.5,-6.2,2.7)), 'offer':((3,-6.5,2.9),(2.2,-5.8,2.5)), 'home':((2,-6,3),(3.8,-8.0,4.4))}
+bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=60;cam.data.dof.use_dof=True;cam.data.dof.focus_distance=5.0;cam.data.dof.aperture_fstop=8.0
+views={'hook':((1.8,-4.8,2.2),(1.4,-4.2,2.0)), 'walk':((3.0,-4.4,2.0),(2.4,-3.9,1.9)), 'river':((3.6,-4.0,2.5),(3.0,-3.5,2.3)), 'pause':((2.0,-5.1,2.6),(1.5,-4.5,2.2)), 'meeting':((2.2,-5.2,2.3),(1.8,-4.7,2.1)), 'offer':((2.0,-4.8,2.1),(1.6,-4.3,1.9)), 'home':((1.8,-4.8,2.4),(3.0,-6.5,3.5))}
 for frame,pos in ((1,views[shot][0]),(count,views[shot][1])):
  cam.location=pos;cam.rotation_euler=(Vector((0,.3,1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.keyframe_insert(data_path='location',frame=frame);cam.keyframe_insert(data_path='rotation_euler',frame=frame)
 def pose(rigs,frame):

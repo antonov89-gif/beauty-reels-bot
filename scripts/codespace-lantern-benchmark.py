@@ -6,14 +6,17 @@ root=Path(__file__).resolve().parents[1];fixture=root/'Fox.glb';project=Path('/w
 def emit(k,v):print(f'{k}={v}',flush=True)
 bins=[shutil.which(x) for x in ('blender','ffmpeg','ffprobe')]
 if project.is_symlink() or not project.is_dir() or not all(bins) or not fixture.is_file() or hashlib.sha256(fixture.read_bytes()).hexdigest()!=expected:raise SystemExit('preflight_blocked')
-preview=project/'preview-01'
+name=os.environ.get('LANTERN_PREVIEW','preview-01')
+if name not in ('preview-01','preview-02'):raise SystemExit('preview_name_invalid')
+preview=project/name
 if preview.exists() or preview.is_symlink():raise SystemExit('preview_exists')
 preview.mkdir(mode=0o700);job=preview/'job';env={'HOME':str(preview),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'};factory=['python3',str(root/'updates/v9_4_integration/factory.py')]
 def run(args,timeout=1200):return subprocess.run(factory+args,env=env,capture_output=True,text=True,timeout=timeout)
 r=run(['init','--job',str(job),'--topic','Private forest render preview']);
 if r.returncode:raise SystemExit('init_failed')
 (job/'assets').mkdir();shutil.copyfile(fixture,job/'assets/Fox.glb')
-spec={'schema':'v94-scenes/1','fps':30,'width':1080,'height':1920,'scenes':[{'id':'preview','kind':'character','start_frame':0,'end_frame':2,'preset':'lantern_forest','assets':[{'format':'glb','reference':'assets/Fox.glb','sha256':expected}],'characters':[{'action':'Walk'},{'action':'Run'}],'environment':{'shot':'meeting'}}]}
+width,height=(1080,1920) if name=='preview-01' else (360,640)
+spec={'schema':'v94-scenes/1','fps':30,'width':width,'height':height,'scenes':[{'id':'preview','kind':'character','start_frame':0,'end_frame':2,'preset':'lantern_forest','assets':[{'format':'glb','reference':'assets/Fox.glb','sha256':expected}],'characters':[{'action':'Walk'},{'action':'Run'}],'environment':{'shot':'meeting'}}]}
 path=preview/'spec.json';path.write_text(json.dumps(spec));r=run(['scene-director','--job',str(job),'--spec',str(path)]);
 if r.returncode:raise SystemExit('plan_failed')
 start=time.monotonic();r=run(['scene-render','--job',str(job),'--scene','preview','--blender',bins[0],'--ffmpeg',bins[1],'--ffprobe',bins[2]],1200);elapsed=time.monotonic()-start

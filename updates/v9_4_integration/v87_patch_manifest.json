@@ -22,7 +22,7 @@
     "updates/v9_4_integration/final_video_qc.py": "3fca84b113ed71fde5f003db5ccd820e5306b9c59503703031ae7d44d1532685",
     "updates/v9_4_integration/final_qc_stage.py": "614a5a62a0d7042f1da776e88928a30b371053158fb9424c2e58a4cfdf769772",
     "updates/v9_4_integration/blender_forest_stage.py": "8b9722e0a172f7117c19537179e314868a536bc9e3771ca39d1fa77fa9165129",
-    "updates/v9_4_integration/blender_forest_scene.py": "b48f19a914c09c549b6b39075193aa4bdc2e0fb73b0547980e6ec99718cb07b3"
+    "updates/v9_4_integration/blender_forest_scene.py": "d52a27d15f77dd6bc8bdeeb291028e4119609b9b97cc1ba898f3975759f5347e"
   },
   "status": "V8.7 compatibility NOT VERIFIED; verify HEAD and preserve existing files",
   "note": "If the existing task-classifier is unavailable, routing safely falls back to unclassified agent handoff; no model call or paid fallback."
