@@ -124,6 +124,33 @@ jobs:
           done <<< "$output"
           echo "::notice title=OpenCode diagnostic::$report"
 
+      - name: Inventory existing tools and factory locations
+        if: ${{ env.ACTION == 'diagnose' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          P="$(bash scripts/codespace-control.sh port-status 4096)"
+          case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port is not private'; exit 1;; esac
+          output="$(timeout 75 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-inventory.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9]+$ ]] || { echo '::error::Unexpected inventory output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Codespace inventory::$report"
+
+      - name: Check private forwarding without credentials
+        if: ${{ env.ACTION == 'diagnose' }}
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          P="$(bash scripts/codespace-control.sh port-status 4096)"
+          [ "$P" = 'PRESENT private' ] || { echo '::notice::Port not private and present, external check skipped'; exit 0; }
+          result="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code} %{content_type}' "https://$CODESPACE_NAME-4096.app.github.dev/" 2>/dev/null || echo '000 unavailable')"
+          [[ "$result" =~ ^[0-9]{3}\ [A-Za-z0-9/._+;-]*$ ]] || result='unavailable'
+          echo "::notice title=Unauthenticated external forwarding::$result"
+
       - name: Готовность Codespace (запуск и ожидание Available)
         if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh ensure-available
