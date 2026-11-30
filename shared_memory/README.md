@@ -1,0 +1,9 @@
+# Arena / OpenCode shared reference checkpoint
+
+This folder is an additive, public-safe checkpoint. Git on the named Arena branch is authoritative **only for these files and the included tracked Arena registries**. It does not replace the private live factory state, the independent Codespace checkout state, or any other memory. The two original histories and all their files remain untouched.
+
+The private Codespace mirror under `/workspaces/.arena-shared-memory/snapshots/<revision>/`, where `ACTIVE.json` identifies the active revision contains a verified copy of this contract, the existing tracked Arena task/decision/lesson files, registries, skill definitions, agent definitions and audit reports. They are reference material: a listed component is not necessarily installed, functional, integrated, safe to run, or compatible with the factory. Do not auto-enable MCP servers, install agents, execute skills or import credentials based on these files. Audit statuses in old files can be stale; use dated evidence and verify current state.
+
+For a task, an agent should consult the local live factory state and this checkpoint, retain contradictory observations with their provenance, and never silently overwrite, delete or merge either source. Never write passwords, tokens, cookies, private code, personal project data, media or `.env` files to this public repository. No private code to AI Horde; no Kimi or paid resources; no public ports.
+
+This is an initial **one-way reference mirror**, not a proven bidirectional state synchronizer. The live task history and runtime changes remain in the existing private factory state, and OpenCode writes do not automatically enter Git. The mirror must be explicitly refreshed and verified after source updates. A robust bidirectional merge requires authenticated transport, privacy classification, conflict handling, backup, and actual cross-agent tests before it can be claimed.

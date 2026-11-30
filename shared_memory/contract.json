@@ -1,0 +1,35 @@
+{
+  "schema": "arena-opencode-shared-memory/v1",
+  "scope": "public-safe checkpoint and references, not a replacement for private project memory",
+  "source_of_truth": {
+    "public_repository": "antonov89-gif/beauty-reels-bot",
+    "branch": "arena/756cdc9f-beauty-reels-bot",
+    "arena_snapshot": "SESSION_STATE.json",
+    "codespace_live_state": "/home/codespace/youtube-factory/state/project_state.json",
+    "codespace_local_snapshot": "/workspaces/codespaces-blank/state/project_state.json",
+    "relationship": "distinct states; retain both and do not overwrite or merge without field-level review"
+  },
+  "registries": {
+    "tools": "TOOL_REGISTRY.json",
+    "mcp": "MCP_REGISTRY.json",
+    "skills": "GLOBAL_SKILL_REGISTRY.json",
+    "agents": "AGENT_REGISTRY.json",
+    "arena_tasks": "memory/global/TASKS.json",
+    "arena_decisions": "memory/global/DECISIONS.md",
+    "arena_lessons": "memory/global/LESSONS.md"
+  },
+  "safety": {
+    "no_paid_api": true,
+    "no_kimi": true,
+    "no_private_code_to_ai_horde": true,
+    "no_public_ports": true,
+    "no_secrets_in_git": true,
+    "no_automatic_provider_enablement": true
+  },
+  "checkpoints": [
+    {"id": "codespace-local-c691ae8", "status": "orphan_history_preserved_privately", "evidence": "docs/opencode-independent-audit-2026-11-30.md"},
+    {"id": "opencode-nvidia", "status": "user_confirmed_text_response", "evidence": "docs/opencode-independent-audit-2026-11-30.md"},
+    {"id": "freellmapi-free-only", "status": "not_verified_do_not_use_for_inference", "evidence": "docs/opencode-independent-audit-2026-11-30.md"},
+    {"id": "shared-memory", "status": "partial_projection_not_bidirectional", "evidence": "shared_memory/README.md"}
+  ]
+}

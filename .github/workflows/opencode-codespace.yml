@@ -71,6 +71,7 @@ on:
           - export-safe-report
           - tools-provenance
           - memory-schema
+          - shared-memory-install
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -589,6 +590,27 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Shared memory schema::$report"
+
+      - name: Install additive verified shared reference snapshot
+        if: ${{ env.ACTION == 'shared-memory-install' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          python3 scripts/build-shared-snapshot.py "$RUNNER_TEMP/shared-memory.tar.gz"
+          code="$(base64 -w0 scripts/install-shared-snapshot.py)"
+          if ! output="$(timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))'" < "$RUNNER_TEMP/shared-memory.tar.gz")"; then
+            case "$output" in install_error=*) echo "::error::Reference snapshot installation refused";; *) echo '::error::Snapshot installation failed';; esac
+            exit 1
+          fi
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Shared reference installation::$report"
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
