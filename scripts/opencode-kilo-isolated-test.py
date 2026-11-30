@@ -13,7 +13,7 @@ def main():
           'provider':{PROVIDER:{'npm':'@ai-sdk/openai-compatible','name':'Anonymous free NVIDIA',
              'options':{'baseURL':'https://ai-gateway.kilo.ai/api/v1'},
              'models':{MODEL:{'name':'Nemotron 3.5 Super VL free','tool_call':True,'limit':{'context':131072,'output':4096}}}}},
-          'permission':{'*':'deny','read':{'*':'deny',str(fixture):'allow'},'external_directory':'deny'}}
+          'permission':{'*':'deny','read':{'*':'deny','fixture.txt':'allow',str(fixture):'allow'},'external_directory':'deny'}}
         env={'HOME':tmp,'PATH':os.path.dirname(binary)+':/usr/local/bin:/usr/bin:/bin',
              'LANG':'C.UTF-8','TERM':'dumb','XDG_CONFIG_HOME':tmp+'/.config','XDG_DATA_HOME':tmp+'/.local/share',
              'XDG_CACHE_HOME':tmp+'/.cache','OPENCODE_CONFIG_CONTENT':json.dumps(config),
