@@ -55,6 +55,7 @@ def main():
     render_scene=sub.add_parser('scene-render');render_scene.add_argument('--job',required=True);render_scene.add_argument('--scene',required=True);render_scene.add_argument('--blender',required=True);render_scene.add_argument('--ffmpeg',required=True);render_scene.add_argument('--ffprobe',required=True)
     run_scenes=sub.add_parser('scene-run');run_scenes.add_argument('--job',required=True);run_scenes.add_argument('--blender',required=True);run_scenes.add_argument('--openmontage',required=True);run_scenes.add_argument('--ffmpeg',required=True);run_scenes.add_argument('--ffprobe',required=True)
     assemble=sub.add_parser('scene-assemble');assemble.add_argument('--job',required=True);assemble.add_argument('--clips',required=True);assemble.add_argument('--openmontage',required=True);assemble.add_argument('--ffmpeg',required=True);assemble.add_argument('--ffprobe',required=True)
+    mux=sub.add_parser('scene-audio');mux.add_argument('--job',required=True);mux.add_argument('--ffmpeg',required=True);mux.add_argument('--ffprobe',required=True)
     blender=sub.add_parser('blender-scene');blender.add_argument('--job',required=True);blender.add_argument('--blender',required=True);blender.add_argument('--ffmpeg',required=True);blender.add_argument('--ffprobe',required=True);blender.add_argument('--width',type=int,default=360);blender.add_argument('--height',type=int,default=640);blender.add_argument('--fps',type=int,default=24);blender.add_argument('--frames',type=int,default=24)
     a=sub.add_parser('analyze');a.add_argument('--job',required=True);a.add_argument('--reverse-script',required=True);a.add_argument('--ffmpeg',required=True)
     b=sub.add_parser('accept');b.add_argument('--job',required=True);b.add_argument('--plan',required=True)
@@ -155,6 +156,9 @@ def main():
                 if not plan_record or plan_path.is_symlink() or not plan_path.is_file() or digest(plan_path)!=plan_record['sha256']:raise ValueError('verified scene plan required')
                 scene_plan=json.loads(plan_path.read_text());scenes=scene_plan['scenes']
                 if len(scenes)<2 or scene_plan.get('audio_blockers') or any(s.get('blockers') or s.get('selected_engine')!='blender' or s.get('preset')!='trusted_glb' for s in scenes):raise ValueError('scene plan requires unsupported engines, audio or other features')
+                if scene_plan.get('audio_requirements'):
+                    from scene_audio import preflight as audio_preflight
+                    audio_preflight(job,state,scene_plan)
                 clips=[];created=0;reused=0
                 for scene in scenes:
                     rendered=render_trusted_asset(job,state,lambda:put(job/'state.json',state),scene['id'],args.blender,args.ffmpeg,args.ffprobe)
@@ -165,10 +169,18 @@ def main():
                     if manifest.is_symlink() or json.loads(manifest.read_text())!=contents:raise ValueError('existing director clip manifest differs')
                 else:atomic_new(manifest,contents)
                 result=assemble_scenes(job,state,lambda:put(job/'state.json',state),manifest,args.openmontage,args.ffmpeg,args.ffprobe)
-                print(json.dumps({'status':'PARTIAL','rendered':created,'reused':reused,'assembly':result,'note':'trusted GLB Blender scenes only; silent, no final quality approval'},indent=2));return 0
+                audio=None
+                if scene_plan.get('audio_requirements'):
+                    from scene_audio import run as mux_scene_audio
+                    audio=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe)
+                print(json.dumps({'status':'PARTIAL','rendered':created,'reused':reused,'assembly':result,'audio':audio,'note':'trusted GLB Blender scenes only; no final quality approval'},indent=2));return 0
             if args.command=='scene-render':
                 from blender_asset_stage import run as render_trusted_asset
                 result=render_trusted_asset(job,state,lambda:put(job/'state.json',state),args.scene,args.blender,args.ffmpeg,args.ffprobe)
+                print(json.dumps(result,indent=2));return 0
+            if args.command=='scene-audio':
+                from scene_audio import run as mux_scene_audio
+                result=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe)
                 print(json.dumps(result,indent=2));return 0
             if args.command=='scene-assemble':
                 from sequence_assembly import run as assemble_scenes

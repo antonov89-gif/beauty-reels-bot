@@ -1,7 +1,7 @@
 {
   "schema": "v95-additive-overlay/1",
   "files": {
-    "updates/v9_4_integration/factory.py": "b7f6359f8519406bd95a09629b1f067ef0967bcd468f87fc3cba26477e0f8969",
+    "updates/v9_4_integration/factory.py": "2e73f64034ab10b8577ecaed8d44d22141e67279218a9d24d444dd651796b1ef",
     "updates/v9_4_integration/speech_stage.py": "2f7284855402d5e503c1f31651d75414268e14a880af4e3d894b7b1069aef4aa",
     "updates/v9_4_integration/COMPONENTS.json": "949a52ac451a960d1a032cbbf7ee7512bf5bedb2e58a18719a488be9b4f5ca56",
     "updates/v9_2_engine/audio.py": "a716fa8adaae9582df0d890c89bdedfdb32eba0ce3c9ce1f4b90c31943448f1f",
@@ -11,10 +11,11 @@
     "updates/v9_4_integration/OVERLAY_README.md": "1d970ba10d8be8c0c1477afafe84f410061469d0bc7b5abbc7f3e9955eea3733",
     "updates/v9_4_integration/blender_stage.py": "2eda5bda7736185b275aebbacd3344918b680648eb6877e99f54552a18e7e483",
     "updates/v9_4_integration/blender_scene.py": "5b5a6d48716a17b6e9e1a75cdc1e156baba9e780a3ff358bd06f177292ee9238",
-    "updates/v9_4_integration/scene_director.py": "eaec0e49aade5fa5f01cdff23efa9fb3b0b7133c27603696c5a58531cdddbbb8",
+    "updates/v9_4_integration/scene_director.py": "0eb7990f32f150f81d498ba4e94db50989aae79d474949e2806fba3ee7205c17",
     "updates/v9_4_integration/sequence_assembly.py": "16844147bd83c56eec9d2f0004cffe48991ef9c87d2ea1b3bd4e9a170d3ee5ab",
     "updates/v9_4_integration/blender_asset_scene.py": "dabd22895a4906472f8dea4ef5485ed0938955499bc5a5f132ba09fd0d3d2618",
-    "updates/v9_4_integration/blender_asset_stage.py": "ed44b5dcf1b0a222db89bc6f465c4c1620103c1fcf61aaee9ddc17f6ad5624bc"
+    "updates/v9_4_integration/blender_asset_stage.py": "ed44b5dcf1b0a222db89bc6f465c4c1620103c1fcf61aaee9ddc17f6ad5624bc",
+    "updates/v9_4_integration/scene_audio.py": "a4c6e2588145a4bd9112a7e8959e3a2290ea6c60d9ac91fd80dec7ca633920fc"
   },
   "status": "V8.7 compatibility NOT VERIFIED; verify HEAD and preserve existing files",
   "note": "If the existing task-classifier is unavailable, routing safely falls back to unclassified agent handoff; no model call or paid fallback."

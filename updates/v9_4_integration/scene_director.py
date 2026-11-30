@@ -16,7 +16,7 @@ def _check_json(x):
  if len(s)>1000000:raise ValueError('scene plan too large')
 
 def compile_plan(spec):
- if not isinstance(spec,dict) or set(spec)-{'schema','fps','width','height','scenes','voice','subtitles','soundtrack'} or spec.get('schema')!='v94-scenes/1':raise ValueError('invalid scene schema')
+ if not isinstance(spec,dict) or set(spec)-{'schema','fps','width','height','scenes','voice','subtitles','soundtrack','effects'} or spec.get('schema')!='v94-scenes/1':raise ValueError('invalid scene schema')
  _check_json(spec);fps=spec.get('fps');w=spec.get('width');h=spec.get('height')
  if type(fps) is not int or not 1<=fps<=60 or type(w) is not int or type(h) is not int or not 16<=w<=1920 or not 16<=h<=1920 or w%2 or h%2:raise ValueError('invalid render format')
  scenes=spec.get('scenes')
@@ -52,9 +52,10 @@ def compile_plan(spec):
   if transition and transition.get('type')!='cut':blockers.append('transition_not_implemented')
   outputs.append({'id':sid,'selected_engine':selected,'alternatives':[x for x in pref if x!=selected],'start_frame':start,'end_frame':end,'preset':preset,'status':'BLOCKED' if blockers else 'ADAPTER_AVAILABLE','blockers':blockers,'specification':scene})
  audio_blockers=[]
- for key in ('voice','subtitles','soundtrack'):
-  if spec.get(key):audio_blockers.append(key+'_not_mapped_to_sequence')
- return {'schema':'v94-scene-plan/1','status':'PARTIAL','fps':fps,'width':w,'height':h,'total_frames':previous,'scenes':outputs,'audio_requirements':{key:spec.get(key) for key in ('voice','subtitles','soundtrack') if key in spec},'audio_blockers':audio_blockers,'assembly':'EXTERNAL_CLIPS_ONLY','note':'selection is planning; assembly accepts separately rendered clips only, not automatic dispatch or professional output'}
+ for key,stage in (('voice','voice'),('subtitles','whisper'),('soundtrack','soundtrack'),('effects','effects')):
+  if key in spec and spec[key]!={'stage':stage}:audio_blockers.append(key+'_unsupported')
+ if any(key in spec for key in ('voice','subtitles','soundtrack','effects')) and not (spec.get('voice')=={'stage':'voice'} and spec.get('subtitles')=={'stage':'whisper'}):audio_blockers.append('voice_and_subtitles_required')
+ return {'schema':'v94-scene-plan/1','status':'PARTIAL','fps':fps,'width':w,'height':h,'total_frames':previous,'scenes':outputs,'audio_requirements':{key:spec.get(key) for key in ('voice','subtitles','soundtrack','effects') if key in spec},'audio_blockers':audio_blockers,'assembly':'EXTERNAL_CLIPS_ONLY','note':'selection is planning; assembly accepts separately rendered clips only, not automatic dispatch or professional output'}
 
 def load(path):
  p=Path(path)

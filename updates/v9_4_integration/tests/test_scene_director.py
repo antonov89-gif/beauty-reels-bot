@@ -17,7 +17,7 @@ class DirectorTests(unittest.TestCase):
    with self.assertRaises(ValueError):d.compile_plan(spec(*scenes))
  def test_other_engines_and_audio_not_claimed(self):
   p=d.compile_plan(dict(spec(scene('a','programmatic_3d',0,30,preset='v92_primitive'),scene('b','typography',30,60)),voice={'ref':'narration'},subtitles={'ref':'captions'}))
-  self.assertEqual([x['selected_engine'] for x in p['scenes']],['threejs','remotion']);self.assertEqual(len(p['audio_blockers']),2);self.assertTrue(all(x['status']=='BLOCKED' for x in p['scenes']))
+  self.assertEqual([x['selected_engine'] for x in p['scenes']],['threejs','remotion']);self.assertIn('voice_unsupported',p['audio_blockers']);self.assertIn('subtitles_unsupported',p['audio_blockers']);self.assertTrue(all(x['status']=='BLOCKED' for x in p['scenes']))
  def test_unsupported_transition_cannot_be_silently_cut(self):
   import sequence_assembly as a
   with tempfile.TemporaryDirectory() as td:

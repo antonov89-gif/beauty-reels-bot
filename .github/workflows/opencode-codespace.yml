@@ -57,6 +57,7 @@ on:
           - v94-scene-director
           - v94-director-glb
           - v94-director-run
+          - v94-scene-audio
           - graphify-e2e
           - openmontage-e2e
           - remotion-e2e
@@ -525,6 +526,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective free-model benchmark::$report"
+
+      - name: Verify V9.4 timed audio and subtitle mux
+        if: ${{ env.ACTION == 'v94-scene-audio' }}
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(tar -cf - scripts/codespace-scene-audio-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/scene_audio.py updates/v9_4_integration/sequence_assembly.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py | timeout 420 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-audio.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-scene-audio-test.py"')"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=V9.4 timed audio mux test::$report"
 
       - name: Test automatic V9.4 GLB scene execution and assembly
         if: ${{ env.ACTION == 'v94-director-run' }}
