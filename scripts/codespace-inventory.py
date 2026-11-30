@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded metadata-only search. No configuration, history, session, or secret content is printed."""
-import os, re, shutil, time, subprocess, json
+import os, re, shutil, time, subprocess, json, sqlite3, urllib.parse
 from collections import Counter
 home=os.path.expanduser('~'); roots=[('/workspaces','workspace'),(home,'home')]
 exclude={'.git','.ssh','.gnupg','.aws','.azure','.kube','.npm','.cache','.local/share/Trash','proc','sys','dev','node_modules','.venv','venv','__pycache__'}
@@ -93,3 +93,31 @@ try:
     for marker in ('opencode-guardian','freellmapi'):
         print('cron_'+marker.replace('-','_')+'_mentioned='+str(marker in r.stdout.lower()))
 except Exception:print('cron_check_available=False')
+
+if len(free_trees)==1:
+    p=free_trees[0]
+    for category in ('.opencode','.config','.agents','tools','projects','src','code','apps','workspace','workspaces'):
+        print('freeapi_home_'+category.replace('.','dot_')+'_tree='+str(p.startswith(os.path.join(home,category)+'/')))
+    d=os.path.join(p,'server','data')
+    try:
+        dbs=[os.path.join(d,n) for n in os.listdir(d) if n.endswith(('.db','.sqlite','.sqlite3')) and os.path.isfile(os.path.join(d,n))]
+        if len(dbs)==1:
+            # Read-only connection: never retrieve keys, settings values, paths or model IDs.
+            db=sqlite3.connect('file:'+urllib.parse.quote(dbs[0],safe='/')+'?mode=ro',uri=True,timeout=3)
+            db.execute('PRAGMA query_only=ON')
+            for label,query in {
+              'enabled_model_count':'SELECT count(*) FROM models WHERE enabled=1',
+              'enabled_key_count':'SELECT count(*) FROM api_keys WHERE enabled=1',
+              'enabled_kimi_count':"SELECT count(*) FROM models WHERE enabled=1 AND lower(model_id) LIKE '%kimi%'",
+              'enabled_fallback_count':'SELECT count(*) FROM fallback_config WHERE enabled=1'
+            }.items():
+                try:print('freeapi_'+label+'='+str(db.execute(query).fetchone()[0]))
+                except sqlite3.Error:print('freeapi_'+label+'=Unknown')
+            db.close()
+    except (OSError,sqlite3.Error):print('freeapi_db_inspection=Unavailable')
+try:
+    with open(os.path.join(home,'.local/share/opencode/auth.json'),encoding='utf8') as f: auth=json.load(f)
+    print('opencode_auth_file_present=True')
+    for name in ('google','antigravity'):
+        print('opencode_auth_'+name+'_entry='+str(isinstance(auth,dict) and any(name in k.lower() for k in auth)))
+except (OSError,ValueError):print('opencode_auth_file_readable=False')
