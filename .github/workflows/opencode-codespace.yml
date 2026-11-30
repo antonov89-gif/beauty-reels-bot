@@ -533,8 +533,9 @@ jobs:
         timeout-minutes: 3
         run: |
           set -euo pipefail
-          [ "$STATE" = Available ] || exit 1
-          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-production-readiness.py)"
+          echo "::notice title=Codespace state::$STATE"
+          [ "$STATE" = Available ] || { echo '::error::Codespace is not available; inventory did not run'; exit 1; }
+          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-production-readiness.py)" || { echo '::error::Inventory SSH or script failed'; exit 1; }
           report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
