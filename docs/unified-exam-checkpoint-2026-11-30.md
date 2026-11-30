@@ -18,3 +18,7 @@ This is a **partial written exam**, not the requested full 100-point comparison.
 Kilo returned the requested model IDs for all six. The reported completion `length` for ERNIE and Lightning prevents attributing their empty text to inability rather than token exhaustion/reasoning or provider behavior. DeepSeek was submitted as one long exam, not a repeated short check; it timed out in the client. None of these results establishes superiority. No 100-point grades are assigned until the requested visual, real agent/tool/MCP, repeated stability, programming and qualitative evaluation is performed; no default was changed.
 
 Existing blockers remain: full automated bidirectional private memory and integrated production factory not completed; safe Gemini OpenCode connection not established, Antigravity third-party integration terms and direct Gemini billing need resolution. Preserve all current connections and private data. No paid routing authorized.
+
+## User decision
+
+Particle is the **provisional programming candidate** based on the partial written exam, not an automatic production default. The previously functional OpenCode Super VL connection remains the working fallback. This decision does not imply that Particle's tool calling, safety, cost guarantee, or production integration has been verified. No model or provider configuration was changed.
