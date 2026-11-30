@@ -1,0 +1,8 @@
+{
+  "schema": "arena-public-task/v1",
+  "id": "verify-shorts-frame-duration-2026-11-30",
+  "status": "pending",
+  "request": "For a 24 fps timeline of 120 frames, compute the exact duration in seconds and inclusive last frame. Write result.json in the working directory with id, status completed, duration_seconds, and final_frame. Do not run shell commands or access other files.",
+  "frames": 120,
+  "fps": 24
+}
