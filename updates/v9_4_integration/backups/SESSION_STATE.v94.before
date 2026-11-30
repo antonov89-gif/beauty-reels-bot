@@ -1,0 +1,59 @@
+{
+ "version": "8.2.0",
+ "updated": "2026-11-30",
+ "branch": "arena/756cdc9f-beauty-reels-bot",
+ "king_branch": "claude/funny-bardeen-uj4fiv",
+ "king_commit": "d292b1cb40beb2806254b22fc03f44209fca7bff",
+ "stage": "six-tools-integrated-plus-real-installs",
+ "pipeline": {
+  "1_market": "todo",
+  "2_references": "todo",
+  "3_topic": "todo",
+  "4_history_check": "todo",
+  "5_script": "todo",
+  "6_retention": "todo",
+  "7_storyboard": "todo",
+  "8_characters": "todo",
+  "9_voice": "todo",
+  "10_timing": "todo",
+  "11_visuals": "todo",
+  "12_generation": "todo",
+  "13_clip_check": "todo",
+  "14_lipsync": "todo",
+  "15_color": "todo",
+  "16_edit": "todo",
+  "17_sound": "todo",
+  "18_subtitles": "todo",
+  "19_independent_check": "todo",
+  "20_self_fix": "todo",
+  "21_export": "todo",
+  "22_youtube_pack": "todo",
+  "23_learn": "todo"
+ },
+ "last_completed": "Second verification round finished and pushed. Real installs: OpenCode 1.19.6 + official skills CLI 1.9.1 (provenance byte-checked against upstream 58224d1318 and ARENA_PATCH.diff); FreeLLMAPI original (MIT, pin 6a5705a) cloned, deps installed, upstream node:sqlite adapter and its test file really executed; RTK original (Apache-2.0, 0.49.0, rust-version 1.91) source cloned with upstream INSTALL.md saved. New controllers freellmapi_ctl.py and opencode_skills.py; vendor/fetch-freellmapi.sh and vendor/fetch-rtk.sh (both refuse to reinstall). Defects 20-28 found and fixed (recovery routes, fetch/install field handling, derived memory index 13 -> 39 assets, measured doctor claims, probe outside the upstream tree, base-agnostic tests). Final factory simulation /tmp/ffin4: bootstrap rc=0, 53 factory paths kept, verify.sh 28 PASS / 0 FAIL, 90 tests OK (skipped=7), 0 deletions, Kimi/king files byte-intact (settings.json gains only the SessionStart hook), integration 10/13 -> 11/13 with 0 reinstalls, upstream trees and .env invisible to git. Joint system_check PASS 13 / 2 NOT VERIFIED, token economy 3124 -> 1316 (57.9%), paid_spend 0.",
+ "next_action": "Owner: inside youtube-content-factory run `bash transfer/bootstrap-in-factory.sh unified-content-factory-v8`, then `bash transfer/verify.sh` (28 checks), review `git status` / `git diff --stat`, commit and push (apply.sh never commits). Then on a host with normal network close the two NOT VERIFIED items: (1) FreeLLMAPI server - `bash vendor/fetch-freellmapi.sh` (or cd vendor/freellmapi && npm install), `npm run dev -w server`, expect `freellmapi_ctl.py doctor` -> PASS and `model_router.py health` -> available=true; (2) RTK - `bash vendor/fetch-rtk.sh` then install.sh or cargo, and confirm with `rtk gain`. Optional: `sudo apt install -y ffmpeg fonts-dejavu` closes the 5 environmental OpenMontage test failures. Always finish with `memory_unified.py register-all` and `system_check.py --brief`.",
+ "paid_spend_this_session": 0,
+ "notes": "No paid generation, no GPU rental, no publishing. Media binaries NOT copied (size). Studio layer references king paths.",
+ "base_repo": "antonov89-gif/youtube-content-factory@main (Kimi) — MAIN",
+ "blocked": [
+  "youtube-content-factory 403 from Arena",
+  "RTK binary",
+  "FreeLLMAPI server not running",
+  "OpenCode binary",
+  "Whisper model weights (huggingface unreachable)",
+  "ffprobe + system fonts absent in Arena"
+ ],
+ "patch_files": 139,
+ "tests": {
+  "unit": "90/90 OK",
+  "transfer_verify": "28 PASS / 0 FAIL",
+  "joint_system_check": "PASS 13 / 2 NOT VERIFIED",
+  "factory_simulation": "/tmp/ffin4 all green"
+ },
+ "blocking": {
+  "factory_repo": "gh api + git ls-remote -> 403 (re-confirmed 2026-11-30); delivery route is transfer/",
+  "freellmapi_server": "native better-sqlite3 unbuildable in sandbox (TLS-blocked prebuild, no Node headers)",
+  "rtk_binary": "release-assets.githubusercontent.com not permitted; no cargo/rustc",
+  "lipsync": "Whisper weights unreachable (HF TLS EOF)"
+ }
+}

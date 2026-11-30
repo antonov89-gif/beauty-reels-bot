@@ -73,12 +73,14 @@
     "updates/v9_3_production/scene.mjs": "19b2255fe063d6af675f88a9bd3aa79cb6f5e2a169202bb8b2c7e12a200d523a",
     "updates/v9_3_production/sound.py": "1b8d8c231095a384a76addf7223913dd3b923c4a0c71eb35b5ead1b4543d8081",
     "updates/v9_3_production/tests/test_production.py": "51f1f7e81f2a590810fc7ba1addd80bb582883d489299cf4ab12638ea562bf55",
+    "updates/v9_4_integration/apply_v87.py": "970b16ace6cb8daea4284ce2b6417db474a2125083a759de9100d6664d746dd1",
     "updates/v9_4_integration/build_graph.py": "787c2a855fba5c0acb4a747b3729981138fd22b24a7f92aebecc56c777b8ce07",
     "updates/v9_4_integration/chromium_guard.py": "ec28082f10e2082dd9ce975140f47467732c32a0ec48a31a0458447ba0386381",
     "updates/v9_4_integration/codemode_probe.mjs": "ecef88fc5f1b3b3d95cd79b568ecda2f56e4d3cc03c91a47b9270298c06dc9d2",
-    "updates/v9_4_integration/factory.py": "358dc8f9a82a87dc8529c612e68cb9ecc3efa020e3d61dde9b756c302d068d7e",
+    "updates/v9_4_integration/factory.py": "ce4b2b3c3828190b135ab9f379d8101fe4bb18c4196e45cded195d72b042e280",
     "updates/v9_4_integration/remotion_probe.mjs": "08e398f36ecd71f8a0f7dd2beac431bf04c3baebeb806a83af50d05f3040bc1e",
-    "updates/v9_4_integration/tests/test_factory.py": "6f0af9a0aad7267ae8e43340b253fc755f314c30d2d5ca4bd68817ce0c69e797",
+    "updates/v9_4_integration/speech_stage.py": "2f7284855402d5e503c1f31651d75414268e14a880af4e3d894b7b1069aef4aa",
+    "updates/v9_4_integration/tests/test_factory.py": "efb875f333cdd8c46885dbe0340f49c5f68e75f635fd698fac3ee17294e4b582",
     "updates/v9_production/install_v87.py": "32f94be00e8d2b4be29ff762d4d43ba801a4a540e57d0e285f97dcd32a753078",
     "updates/v9_production/layout.py": "8ec0b617c0b05ca1164bfc85a450522e6a9466b6436a49fc50d805e02829e16e",
     "updates/v9_production/orchestrator.py": "119705fa8a7a27bf141dd568d63af5da0636dc4a62269ed21a834e6d0cde505e",
@@ -90,7 +92,7 @@
   "skipped": [
     "tests/test_v8.py"
   ],
-  "nodes": 879,
-  "edges": 2007,
-  "graph_sha256": "2de43e9c3b192baa31c1b32024d8935201a9a7b3b0289be0a0c4721d557b948c"
+  "nodes": 892,
+  "edges": 2040,
+  "graph_sha256": "ed19a505f2444ed96060d06546eae5ade403a1c4b5e0b074a7fc2992a8c980bf"
 }

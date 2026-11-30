@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Stateful local integration controller; explicit agent handoff, no cloud or paid calls."""
-import argparse,fcntl,hashlib,json,math,os,shutil,subprocess,sys,tempfile,time
+import argparse,fcntl,hashlib,importlib.metadata,json,math,os,shutil,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 V92=ROOT/'updates/v9_2_engine'
 sys.path.insert(0,str(V92))
 from reference import PIN
-from audio import digest
+from audio import digest, WHISPER, MODEL_SHA, VOICE_SHA, check
 PIN_MONTAGE='2e003e65fa99a0f329478a2c1cdcf26bc481933a'
 
 def put(path,data):
@@ -46,7 +46,10 @@ def as_plan(data,refsha):
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
     init=sub.add_parser('init');init.add_argument('--job',required=True);init.add_argument('--topic');init.add_argument('--reference')
-    for n in ('status','handoff'):sub.add_parser(n).add_argument('--job',required=True)
+    for n in ('status','handoff','route'):sub.add_parser(n).add_argument('--job',required=True)
+    doctor=sub.add_parser('doctor');doctor.add_argument('--job',required=True);doctor.add_argument('--config',required=True)
+    restore=sub.add_parser('restore');restore.add_argument('--job',required=True);restore.add_argument('--kind',choices=['base','models'],required=True);restore.add_argument('--target',required=True);restore.add_argument('--allow-download',action='store_true')
+    speech=sub.add_parser('speech');speech.add_argument('--job',required=True);speech.add_argument('--kokoro-model',required=True);speech.add_argument('--voice-bin',required=True);speech.add_argument('--whisper-model',required=True)
     a=sub.add_parser('analyze');a.add_argument('--job',required=True);a.add_argument('--reverse-script',required=True);a.add_argument('--ffmpeg',required=True)
     b=sub.add_parser('accept');b.add_argument('--job',required=True);b.add_argument('--plan',required=True)
     c=sub.add_parser('montage');c.add_argument('--job',required=True);c.add_argument('--openmontage',required=True);c.add_argument('--python',required=True);c.add_argument('--ffmpeg',required=True);c.add_argument('--ffprobe',required=True)
@@ -74,6 +77,95 @@ def main():
                             if digest(job/v['artifact'])!=v['sha256']:issues.append(k+' artifact changed')
                         except OSError:issues.append(k+' artifact missing')
                 print(json.dumps({'state':state,'integrity':'BLOCKED' if issues else 'PASS','issues':issues},indent=2));return 2 if issues else 0
+            if args.command=='doctor':
+                cfg=json.loads(Path(args.config).read_text());checks={}
+                prefix=Path(cfg.get('node_prefix','/nonexistent'))
+                for name,pin in {'three':'0.180.0','puppeteer-core':'24.15.0','@sparticuz/chromium':'138.0.2'}.items():
+                    f=prefix/'node_modules'/name/'package.json'
+                    try:
+                        version=json.loads(f.read_text())['version'];checks[name]={'status':'VERSION_MATCH' if version==pin else 'MISMATCH','observed_version':version,'required_version':pin}
+                    except (OSError,ValueError,KeyError):checks[name]={'status':'MISSING','required_version':pin}
+                models=Path(cfg.get('model_dir','/nonexistent'))
+                for name,sha in {'kokoro-q8.onnx':MODEL_SHA,'af_heart.bin':VOICE_SHA,**{'whisper-small/'+n:h for n,h in WHISPER.items()}}.items():
+                    try:check(models/name,sha);checks[name]={'status':'HASH_MATCH'}
+                    except (OSError,ValueError):checks[name]={'status':'MISSING_OR_MISMATCH'}
+                try:
+                    py=Path(cfg['python']).absolute()
+                    if not py.is_file():raise ValueError('Python interpreter missing')
+                    probe='import importlib.metadata,json; names=["numpy","Pillow","imageio-ffmpeg","kokoro-onnx","faster-whisper"]; print(json.dumps({n:importlib.metadata.version(n) for n in names}))'
+                    r=subprocess.run(['unshare','-Urn',str(py),'-I','-c',probe],capture_output=True,text=True,timeout=20,env={'PATH':'/usr/bin:/bin','HOME':'/tmp'})
+                    if r.returncode:raise ValueError('one or more Python modules not installed')
+                    versions=json.loads(r.stdout);required={'numpy':'2.2.6','Pillow':'11.3.0','imageio-ffmpeg':'0.6.0','kokoro-onnx':'0.6.1','faster-whisper':'1.2.1'}
+                    for name,pin in required.items():checks[name]={'status':'VERSION_MATCH' if versions.get(name)==pin else 'MISMATCH','observed_version':versions.get(name),'required_version':pin}
+                except (OSError,ValueError,KeyError,subprocess.SubprocessError):checks['python_runtime']={'status':'MISSING_OR_INCOMPLETE'}
+                if cfg.get('openmontage'):
+                    r=subprocess.run(['git','-C',str(Path(cfg['openmontage']).resolve()),'rev-parse','HEAD'],capture_output=True,text=True,timeout=20)
+                    checks['openmontage']={'status':'COMMIT_MATCH' if r.returncode==0 and r.stdout.strip()==PIN_MONTAGE else 'MISSING_OR_MISMATCH'}
+                print(json.dumps({'status':'PARTIAL','checks':checks,'scope':'metadata and model hashes, not a functional or complete recovery certification; no installs'},indent=2));return 0
+            if args.command=='restore':
+                if not args.allow_download:raise ValueError('restore requires explicit --allow-download')
+                target=Path(args.target).expanduser()
+                if not target.is_absolute() or target.exists() or target.is_symlink():raise ValueError('target must be a new absolute path')
+                if args.kind=='models':cmd=[sys.executable,str(V92/'fetch_models.py'),'--target',str(target),'--allow-download']
+                else:cmd=[sys.executable,str(ROOT/'updates/v9_production/recover.py'),'--restore','--runtime',str(target)]
+                r=subprocess.run(cmd,capture_output=True,text=True,timeout=1200,env={'PATH':os.environ.get('PATH','/usr/bin:/bin'),'HOME':'/tmp','PIP_NO_INPUT':'1'})
+                if r.returncode:raise ValueError('isolated restoration failed; inspect target before retry')
+                summary=r.stdout.strip().splitlines()[-1] if r.stdout.strip() else 'completed'
+                print(json.dumps({'status':'PARTIAL','kind':args.kind,'result':summary[:250],'scope':'existing recovery mechanism only; other dependencies not automatically restored'}));return 0
+            if args.command=='route':
+                # Classification only: existing router's call() is deliberately not used; it
+                # assumes free pricing without verifying a provider or permission.
+                topic=state.get('topic') or 'analyze reference'
+                router=ROOT/'scripts/studio/model_router.py'
+                if router.is_file():
+                    sys.path.insert(0,str(router.parent))
+                    from model_router import classify
+                    complexity=classify(topic)
+                else:complexity='unclassified (existing router not available)'
+                selection=['agent_handoff','existing_local_kokoro','existing_local_whisper']
+                if state.get('reference'):selection.insert(0,'original_simcraft_reference_analysis')
+                print(json.dumps({'complexity':complexity,'selected':selection,'model_route':'CURRENT_AGENT_HANDOFF','reason':'no live authorized free model verified; no automatic paid fallback','conditional':['Graphify project questions','OpenMontage for real edit','Three.js for authored 3D','HyperFrames or guarded Remotion for approved compositions'],'status':'PARTIAL'},indent=2));return 0
+            if args.command=='speech':
+                plan_record=state['stages'].get('agent_plan')
+                if not plan_record:raise ValueError('accepted agent plan required')
+                plan_path=job/plan_record['artifact']
+                if plan_path.is_symlink() or not plan_path.is_file() or digest(plan_path)!=plan_record['sha256']:raise ValueError('accepted plan changed')
+                plan=json.loads(plan_path.read_text());text=plan['script'].strip()
+                if len(text)>4000:raise ValueError('speech script exceeds 4000-character per-job bound')
+                model=Path(args.kokoro_model).absolute();voice=Path(args.voice_bin).absolute();whisper=Path(args.whisper_model).absolute()
+                check(model,MODEL_SHA);check(voice,VOICE_SHA)
+                for name,sha in WHISPER.items():check(whisper/name,sha)
+                def version(name):
+                    try:return importlib.metadata.version(name)
+                    except importlib.metadata.PackageNotFoundError:return 'MISSING'
+                common={'plan_sha256':plan_record['sha256'],'audio_source_sha256':digest(V92/'audio.py'),'stage_source_sha256':digest(Path(__file__).with_name('speech_stage.py')),'python':sys.version.split()[0],'numpy':version('numpy'),'kokoro_onnx':version('kokoro-onnx'),'faster_whisper':version('faster-whisper'),'kokoro':MODEL_SHA,'voice':VOICE_SHA,'whisper':WHISPER}
+                identity=hashlib.sha256(json.dumps(common,sort_keys=True).encode()).hexdigest()
+                textfile=job/'script.txt'
+                sr=state['stages'].get('speech_script')
+                if sr:
+                    if textfile.is_symlink() or not textfile.is_file() or digest(textfile)!=sr['sha256'] or sr['plan_sha256']!=plan_record['sha256']:raise ValueError('speech script changed')
+                else:
+                    with textfile.open('x',encoding='utf8') as f:f.write(text+'\n')
+                    state['stages']['speech_script']={'status':'PASS','artifact':'script.txt','sha256':digest(textfile),'plan_sha256':plan_record['sha256']};put(job/'state.json',state)
+                env={'PATH':os.environ.get('PATH','/usr/bin:/bin'),'HOME':'/tmp','HF_HUB_OFFLINE':'1','OMP_NUM_THREADS':'2'}
+                def stage(name,extension,opts):
+                    final=job/(name+extension);old=state['stages'].get(name)
+                    if old:
+                        if old['identity']!=identity or final.is_symlink() or not final.is_file() or digest(final)!=old['sha256']:raise ValueError(name+' cache identity or output changed')
+                        return 'REUSED'
+                    if final.exists() or final.is_symlink():raise ValueError('untracked '+name+' output; inspect manually')
+                    tmp=job/f'.{name}-{os.getpid()}{extension}'
+                    if tmp.exists() or tmp.is_symlink():raise ValueError('temporary output already exists')
+                    cmd=['unshare','-Urn',sys.executable,str(Path(__file__).with_name('speech_stage.py')),'voice' if name=='voice' else 'whisper','--text',str(textfile),'--output',str(tmp),*opts]
+                    r=subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=600)
+                    if r.returncode:raise ValueError(name+' failed; inspect temporary files')
+                    result=json.loads(r.stdout.strip().splitlines()[-1]);os.link(tmp,final);tmp.unlink()
+                    state['stages'][name]={'status':'PASS','artifact':final.name,'sha256':digest(final),'identity':identity,'metrics':result};put(job/'state.json',state)
+                    return 'CREATED'
+                created_voice=stage('voice','.wav',['--model',str(model),'--voice',str(voice)])
+                created_whisper=stage('whisper','.srt',['--wav',str(job/'voice.wav'),'--whisper',str(whisper)])
+                state['status']='PARTIAL';put(job/'state.json',state)
+                print(json.dumps({'status':'PARTIAL','voice':created_voice,'whisper':created_whisper,'note':'local speech and transcript only; visuals, montage, quality and fact review not verified'},indent=2));return 0
             if args.command=='handoff':
                 packet={'schema':'v94-agent-handoff/1','topic':state['topic'],'reference':state['reference'],'analysis':state['stages'].get('analysis'),'task':'Create an original English script, factual sources and a storyboard of timed scenes. Return JSON with title, script, sources (URLs), scenes [{start,end,description}]. Never request paid services or publishing. Mark uncertainty; do not invent tool results.','acceptance':'Use factory.py accept --plan PATH. Acceptance records a plan; it does not prove or trigger its visual production.'}
                 print(json.dumps(packet,indent=2));return 0
@@ -126,7 +218,7 @@ def main():
                 with tempfile.TemporaryDirectory(prefix='v94-bin-') as d:
                     os.symlink(ffmpeg,Path(d)/'ffmpeg');os.symlink(ffprobe,Path(d)/'ffprobe')
                     script="from tools.video.video_stitch import VideoStitch;import json,sys;r=VideoStitch().execute({'operation':'stitch','clips':json.loads(sys.argv[1]),'output_path':sys.argv[2],'transition':'cut'});print(json.dumps({'success':r.success,'error':r.error}));sys.exit(0 if r.success else 1)"
-                    run=subprocess.run(['unshare','-Urn',str(Path(args.python).resolve()),'-c',script,json.dumps(clips),str(out)],cwd=root,env={'PATH':d+':/usr/bin:/bin','HOME':'/tmp'},capture_output=True,text=True,timeout=600)
+                    run=subprocess.run(['unshare','-Urn',str(Path(args.python).absolute()),'-c',script,json.dumps(clips),str(out)],cwd=root,env={'PATH':d+':/usr/bin:/bin','HOME':'/tmp'},capture_output=True,text=True,timeout=600)
                     if run.returncode:raise ValueError('original OpenMontage stitch failed')
                 state['stages']['reference_montage']={'status':'PARTIAL','artifact':'reference-cut.mp4','sha256':digest(out),'scope':'silent reference re-edit, not original creative production'};put(job/'state.json',state);print(json.dumps(state['stages']['reference_montage']));return 0
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:

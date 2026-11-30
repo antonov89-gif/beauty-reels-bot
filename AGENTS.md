@@ -129,3 +129,10 @@ For the original-tool evidence, bounded reference workflow and agent handoff, re
 code-only Graphify snapshot is `updates/v9_4_integration/graph.json`; inspect its
 `graph_meta.json` for omissions and staleness. V9.4 is PARTIAL, not an autonomous
 factory; client activation, cross-machine recovery and unavailable V8.7 are unverified.
+
+## V9.5 continuation (additive)
+For the current unified-runtime state use the `v95` entry in `SESSION_STATE.json`,
+`memory/global/TASKS.json`, and `updates/v9_4_integration/SESSION_MEMORY.md`. Historical
+instructions and older next actions are preserved, not automatically executed. Continue
+with the existing V9.4 controller; keep model calls, tool execution and paid services
+behind verified policies. Cross-client automatic startup is still NOT VERIFIED.

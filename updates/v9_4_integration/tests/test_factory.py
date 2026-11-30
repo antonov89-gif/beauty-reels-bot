@@ -25,6 +25,24 @@ class Controller(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    cmd=[sys.executable,str(HERE/'factory.py'),'init','--job',str(Path(d)/'job'),'--reference',str(Path(d)/'no.mp4')]
    r=subprocess.run(cmd,capture_output=True);self.assertEqual(r.returncode,2);self.assertFalse((Path(d)/'job').exists())
+ def test_restore_requires_explicit_download_and_route_has_no_provider(self):
+  with tempfile.TemporaryDirectory() as d:
+   job=Path(d)/'job';cmd=[sys.executable,str(HERE/'factory.py')]
+   subprocess.run(cmd+['init','--job',str(job),'--topic','plan a video'],capture_output=True,check=True)
+   route=subprocess.run(cmd+['route','--job',str(job)],capture_output=True,text=True,check=True)
+   self.assertEqual(json.loads(route.stdout)['model_route'],'CURRENT_AGENT_HANDOFF')
+   target=Path(d)/'models';r=subprocess.run(cmd+['restore','--job',str(job),'--kind','models','--target',str(target)],capture_output=True,text=True)
+   self.assertEqual(r.returncode,2);self.assertFalse(target.exists())
+ def test_additive_v87_patch_rejects_clobber_and_wrong_head(self):
+  with tempfile.TemporaryDirectory() as d:
+   repo=Path(d)/'repo';repo.mkdir();subprocess.run(['git','-C',str(repo),'init','-q'],check=True)
+   subprocess.run(['git','-C',str(repo),'-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-qm','fixture'],check=True)
+   head=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
+   cmd=[sys.executable,str(HERE/'apply_v87.py'),'--repo',str(repo),'--expected-head']
+   self.assertEqual(subprocess.run(cmd+['0'*40],capture_output=True).returncode,2)
+   self.assertFalse((repo/'integrations').exists())
+   self.assertEqual(subprocess.run(cmd+[head],capture_output=True).returncode,0)
+   self.assertEqual(subprocess.run(cmd+[head],capture_output=True).returncode,2)
  def test_guard_refuses_execution_without_contract(self):
   r=subprocess.run([sys.executable,str(HERE/'chromium_guard.py')],capture_output=True,text=True,env={})
   self.assertNotEqual(r.returncode,0);self.assertIn('BLOCKED',r.stderr)

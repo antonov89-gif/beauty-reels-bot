@@ -1,0 +1,9 @@
+{
+  "version": "6.0.0",
+  "updated": "2026-11-30",
+  "errors": [
+    {"id": "E001", "date": "2026-11-30", "symptom": "git fetch of king branch timed out in Arena", "cause": "large history / slow network", "fix": "Use gh api (trees/contents) for audit instead of full fetch", "status": "worked-around"},
+    {"id": "E002", "date": "2026-11-30", "symptom": "ffmpeg/ffprobe/pytest/PIL missing", "cause": "minimal Arena image", "fix": "stdlib-only scripts + unittest; media checks report NOT VERIFIED", "status": "worked-around"},
+    {"id": "E003", "date": "2026-11-30", "symptom": "AGENTS.md missing on king branch", "cause": "project used CLAUDE.md only", "fix": "Created portable AGENTS.md on arena branch; merge needed", "status": "fixed-on-arena-branch"}
+  ]
+}

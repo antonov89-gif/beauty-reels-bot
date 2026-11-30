@@ -1,0 +1,5 @@
+# V9.5 additive overlay for the existing factory
+
+This is a minimal, add-only copy of the tested V9.4 controller plus its existing V9.2 local voice/reference and V9 base-recovery dependencies. It does not install dependencies, write credentials or replace existing files. It does not include the existing Three.js scene, original editors, graph, models, or runtimes. It is not a full studio migration, has not been tested on the real V8.7 checkout and must not be called compatible until checked there.
+
+An agent that has access to the target checkout can use the original source repository's `apply_v87.py` after independently verifying the target HEAD. It refuses a changed HEAD or an existing `integrations/arena-v95` namespace. Resume from `updates/v9_4_integration/factory.py` within the new namespace; `handoff` + `accept` records a plan, `speech` invokes existing local Kokoro/Whisper, `analyze` and `montage` require independently installed originals. Topic-to-final-video autonomy remains unimplemented. Never call an unverified paid model, publish or run untrusted code without an appropriate sandbox.

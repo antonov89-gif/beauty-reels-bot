@@ -42,3 +42,6 @@ Secrets, API keys, large renders and temp files are NEVER stored here.
 - Merge studio layer into king branch (owner decision), then rebuild graph on merged tree.
 - Install ffmpeg + pytest + Pillow on a host with GPU for full media checks (NOT in Arena).
 - Run one short test scene end-to-end through pipeline gates (needs owner yes for generation).
+
+## V9.5 continuation (2026-11-30)
+V9.4 controller now runs an accepted agent script through existing Kokoro and Whisper with hash-checked resumable stages; no arbitrary scene-to-film integration. Current state is in the additive `v95` field of `SESSION_STATE.json`, open tasks in `memory/global/TASKS.json`, and detailed evidence in `updates/v9_4_integration/QUALITY_REPORT.md` and `SESSION_MEMORY.md`. Earlier notes are historical; do not ask the owner to run terminal commands. The real V8.7 checkout remains inaccessible, so its compatibility is NOT VERIFIED. No paid model calls or GPU used.

@@ -55,5 +55,16 @@
   "freellmapi_server": "native better-sqlite3 unbuildable in sandbox (TLS-blocked prebuild, no Node headers)",
   "rtk_binary": "release-assets.githubusercontent.com not permitted; no cargo/rustc",
   "lipsync": "Whisper weights unreachable (HF TLS EOF)"
+ },
+ "v95": {
+  "status": "PARTIAL",
+  "controller": "updates/v9_4_integration/factory.py",
+  "memory": "updates/v9_4_integration/SESSION_MEMORY.md",
+  "quality_report": "updates/v9_4_integration/QUALITY_REPORT.md",
+  "project_state": "updates/v9_4_integration/PROJECT_STATE.json",
+  "next": "verify permitted free model and real V8.7, then integrate arbitrary planned visuals and editing; do not reinstall verified runtimes",
+  "cross_client_activation": "NOT VERIFIED",
+  "paid_calls": 0,
+  "e2e_verified": false
  }
 }

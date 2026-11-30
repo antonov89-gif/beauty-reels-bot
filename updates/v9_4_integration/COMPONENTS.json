@@ -3,17 +3,96 @@
   "date": "2026-11-30",
   "policy": "Evidence is scoped to described test, not end-to-end integration. No paid calls.",
   "components": [
-    {"name":"V8.7 factory","status":"BLOCKED","evidence":"Original repository access returned 403; no compatibility or safe merge verified."},
-    {"name":"V9/V9.1/V9.2/V9.3","status":"PRESERVED","evidence":"Existing files unchanged; APIs and audiovisual components not universally interchangeable."},
-    {"name":"OpenMontage","status":"FUNCTIONAL_PARTIAL","source":"https://github.com/OpenMontageInc/OpenMontage","revision":"2e003e65fa99a0f329478a2c1cdcf26bc481933a","license":"AGPL-3.0","evidence":"Original provider discovery and VideoStitch cut executed in an isolated ephemeral environment; full autonomous pipeline not verified."},
-    {"name":"HyperFrames","status":"FUNCTIONAL_PARTIAL","source":"https://github.com/heygen-com/hyperframes","version":"0.10.2","license":"Apache-2.0","evidence":"Actual 60-frame local overlay render of existing video, in network namespace; no paid services."},
-    {"name":"Remotion","status":"FUNCTIONAL_CONSTRAINED","version":"4.0.331","license":"Remotion license; eligibility review required","evidence":"12-frame original renderer with dangerous Chromium flags removed via hash-checked wrapper and network namespace; browser OS sandbox disabled. Trusted assets only. No general security certification."},
-    {"name":"Graphify","status":"FUNCTIONAL_PARTIAL","version":"0.9.112","license":"MIT","evidence":"Offline AST graph from sanitized tracked source; documentation, ignored/untracked data, binary assets and one sensitive-pattern file excluded. No semantic graph."},
-    {"name":"Spec Kit","status":"FUNCTIONAL_PARTIAL","version":"1.4.5","evidence":"Original CLI scaffold and Codex templates used for this plan; no agent-driven spec workflow completed."},
-    {"name":"Code Mode","status":"FUNCTIONAL_PARTIAL","source":"https://github.com/cloudflare/agents","version":"0.5.6","license":"MIT","evidence":"Original IframeSandboxExecutor executed a permitted local tool call and blocked fetch in isolated network; production connectors not integrated."},
-    {"name":"RTK","status":"BLOCKED","source":"https://github.com/rtk-ai/rtk","license":"Apache-2.0","evidence":"No verified official binary; GitHub release asset restrictions, no trusted mirror provenance."},
-    {"name":"OpenCode","status":"BLOCKED","version":"1.19.6","license":"MIT","evidence":"Binary version works; no permitted working LLM provider for a genuine agent session."},
-    {"name":"FreeLLMAPI","status":"FUNCTIONAL_PARTIAL","source":"https://github.com/tashfeenahmed/freellmapi","revision":"6a5705a844b689d7138c5ca7891d7233de1fdce6","license":"MIT","evidence":"Original server started in isolated namespace with locally built better-sqlite3, HTTP routes enforce auth. No provider configured, free model availability not verified."},
-    {"name":"Reverse Engineer Video","status":"INTEGRATED_PARTIAL","source":"https://github.com/dotslashsimran/simcraft","license":"MIT","evidence":"Original pinned analyzer drives shot-boundary reference re-edit via original OpenMontage; style and original script synthesis are not automated."}
-  ]
+    {
+      "name": "V8.7 factory",
+      "status": "BLOCKED",
+      "evidence": "Original repository access returned 403; no compatibility or safe merge verified."
+    },
+    {
+      "name": "V9/V9.1/V9.2/V9.3",
+      "status": "PRESERVED",
+      "evidence": "Existing files unchanged; APIs and audiovisual components not universally interchangeable."
+    },
+    {
+      "name": "OpenMontage",
+      "status": "FUNCTIONAL_PARTIAL",
+      "source": "https://github.com/OpenMontageInc/OpenMontage",
+      "revision": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
+      "license": "AGPL-3.0",
+      "evidence": "Original provider discovery and VideoStitch cut executed in an isolated ephemeral environment; full autonomous pipeline not verified."
+    },
+    {
+      "name": "HyperFrames",
+      "status": "FUNCTIONAL_PARTIAL",
+      "source": "https://github.com/heygen-com/hyperframes",
+      "version": "0.10.2",
+      "license": "Apache-2.0",
+      "evidence": "Actual 60-frame local overlay render of existing video, in network namespace; no paid services."
+    },
+    {
+      "name": "Remotion",
+      "status": "FUNCTIONAL_CONSTRAINED",
+      "version": "4.0.331",
+      "license": "Remotion license; eligibility review required",
+      "evidence": "12-frame original renderer with dangerous Chromium flags removed via hash-checked wrapper and network namespace; browser OS sandbox disabled. Trusted assets only. No general security certification."
+    },
+    {
+      "name": "Graphify",
+      "status": "FUNCTIONAL_PARTIAL",
+      "version": "0.9.112",
+      "license": "MIT",
+      "evidence": "Offline AST graph from sanitized tracked source; documentation, ignored/untracked data, binary assets and one sensitive-pattern file excluded. No semantic graph."
+    },
+    {
+      "name": "Spec Kit",
+      "status": "FUNCTIONAL_PARTIAL",
+      "version": "1.4.5",
+      "evidence": "Original CLI scaffold and Codex templates used for this plan; no agent-driven spec workflow completed."
+    },
+    {
+      "name": "Code Mode",
+      "status": "FUNCTIONAL_PARTIAL",
+      "source": "https://github.com/cloudflare/agents",
+      "version": "0.5.6",
+      "license": "MIT",
+      "evidence": "Original IframeSandboxExecutor executed a permitted local tool call and blocked fetch in isolated network; production connectors not integrated."
+    },
+    {
+      "name": "RTK",
+      "status": "BLOCKED",
+      "source": "https://github.com/rtk-ai/rtk",
+      "license": "Apache-2.0",
+      "evidence": "No verified official binary; GitHub release asset restrictions, no trusted mirror provenance."
+    },
+    {
+      "name": "OpenCode",
+      "status": "BLOCKED",
+      "version": "1.19.6",
+      "license": "MIT",
+      "evidence": "Binary version works; no permitted working LLM provider for a genuine agent session."
+    },
+    {
+      "name": "FreeLLMAPI",
+      "status": "FUNCTIONAL_PARTIAL",
+      "source": "https://github.com/tashfeenahmed/freellmapi",
+      "revision": "6a5705a844b689d7138c5ca7891d7233de1fdce6",
+      "license": "MIT",
+      "evidence": "Original server started in isolated namespace with locally built better-sqlite3, HTTP routes enforce auth. No provider configured, free model availability not verified."
+    },
+    {
+      "name": "Reverse Engineer Video",
+      "status": "INTEGRATED_PARTIAL",
+      "source": "https://github.com/dotslashsimran/simcraft",
+      "license": "MIT",
+      "evidence": "Original pinned analyzer drives shot-boundary reference re-edit via original OpenMontage; style and original script synthesis are not automated."
+    }
+  ],
+  "v95_evidence": {
+    "controller": "updates/v9_4_integration/factory.py",
+    "speech": "FUNCTIONAL_PARTIAL: accepted script to Kokoro and Whisper with cache; not scene-to-final pipeline",
+    "recovery": "PARTIAL: three base media packages and pinned model assets restored to separate external directories",
+    "models": "OpenCode catalog labels only; no verified free model or live model request",
+    "v87": "add-only fixture-tested overlay; real checkout inaccessible",
+    "rtk": "BLOCKED: official release asset network restrictions; no token savings measured"
+  }
 }

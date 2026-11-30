@@ -1,1 +1,37 @@
-[]
+[
+  {
+    "id": "v95-model",
+    "title": "Verify an authorized free model and a genuine OpenCode agent workflow",
+    "status": "OPEN",
+    "source": "V9.5",
+    "evidence": "updates/v9_4_integration/QUALITY_REPORT.md"
+  },
+  {
+    "id": "v95-scenes",
+    "title": "Execute arbitrary agent-authored storyboard with original visuals, effects and QC",
+    "status": "OPEN",
+    "source": "V9.5",
+    "evidence": "updates/v9_4_integration/QUALITY_REPORT.md"
+  },
+  {
+    "id": "v95-recovery",
+    "title": "Verify full clean-environment recovery and cross-client continuation",
+    "status": "OPEN",
+    "source": "V9.5",
+    "evidence": "updates/v9_4_integration/QUALITY_REPORT.md"
+  },
+  {
+    "id": "v95-v87",
+    "title": "Check the add-only overlay against the actual accessible V8.7 checkout",
+    "status": "OPEN",
+    "source": "V9.5",
+    "evidence": "updates/v9_4_integration/QUALITY_REPORT.md"
+  },
+  {
+    "id": "v95-rtk",
+    "title": "Obtain verified original RTK and measure token savings",
+    "status": "OPEN",
+    "source": "V9.5",
+    "evidence": "updates/v9_4_integration/QUALITY_REPORT.md"
+  }
+]

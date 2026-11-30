@@ -1,0 +1,15 @@
+{
+  "schema": "v95-additive-overlay/1",
+  "files": {
+    "updates/v9_4_integration/factory.py": "ce4b2b3c3828190b135ab9f379d8101fe4bb18c4196e45cded195d72b042e280",
+    "updates/v9_4_integration/speech_stage.py": "2f7284855402d5e503c1f31651d75414268e14a880af4e3d894b7b1069aef4aa",
+    "updates/v9_4_integration/COMPONENTS.json": "949a52ac451a960d1a032cbbf7ee7512bf5bedb2e58a18719a488be9b4f5ca56",
+    "updates/v9_2_engine/audio.py": "a716fa8adaae9582df0d890c89bdedfdb32eba0ce3c9ce1f4b90c31943448f1f",
+    "updates/v9_2_engine/reference.py": "d99238df9e1f848915baecba85dbc86bd2fa54e312d31ff9331a4b2839f5f078",
+    "updates/v9_2_engine/fetch_models.py": "7c1562316f06f6424ec747b0a2cc6bc9bc5d9b41c074572a67c8f4e90fbaa995",
+    "updates/v9_production/recover.py": "6a01ce98c702b68f149e836f0c5b83725698f99ea31b88faa440158556cf48a3",
+    "updates/v9_4_integration/OVERLAY_README.md": "1d970ba10d8be8c0c1477afafe84f410061469d0bc7b5abbc7f3e9955eea3733"
+  },
+  "status": "V8.7 compatibility NOT VERIFIED; verify HEAD and preserve existing files",
+  "note": "If the existing task-classifier is unavailable, routing safely falls back to unclassified agent handoff; no model call or paid fallback."
+}
