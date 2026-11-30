@@ -553,7 +553,10 @@ jobs:
         run: |
           set -euo pipefail
           [ "$STATE" = Available ] || exit 1
-          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-export-report.py)"
+          if ! output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-export-report.py)"; then
+            case "$output" in export_error=size|export_error=rows|export_error=schema|export_error=model|export_error=content|export_error=number|export_error=other) echo "::error::$output";; *) echo '::error::Report inspection failed';; esac
+            exit 1
+          fi
           [[ "$output" =~ ^validated_report_base64=[A-Za-z0-9+/=]+$ ]] || { echo '::error::Report did not pass strict validation'; exit 1; }
           echo "::notice title=Validated local report::$output"
 
