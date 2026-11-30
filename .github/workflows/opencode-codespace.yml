@@ -547,7 +547,13 @@ jobs:
           timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))'" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/voice-key" -out "$RUNNER_TEMP/voice.enc"
           [ "$(wc -c < "$RUNNER_TEMP/voice.enc")" -le 45000 ] || { echo '::error::Encrypted review output exceeds safe limit'; exit 1; }
           echo "::notice title=Voice review encrypted key::$(base64 -w0 "$RUNNER_TEMP/voice-key.enc")"
-          echo "::notice title=Voice review encrypted source::$(base64 -w0 "$RUNNER_TEMP/voice.enc")"
+          index=0
+          while IFS= read -r part; do
+            printf -v label 'Voice review part %03d' "$index"
+            echo "::notice title=$label::$part"
+            index=$((index+1))
+          done < <(base64 -w0 "$RUNNER_TEMP/voice.enc" | fold -w 3000)
+          echo "::notice title=Voice review part count::$index"
 
       - name: Inspect Voice Director interface without execution
         if: ${{ env.ACTION == 'voice-director-inspect' }}
