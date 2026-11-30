@@ -125,12 +125,19 @@ if [ "$PW_CHANGED" -eq 0 ] && [ "$FORCE_RESTART" -eq 0 ] && health_json auth; th
 fi
 
 # --- запуск ------------------------------------------------------------------
+# Never replace a working server or silently fall back to HOME when the configured
+# project directory is missing. Investigate the actual factory before retrying.
+TARGET_DIR="${OPENCODE_PROJECT_DIR:-$PROJECT_DIR_DEFAULT}"
+if [ ! -d "$TARGET_DIR" ]; then
+  echo "ERROR: configured project directory does not exist; refusing restart" >&2
+  exit 1
+fi
+cd "$TARGET_DIR" || { echo "ERROR: cannot enter project directory; refusing restart" >&2; exit 1; }
 # Останавливаем только процессы сервера (данные и сессии не трогаются)
 # Якорь ^ — совпадает только с процессом сервера, а не с оболочкой, в которой выполняется скрипт
 pkill -f "^[^ ]*opencode serve --hostname" 2>/dev/null || true
 sleep 1
 
-cd "${OPENCODE_PROJECT_DIR:-$PROJECT_DIR_DEFAULT}" 2>/dev/null || cd "$HOME"
 save_env
 
 echo "Запуск: $BIN serve --hostname $HOST --port $PORT (каталог: $PWD)"
