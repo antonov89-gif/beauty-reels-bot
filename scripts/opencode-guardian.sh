@@ -54,8 +54,11 @@ if [ -n "$PASSWORD_FILE" ]; then
   [ -f "$PASSWORD_FILE" ] || { echo "Файл пароля не найден: $PASSWORD_FILE" >&2; exit 2; }
   NEW_PW="$(head -n1 "$PASSWORD_FILE" | tr -d '\r')"
   [ -n "$NEW_PW" ] || { echo "Файл пароля пуст" >&2; exit 2; }
-  if [ "${OPENCODE_SERVER_PASSWORD:-}" != "$NEW_PW" ]; then PW_CHANGED=1; fi
-  OPENCODE_SERVER_PASSWORD="$NEW_PW"
+  if [ -z "${OPENCODE_SERVER_PASSWORD:-}" ] || [ "$OPENCODE_SERVER_PASSWORD" != "$NEW_PW" ]; then
+    unset NEW_PW
+    echo "ERROR: supplied password differs from stored credentials; refusing rotation" >&2
+    exit 1
+  fi
   unset NEW_PW
 elif [ -n "${OPENCODE_SERVER_PASSWORD:-}" ]; then
   : # пароль из окружения (например, передан вызывающим шагом)
