@@ -69,3 +69,27 @@ for hist in ('.bash_history','.zsh_history'):
         for item in ('freellmapi','openmontage','hyperframes','antigravity'):
             print(hist[1:].replace('.','_')+'_'+item+'_mentioned='+str(item in data))
     except OSError:pass
+
+if len(free_trees)==1:
+    p=free_trees[0]
+    for label,path in {'home_root':'freellmapi','home_apps':'apps/freellmapi','home_tmp':'tmp/freellmapi','home_opt':'opt/freellmapi','home_repos':'repos/freellmapi','home_services':'services/freellmapi'}.items():
+        print('freeapi_at_'+label+'='+str(p == os.path.join(home,path)))
+    data=os.path.join(p,'server','data')
+    try:
+        entries=os.listdir(data)
+        print('freeapi_data_entries='+str(len(entries)))
+        print('freeapi_sqlite_file_count='+str(sum(1 for x in entries if x.endswith(('.db','.sqlite','.sqlite3')))))
+        print('freeapi_wal_count='+str(sum(1 for x in entries if x.endswith('-wal'))))
+    except OSError:print('freeapi_data_readable=False')
+for label,relative in {'json':'.config/opencode/opencode.json','jsonc':'.config/opencode/opencode.jsonc','mcp_json':'.mcp.json'}.items():
+    path=os.path.join(home,relative)
+    try:
+        with open(path,encoding='utf8',errors='replace') as f: text=f.read(1000000).lower()
+        for marker in ('antigravity','gemini','google','freellmapi'):
+            print('config_'+label+'_'+marker+'_mentioned='+str(marker in text))
+    except OSError:pass
+try:
+    r=subprocess.run(['crontab','-l'],capture_output=True,text=True,timeout=4)
+    for marker in ('opencode-guardian','freellmapi'):
+        print('cron_'+marker.replace('-','_')+'_mentioned='+str(marker in r.stdout.lower()))
+except Exception:print('cron_check_available=False')
