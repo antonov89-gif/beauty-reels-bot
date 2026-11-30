@@ -75,3 +75,6 @@ try:
  out('watchdog_hook_present','# >>> opencode-safe-watchdog >>>' in (H/'.bashrc').read_text(errors='replace'))
  out('watchdog_log_exists',(H/'.opencode-safe-watchdog.log').is_file())
 except OSError:pass
+try:
+ out('network_namespace_isolation_available',subprocess.run(['unshare','--net','true'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5).returncode==0)
+except Exception:out('network_namespace_isolation_available',False)
