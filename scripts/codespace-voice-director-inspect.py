@@ -35,8 +35,9 @@ for name in ('kokoro','piper','elevenlabs','whisper','argparse','requests','subp
  emit('source_mentions_'+name,name in raw.decode('utf8','replace').lower())
 emit('python_uses_codespace_python',str(Path(sys.executable).resolve()).startswith('/home/codespace/'))
 emit('python_executable_b64',base64.b64encode(sys.executable.encode()).decode().replace('+','-').replace('/','_').rstrip('='))
-for name in ('numpy','soundfile','kokoro_onnx','onnxruntime','espeakng_loader'):
- emit('python_has_'+name,importlib.util.find_spec(name) is not None)
+for name in ('numpy','soundfile','kokoro_onnx','onnxruntime','espeakng_loader','typing_extensions'):
+ found=importlib.util.find_spec(name);emit('python_has_'+name,found is not None)
+ if name=='typing_extensions' and found and found.origin:emit('typing_origin_b64',base64.urlsafe_b64encode(found.origin.encode()).decode().rstrip('='))
 for name,p in {'kokoro_model':Path('/tmp/opencode/models/kokoro/model.onnx'),'kokoro_voices':Path('/tmp/opencode/models/kokoro/voices-v1.0.bin'),'piper_binary':Path('/home/codespace/.python/current/bin/piper'),'piper_amy':Path('/tmp/opencode/models/voices/en_US-amy-medium.onnx'),'voice_lock':root/'assets/voice_director.lock'}.items():
  emit(name+'_present',p.is_file() and not p.is_symlink())
 if doc.is_file() and not doc.is_symlink():
