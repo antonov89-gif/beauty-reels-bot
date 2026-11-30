@@ -79,10 +79,16 @@ try:
         emit('target_config_has_no_api_key','apiKey' not in cprovider.get('options',{}))
         emit('target_exact_model_list',set(cprovider.get('models',{}))=={'nvidia/nemotron-3.5-super-vl:free'})
         emit('configured_plugin_count',len(cfg.get('plugin',[])) if isinstance(cfg.get('plugin',[]),list) else 'unknown')
+        pspec=' '.join(x.lower() for x in cfg.get('plugin',[]) if isinstance(x,str)) if isinstance(cfg.get('plugin',[]),list) else ''
+        for label in ('antigravity','auth','kilo','kimi','freellm'):
+            emit('plugin_mentions_'+label,label in pspec)
         ps,_,_,pb=req(4096,'/provider?directory='+quote('/workspaces/codespaces-blank',safe=''))
         try:
-            registry=json.loads(pb); rows=registry.get('all',[]); found=next((x for x in rows if x.get('id')=='kilo-anon-nvidia'),None)
-            emit('provider_http_status',ps);emit('provider_registered',bool(found));emit('provider_model_registered',bool(found) and 'nvidia/nemotron-3.5-super-vl:free' in found.get('models',{}));emit('provider_connected', 'kilo-anon-nvidia' in registry.get('connected',[]))
+            registry=json.loads(pb);emit('provider_http_status',ps);emit('provider_result_is_dict',isinstance(registry,dict));emit('provider_result_is_list',isinstance(registry,list))
+            rows=registry.get('all',[]) if isinstance(registry,dict) else registry
+            emit('provider_all_is_list',isinstance(rows,list));emit('provider_all_is_dict',isinstance(rows,dict))
+            found=next((x for x in rows if isinstance(x,dict) and x.get('id')=='kilo-anon-nvidia'),None) if isinstance(rows,list) else (rows.get('kilo-anon-nvidia') if isinstance(rows,dict) else None)
+            emit('provider_registered',bool(found));emit('provider_model_registered',isinstance(found,dict) and 'nvidia/nemotron-3.5-super-vl:free' in found.get('models',{}));emit('provider_connected',isinstance(registry,dict) and 'kilo-anon-nvidia' in registry.get('connected',[]))
         except (ValueError,AttributeError,TypeError):emit('provider_registry_parse','unavailable')
         bs,_,_,bb=req(4096,'/config?directory='+quote('/workspaces/codespaces-blank',safe=''))
         try:
