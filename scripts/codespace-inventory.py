@@ -116,7 +116,9 @@ if len(free_trees)==1:
               'available_openrouter_free_models':"SELECT count(*) FROM models WHERE platform='openrouter' AND model_id LIKE '%:free' AND lower(model_id) NOT LIKE '%kimi%'",
               'openrouter_total_keys':"SELECT count(*) FROM api_keys WHERE platform='openrouter'",
               'google_total_keys':"SELECT count(*) FROM api_keys WHERE platform='google'",
-              'kilo_total_keys':"SELECT count(*) FROM api_keys WHERE platform='kilo'"
+              'kilo_total_keys':"SELECT count(*) FROM api_keys WHERE platform='kilo'",
+              'kilo_tested_model_rows':"SELECT count(*) FROM models WHERE platform='kilo' AND model_id='nvidia/nemotron-3.5-super-vl:free'",
+              'kilo_keys_without_base_override':"SELECT count(*) FROM api_keys WHERE platform='kilo' AND base_url IS NULL"
             }.items():
                 try:print('freeapi_'+label+'='+str(db.execute(query).fetchone()[0]))
                 except sqlite3.Error:print('freeapi_'+label+'=Unknown')

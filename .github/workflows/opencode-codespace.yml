@@ -193,6 +193,10 @@ jobs:
           report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9]+$ ]] || { echo '::error::Unexpected inventory output'; exit 1; }
+            if (( ${#report} + ${#line} > 2600 )); then
+              echo "::notice title=Codespace inventory::$report"
+              report=""
+            fi
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Codespace inventory::$report"
