@@ -42,3 +42,11 @@ try:
   emit('row_'+str(i)+'_error_present',bool(row.get('error')))
   q=row.get('quality_signals');emit('row_'+str(i)+'_quality_signal_count',len(q) if isinstance(q,(dict,list)) else 0)
 except Exception:pass
+try:
+ for i,row in enumerate(rows):
+  q=row.get('quality_signals') if isinstance(row,dict) else None
+  emit('row_'+str(i)+'_quality_type',type(q).__name__)
+  if isinstance(q,(int,float,bool)):emit('row_'+str(i)+'_quality_scalar',q)
+  if isinstance(q,str):
+   emit('row_'+str(i)+'_quality_empty',not bool(q));emit('row_'+str(i)+'_quality_string_length',len(q))
+except Exception:pass
