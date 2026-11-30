@@ -4,9 +4,10 @@
 # для GitHub Codespace "special halibut".
 #
 # Что делает:
-#   1) читает/создаёт файл пароля ~/.config/opencode-server.env (chmod 600);
-#   2) если сервер здоров и пароль не менялся — выходит (ничего не перезапускает);
-#   3) иначе запускает `opencode serve` с Basic auth и проверяет результат.
+#   1) читает существующий файл пароля, не создавая и не меняя пароль;
+#   2) при здоровом сервере выходит; занятый порт никогда не освобождает силой;
+#   3) при подтверждённом свободном порте, отсутствии конфликтующей работы и
+#      в пределах лимита запусков запускает `opencode serve` с Basic auth.
 #
 # Гарантии сохранности: скрипт НЕ удаляет и НЕ изменяет сессии, модели, Skills,
 # MCP и проекты (они лежат в ~/.config/opencode и ~/.local/share/opencode).
@@ -18,8 +19,8 @@
 #
 # Использование:
 #   opencode-guardian.sh                        # обычный запуск/проверка
-#   opencode-guardian.sh --password-file FILE   # сменить пароль на первую строку FILE
-#   opencode-guardian.sh --force-restart        # перезапустить даже здоровый сервер
+#   opencode-guardian.sh --password-file FILE   # verify the existing password; never rotate
+#   opencode-guardian.sh --force-restart        # never replaces a running server
 # =============================================================================
 set -euo pipefail
 

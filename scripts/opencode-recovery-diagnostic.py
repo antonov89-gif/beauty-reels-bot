@@ -50,14 +50,22 @@ try:
  if log.is_symlink() or not log.is_file():raise OSError()
  with log.open('rb') as f:
   f.seek(0,2);size=f.tell();f.seek(max(0,size-2000000));text=f.read().decode('utf8','replace')
- put('server_log_available',True);put('server_log_tail_truncated',size>2000000)
+ put('server_log_available',True);put('server_log_tail_truncated',size>2000000);put('server_log_age_seconds',max(0,int(time.time()-log.stat().st_mtime)))
  for k,p in patterns.items():put('server_log_'+k+'_matches',len(re.findall(p,text,re.I)))
 except OSError:put('server_log_available',False)
 try:
- r=subprocess.run(['journalctl','-k','--since','24 hours ago','--no-pager','-q'],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8)
+ r=subprocess.run(['journalctl','-k','--since','24 hours ago','--lines=2000','--no-pager','-q'],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8)
  put('kernel_journal_available',r.returncode==0)
  if r.returncode==0:
+  put('kernel_journal_lines',len(r.stdout.splitlines()))
   for k,p in {'oom':patterns['oom'],'tunnel':patterns['tunnel']}.items():put('kernel_journal_'+k+'_matches',len(re.findall(p,r.stdout,re.I)))
 except (OSError,subprocess.TimeoutExpired):put('kernel_journal_available',False)
+try:
+ r=subprocess.run(['journalctl','--user','--since','24 hours ago','--lines=2000','--no-pager','-q'],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8)
+ put('user_journal_available',r.returncode==0)
+ if r.returncode==0:
+  put('user_journal_lines',len(r.stdout.splitlines()))
+  put('user_journal_tunnel_matches',len(re.findall(patterns['tunnel'],r.stdout,re.I)))
+except (OSError,subprocess.TimeoutExpired):put('user_journal_available',False)
 put('diagnostic_scope','counts_only_no_root_cause_claim')
 for k,v in result.items():print(f'{k}={v}',flush=True)

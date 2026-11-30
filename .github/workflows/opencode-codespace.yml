@@ -42,6 +42,7 @@ on:
           - startup-inventory
           - guardian-check
           - opencode-recovery-diagnostic
+          - opencode-recovery-resources
           - opencode-port-recover
           - opencode-forwarded-api-test
           - disable-login-watchdog
@@ -435,6 +436,21 @@ jobs:
           bash scripts/codespace-control.sh port-recover-private 4096
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
           echo '::notice title=OpenCode port recovery::private_registration=PASS%0Aserver_restart=NOT_ATTEMPTED'
+
+      - name: Inspect bounded OpenCode resource and tunnel log metadata
+        if: ${{ env.ACTION == 'opencode-recovery-resources' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/opencode-recovery-diagnostic.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._/-]+$ ]] || exit 1
+            report="${report}${line}%0A"
+            if (( ${#report} > 2200 )); then echo "::notice title=Resource and log metadata::$report"; report=""; fi
+          done <<< "$output"
+          [ -z "$report" ] || echo "::notice title=Resource and log metadata::$report"
 
       - name: Diagnose resources and test local authenticated OpenCode without LLM
         if: ${{ env.ACTION == 'opencode-recovery-diagnostic' }}
