@@ -54,6 +54,7 @@ on:
           - other-free-tests
           - route-proof
           - startup-inventory
+          - guardian-check
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -296,6 +297,17 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Startup inventory::$report"
+
+      - name: Check watchdog against existing running server without changing it
+        if: ${{ env.ACTION == 'guardian-check' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 - --check' < scripts/opencode-guardian-safe.py)"
+          [[ "$output" = 'healthy_existing_server_preserved' ]] || { echo '::error::Guardian check failed'; exit 1; }
+          echo "::notice title=Non-destructive guardian check::$output"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
