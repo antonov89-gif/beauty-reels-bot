@@ -76,6 +76,7 @@ on:
           - agy-credits-preflight
           - agy-settings-validation
           - agy-usage-check
+          - agy-gemini-free-test
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
@@ -894,6 +895,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Antigravity no-credit quota check::$report"
+
+      - name: Test explicitly selected Gemini models with credits disabled
+        if: ${{ env.ACTION == 'agy-gemini-free-test' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 165 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-agy-gemini-free-test.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Antigravity Gemini no-credit test::$report"
 
       - name: List explicit zero-priced anonymous model candidates
         if: ${{ env.ACTION == 'free-catalog' }}
