@@ -1,10 +1,10 @@
 {
-  "version": "8.1.0",
+  "version": "8.2.0",
   "deterministic": true,
   "mode": "report",
   "summary": {
-    "present": 9,
-    "missing": 4
+    "present": 12,
+    "missing": 3
   },
   "components": [
     {
@@ -87,13 +87,27 @@
     {
       "id": "hyperframes-2d-3d",
       "owner": "kimi",
-      "present": false,
-      "verify_rc": 1,
-      "verify_out": "NOT FOUND"
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "[PosixPath('vendor/openmontage/.agents/skills/hyperframes-animation')]"
     },
     {
       "id": "mcp-authorizations",
       "owner": "kimi",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": ""
+    },
+    {
+      "id": "openmontage",
+      "owner": "external-upstream",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": ""
+    },
+    {
+      "id": "integration-registry",
+      "owner": "arena",
       "present": true,
       "verify_rc": 0,
       "verify_out": ""

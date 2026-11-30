@@ -29,6 +29,13 @@
       "checks": "48 unittest PASS (deterministic); simulated Kimi factory via local package AND codeload bootstrap: apply rc=0, 48/48 OK; verify.sh 15 PASS/0 FAIL; idempotent; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skills preserved; secret scan clean",
       "result": "TRANSFER MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
       "paid_spend": 0
+    },
+    {
+      "date": "2026-11-30",
+      "item": "V8.2 six-tool integration (Spec Kit, Graphify, Reverse Engineer Video, OpenMontage, Code Mode, FreeLLMAPI)",
+      "checks": "71 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities); upstream contracts 1508 passed/5 env-failed/11 skipped; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; SHA-256 drift detection caught 5 edited files; secret scan clean; 0 reinstalls; 0 paid spend",
+      "result": "INTEGRATED AND TESTED (factory-only components remain NOT VERIFIED: repo 403)",
+      "paid_spend": 0
     }
   ]
 }

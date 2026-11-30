@@ -2,11 +2,11 @@
   "version": "8.1.0",
   "generated_by": "scripts/studio/skill_union.py",
   "counts": {
-    "domains": 14,
-    "arena_skills": 20,
+    "domains": 16,
+    "arena_skills": 22,
     "king_skills": 33,
     "foreign_base_skills": 0,
-    "unique_in_union": 51
+    "unique_in_union": 53
   },
   "foreign_base_skills": [],
   "uncovered": [],
@@ -288,6 +288,24 @@
           "action": "merged-into-canonical (no duplicate registry entry)"
         }
       ]
+    },
+    "production-engine": {
+      "canonical": {
+        "name": "video-production-system",
+        "source": "arena",
+        "path": ".agents/skills/video-production-system/SKILL.md",
+        "description": "OpenMontage production engine (original upstream, AGPL-3.0) — 13 pipelines, 27 tool capabilities, HyperFrames bridge."
+      },
+      "merged_duplicates": []
+    },
+    "tool-integration": {
+      "canonical": {
+        "name": "tool-integration",
+        "source": "arena",
+        "path": ".agents/skills/tool-integration/SKILL.md",
+        "description": "Tool provenance, integration check and recovery without reinstall — versions, licenses, deps, no duplicates."
+      },
+      "merged_duplicates": []
     },
     "engineering": {
       "canonical": {

@@ -78,7 +78,22 @@ def restore(comp: dict, allow_install: bool) -> dict:
             if rc == 0:
                 return {"id": cid, "action": "PATCH_AVAILABLE", "source": str(p),
                         "manual": f"git apply --3way {p}"}
-    # 4) pinned install
+    # 4) upstream fetch script (pinned commit) — for external trees such as OpenMontage
+    fetch = comp.get("fetch")
+    if fetch:
+        fp = ROOT / fetch
+        if fp.exists():
+            if not allow_install:
+                return {"id": cid, "action": "FETCH_AVAILABLE", "source": fetch,
+                        "manual": f"bash {fetch}",
+                        "hint": "re-run with --allow-install to fetch the pinned upstream tree"}
+            rc, out = run(["bash", fetch], timeout=900)
+            after = detect(comp)
+            return {"id": cid, "action": "FETCHED" if after["present"] else "FAILED",
+                    "fetch_rc": rc, "fetch_out": out[-300:], "verify_after": after["present"],
+                    "post_install": comp.get("post_install"),
+                    "note": "AGPL/upstream tree fetched at the pinned commit; nothing was rebuilt from scratch"}
+    # 5) pinned install
     if allow_install:
         rc, out = run(comp.get("install") or [], timeout=600)
         after = detect(comp)

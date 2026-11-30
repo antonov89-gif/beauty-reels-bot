@@ -1,5 +1,5 @@
 {
-  "version": "8.1.0",
+  "version": "8.2.0",
   "updated": "2026-11-30",
   "canonical_dir": ".agents/skills",
   "claude_dir": ".claude/skills",
@@ -237,5 +237,8 @@
   },
   "union": "SKILL_UNION.json (14 domains, 51 unique skills)",
   "autoactivation": "AUTOACTIVATE.json + SESSION_START.md + .claude/hooks/session_start.py",
-  "recovery": "COMPONENT_MANIFEST.json + scripts/studio/recover.py (no full reinstall)"
+  "recovery": "COMPONENT_MANIFEST.json + scripts/studio/recover.py (no full reinstall)",
+  "tool_integration": "TOOL_INTEGRATION.json + scripts/studio/integration.py (six tools + Kimi components, 0 reinstalls)",
+  "production_engine": "OpenMontage AGPL-3.0 pinned 2e003e6 in vendor/openmontage (gitignored) via scripts/studio/openmontage.py",
+  "joint_check": "scripts/studio/system_check.py (12-stage end-to-end on real media + token economy)"
 }

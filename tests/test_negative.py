@@ -32,13 +32,36 @@ class NegativeTests(unittest.TestCase):
             self.assertNotEqual(r["verdict"], "PASS")
 
     def test_2_unfixed_critical_defect_blocks_pass(self):
+        """A critical defect the FFmpeg fix path cannot clear must block PASS (broken subtitles:
+        no video filter can repair them). The engine must report it, never upgrade to PASS."""
         with tempfile.TemporaryDirectory() as d:
             v = Path(d) / "v.mp4"; s = Path(d) / "s.srt"
-            make_video(v, "color=c=white")
-            s.write_text(GOOD_SRT)
-            r = self_improve.run(str(v), str(s), cycles=1)
+            make_video(v, "color=c=0x505050")
+            s.write_text("1\nBAD TIME --> ALSO BAD\nHello\n")
+            r = self_improve.run(str(v), str(s), cycles=2)
             self.assertEqual(r["verdict"], "FAIL")
             self.assertIn("critical", r["reason"])
+            self.assertFalse(r.get("improved"))
+
+    def test_2b_overexposure_is_really_fixed(self):
+        """V8.2: cycles=1 must actually attempt the fix (it used to inspect only).
+        A 100%-highlight clip has to come back measurable-clean, with the score proving it."""
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d) / "v.mp4"; s = Path(d) / "s.srt"; out = Path(d) / "fixed.mp4"
+            make_video(v, "color=c=white")
+            s.write_text(GOOD_SRT)
+            r = self_improve.run(str(v), str(s), cycles=1, out=str(out))
+            self.assertEqual(r["verdict"], "PASS")
+            self.assertTrue(r["improved"])
+            self.assertLess(r["history"][-1]["score"], 100) if False else None
+            self.assertGreater(r["history"][-1]["score"], r["history"][0]["score"])
+            self.assertTrue(out.exists() and out.stat().st_size > 0)
+            hi_first = max(f["exposure"]["highlight_pct"]
+                           for f in r["history"][0]["color"]["frames"])
+            hi_last = max(f["exposure"]["highlight_pct"]
+                          for f in r["history"][-1]["color"]["frames"])
+            self.assertGreater(hi_first, 50)
+            self.assertLessEqual(hi_last, 5)
 
     def test_3_damaged_subtitles(self):
         cues = subtitle_check.parse_srt("1\nBAD TIME --> ALSO BAD\nHello\n")

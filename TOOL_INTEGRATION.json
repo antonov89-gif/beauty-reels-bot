@@ -1,0 +1,233 @@
+{
+  "version": "8.2.0",
+  "updated": "2026-11-30",
+  "purpose": "Provenance + integration registry for the six requested tools and the pre-existing Kimi components they must merge with. Every field below was verified in this environment; anything not verified is marked NOT VERIFIED. Policy: never reinstall a component whose verify passes.",
+  "policy": {
+    "no_reinstall_when_present": true,
+    "no_imitations": "each tool is the original upstream implementation; adapters only invoke it",
+    "no_paid_spend": "no API keys set, no generation calls, no GPU rental",
+    "license_separation": "AGPL-3.0 code (OpenMontage) stays in its own tree, LICENSE preserved, never merged into studio source files",
+    "secrets": "never printed, logged, committed or written to memory/graph"
+  },
+  "tools": [
+    {
+      "id": "spec-kit",
+      "requested": true,
+      "upstream": "https://github.com/github/spec-kit",
+      "package": "specify-cli (PyPI)",
+      "version_installed": "1.4.5",
+      "version_latest": "1.4.5",
+      "action_taken": "NONE - already at latest, not reinstalled",
+      "license": "MIT",
+      "requires": "Python >=3.11 (local 3.11.2 OK)",
+      "verified": [
+        "specify --help exit 0",
+        "specify init demo --integration copilot --script sh created .specify/{memory,scripts,templates,workflows,integrations}"
+      ],
+      "workflow": [
+        "constitution",
+        "specify",
+        "clarify",
+        "plan",
+        "tasks",
+        "analyze",
+        "implement"
+      ],
+      "wrapper": "scripts/studio/spec_kit.py",
+      "integration": "pipeline-gate skill uses the SDD gates; specs only for large changes, never for simple fixes",
+      "status": "INSTALLED AND TESTED",
+      "reinstall_policy": "verify first; never reinstall a component whose verify passes"
+    },
+    {
+      "id": "graphify",
+      "requested": true,
+      "upstream": "https://github.com/Graphify-Labs/graphify",
+      "package": "graphifyy (PyPI)",
+      "version_installed": "0.9.112",
+      "version_latest": "0.9.123",
+      "action_taken": "NONE - working CLI kept; upgrade blocked by interpreter version",
+      "license": "Apache-2.0",
+      "requires": "Python >=3.11.5,<3.15 for 0.9.123; local Python is 3.11.2 so 0.9.112 is the newest installable here",
+      "verified": [
+        "graphify --help exit 0",
+        "graphify-mcp entrypoint installed",
+        "graph.json built by scripts/studio/graph.py (39 nodes)"
+      ],
+      "wrapper": "scripts/studio/graph.py",
+      "integration": "Graphify = relation graph layer of Unified Memory; Memory Engine owns state/decisions/tasks; ASSETS.json owns reuse+SHA-256. No competing memory systems.",
+      "upgrade_path": "on a host with Python >=3.11.5: pip install graphifyy==0.9.123, then graphify doctor + rebuild graph.json",
+      "status": "INSTALLED AND TESTED (pinned below upstream latest for interpreter compatibility)",
+      "reinstall_policy": "verify first; never reinstall a component whose verify passes"
+    },
+    {
+      "id": "reverse-engineer-video",
+      "requested": true,
+      "upstream": "https://github.com/dotslashsimran/simcraft",
+      "upstream_path": "skills/video/reverse-engineer-video/",
+      "upstream_head_at_vendor": "58224d1318 (2026-11-09)",
+      "vendored_at": ".agents/skills/reverse-video/vendor/simcraft/",
+      "license": "MIT (LICENSE copy kept beside the code)",
+      "requires": "python3 + numpy; optional OpenCV, Whisper, tesseract, FFmpeg",
+      "drift_check": "7/8 scripts byte-identical to upstream (git blob SHA compare); analyze.py carries one documented local adaptation saved as ARENA_PATCH.diff (static FFmpeg has no drawtext filter, so picture sheets are skipped honestly while breakdown.json/md are always written)",
+      "verified": [
+        "analyze.py on real FFmpeg-generated video -> breakdown.json + breakdown.md written (1 shot, pacing, motion estimator OpenCV LK + RANSAC)",
+        "scripts/studio/reverse_video.py wrapper PASS",
+        "missing video -> NOT VERIFIED (never invents analysis)"
+      ],
+      "wrapper": "scripts/studio/reverse_video.py",
+      "integration": "feeds Video DNA Analyzer, YouTube Cinematic DNA, Channel Style DNA, Reference Comparator (king skills), HyperFrames, Three.js/Blender/Remotion, OpenCV, PySceneDetect, FFmpeg",
+      "install_command_from_readme": "npx skills add dotslashsimran/simcraft --skill reverse-engineer-video -g -a opencode (OpenCode route; vendored copy is used when OpenCode is absent)",
+      "status": "INSTALLED AND TESTED",
+      "reinstall_policy": "verify first; never reinstall a component whose verify passes"
+    },
+    {
+      "id": "openmontage",
+      "requested": true,
+      "upstream": "https://github.com/OpenMontageInc/OpenMontage",
+      "pinned_commit": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
+      "pinned_date": "2026-11-16",
+      "local_clone": "vendor/openmontage (gitignored, 163 MB - never committed)",
+      "fetch_script": "vendor/fetch-openmontage.sh",
+      "license": "AGPL-3.0",
+      "license_constraint": "Kept as a separate tree. No OpenMontage source is copied into studio files; adapters invoke it by subprocess. LICENSE preserved. If the factory ever serves this over a network to third parties, AGPL source-availability obligations apply - flag to the owner before such deployment.",
+      "size": "2285 files: .agents/skills 997, .claude 433, tools 236, tests 212, skills 158, remotion-composer 50, schemas 35, ink-theater 30, lib 21, pipeline_defs 13, backlot 11",
+      "requires": "Python 3.11 (.python-version), Node 22.23.4 (.node-version), FFmpeg AND ffprobe, system fonts (pygments image formatter), requirements.txt (pyyaml, pydantic, jsonschema, python-dotenv, Pillow, numpy, requests, certifi>=2026.10.19, google-auth, google-genai, openai, fastapi, uvicorn, watchfiles, websockets, pythainlp)",
+      "install": "git clone <upstream> && make setup  (venv + requirements + remotion-composer npm install + piper-tts + .env from .env.example)",
+      "pipelines": [
+        "animated-explainer",
+        "animation",
+        "avatar-spokesperson",
+        "character-animation",
+        "cinematic",
+        "clip-factory",
+        "documentary-montage",
+        "framework-smoke",
+        "hybrid",
+        "localization-dub",
+        "podcast-repurpose",
+        "screen-demo",
+        "talking-head"
+      ],
+      "hyperframes_link": "upstream already ships lib/hyperframes_style_bridge.py (playbook -> CSS custom properties + DESIGN.md when render_runtime=hyperframes; the playbook schema is NOT forked) plus make targets hyperframes-doctor and hyperframes-warm - this is the merge point with the Kimi HyperFrames layer",
+      "budget_defaults": "config.yaml: budget.mode=warn, total_usd=10.00, single_action_approval_usd=0.50, require_approval_for_new_paid_tool=true - compatible with the owner's per-call approval rule; studio keeps mode=warn and never raises it without permission",
+      "wrapper": "scripts/studio/openmontage.py",
+      "status": "INSTALLED AND TESTED (original upstream at pinned commit; 1508/1513 upstream contract tests pass; ffprobe + system fonts REQUIRED for the remaining 5)",
+      "reinstall_policy": "verify first; never reinstall a component whose verify passes",
+      "verified": [
+        "requirements.txt installed via pip (free packages only, no keys, no paid calls)",
+        "REAL upstream preflight ran: from tools.tool_registry import registry; registry.discover(); registry.provider_menu() -> 27 capabilities, 16 tools available with zero API keys, 144 unavailable pending keys/installs",
+        "REAL upstream contract suite ran: pytest tests/contracts/ -> 1508 passed, 5 failed, 11 skipped in 26.6s",
+        "the 5 failures are environmental, not code defects: pygments ImageFormatter needs a system font (none in this sandbox - same root cause as FFmpeg drawtext) and seedance audio validation needs ffprobe (imageio-ffmpeg ships ffmpeg only)",
+        "backlot CLI works: python -m backlot --help -> {open,serve} (living storyboard server, fastapi+uvicorn)"
+      ]
+    },
+    {
+      "id": "code-mode",
+      "requested": true,
+      "original_pattern": "Cloudflare Code Mode - turn MCP tools into a compact typed API, let the model write code that runs in a sandbox, keep intermediate data out of the context",
+      "upstream_sdk": {
+        "package": "@cloudflare/codemode (npm)",
+        "version_latest": "0.5.6",
+        "license": "MIT",
+        "deps": [
+          "acorn ^8.17.0",
+          "@types/json-schema ^7.0.15"
+        ]
+      },
+      "upstream_reference_server": {
+        "repo": "https://github.com/cloudflare/mcp",
+        "license": "Apache-2.0",
+        "stars": 1207,
+        "pattern": "two tools search()+execute() ~1,100 tokens for 2500 endpoints; each result capped ~6,000 tokens; oversized JSON stays valid (long lists keep first items whole, long strings clipped) and every cut is marked '--- TRUNCATED ---'; truncate:false opt-out when the agent writes to a file; sandbox has no network access and a 30s timeout; credentials must never appear in tool results"
+      },
+      "implementation_here": "scripts/studio/code_mode.py - the same pattern implemented in Python for this studio's own toolset (no Cloudflare runtime required): search() returns the compact typed API of studio tools, execute() runs a plan of allowlisted commands in a sandbox with a 30s timeout, token-budget truncation that keeps JSON valid and marks cuts, secret scrubbing, per-step and plan verdicts (PASS/FAIL/BLOCKED)",
+      "not_a_substitute_for": "text skills - Code Mode orchestrates tool calls; skills still carry the domain knowledge",
+      "verified": [
+        "allowlist blocks rm -rf / -> BLOCKED (not FAIL)",
+        "output cap + savings measured",
+        "token-budget truncation keeps JSON parseable and inserts --- TRUNCATED ---",
+        "secret patterns redacted from captured output"
+      ],
+      "status": "INSTALLED AND TESTED",
+      "license": "pattern: @cloudflare/codemode MIT + cloudflare/mcp Apache-2.0; implementation here is this studio's own code",
+      "version": "8.2.0 (studio implementation) / upstream SDK 0.5.6",
+      "reinstall_policy": "verify first; never reinstall a component whose verify passes"
+    },
+    {
+      "id": "freellmapi",
+      "requested": true,
+      "upstream": "https://github.com/tashfeenahmed/freellmapi",
+      "upstream_head": "6a5705a844 (2026-11-29)",
+      "package": "@freellmapi/monorepo",
+      "license": "MIT",
+      "engines": "node >=20.18.0 <25.0.0, npm >=10.0.0 (local node v22.22.3, npm 10.9.8 -> compatible)",
+      "api": "single OpenAI-compatible /v1 endpoint (chat, embedding, image, audio) at 127.0.0.1:3001; keys stored encrypted; router picks the best available model, fails over on rate limit, tracks per-key usage against free-tier caps",
+      "install": "docker compose up (Dockerfile/docker-compose.yml upstream) or npm ci + build; factory host launcher bin/start-freellmapi.sh",
+      "wrapper": "scripts/studio/model_router.py (health / route / call; complexity classes simple|medium|complex; fallback across models; retry cap; token+cost logging to model_usage.jsonl; refuses to send when the server is down)",
+      "verified": [
+        "model_router health -> NOT VERIFIED with reason 'Connection refused' (server not running here; nothing faked)",
+        "route classification tested",
+        "empty /v1/models -> NOT VERIFIED instead of a call with a blank model name"
+      ],
+      "status": "WRAPPER TESTED / SERVER NOT RUNNING IN THIS ENV (NOT VERIFIED until started on the factory host)",
+      "reinstall_policy": "verify first; never reinstall a component whose verify passes"
+    }
+  ],
+  "pre_existing_kimi_components": [
+    {
+      "id": "rtk",
+      "upstream": "https://github.com/rtk-ai/rtk",
+      "license": "Apache-2.0",
+      "version": "dev-1.3.0-rc.701 (asset rtk-x86_64-unknown-linux-musl.tar.gz)",
+      "status": "BLOCKED in this env (release download curl exit 35, no cargo/rustc). Kimi-owned: verify-only, never reinstalled.",
+      "merge": "token-economy skill; recovery entry rtk in COMPONENT_MANIFEST.json"
+    },
+    {
+      "id": "context-mode",
+      "upstream": "https://github.com/mksglu/context-mode",
+      "license": "Elastic-2.0",
+      "version_installed": "2.2.4",
+      "status": "INSTALLED AND TESTED (context-mode --version 2.2.4, doctor runs)",
+      "merge": "context-engineering skill + code_mode output caps"
+    },
+    {
+      "id": "memory-engine",
+      "upstream": "Kimi factory scripts/memory_engine.py + scripts/context_mode_store.py (repo 403 from here)",
+      "status": "NOT VERIFIED - inaccessible; scripts/studio/memory_unified.py implements the same interface so the merge is mechanical",
+      "merge": "Unified Memory: Graphify=relations, Memory Engine=state/decisions/tasks/lessons/recovery, ASSETS.json=reuse+SHA-256"
+    },
+    {
+      "id": "hyperframes",
+      "upstream": "Kimi factory (repo 403 from here)",
+      "status": "NOT VERIFIED - inaccessible",
+      "merge": "OpenMontage lib/hyperframes_style_bridge.py is the concrete bridge: playbooks -> CSS variables + DESIGN.md for render_runtime=hyperframes; make hyperframes-doctor / hyperframes-warm"
+    },
+    {
+      "id": "self-improvement-engine",
+      "upstream": "this studio: scripts/studio/self_improve.py",
+      "status": "INSTALLED AND TESTED (probe -> frames -> audio -> defects -> FFmpeg fix -> re-render -> re-check -> compare -> rollback; cycles capped at 3; critical defects block PASS)",
+      "merge": "OpenMontage lib/variation_checker.py + lib/scoring.py + lib/slideshow_risk.py are the upstream equivalents to compare against on the factory host"
+    },
+    {
+      "id": "kimi-skills",
+      "upstream": "Kimi factory .agents/skills (repo 403 from here)",
+      "status": "NOT VERIFIED - inaccessible; skill_union.py treats any base skill without the Arena marker as foreign_base_skills and preserves it untouched",
+      "merge": "SKILL_UNION.json domains; king's original 33 skills are vendored verbatim in transfer/king-export/"
+    }
+  ],
+  "recovery": {
+    "manifest": "COMPONENT_MANIFEST.json",
+    "tool": "scripts/studio/recover.py (--report | --restore | --restore --allow-install)",
+    "order": [
+      "repo-tracked files",
+      "vendor/ copy",
+      "local cache",
+      "transfer patch",
+      "pinned install (only with --allow-install, never for Kimi-owned or auth components)"
+    ],
+    "external_fetch": {
+      "openmontage": "vendor/fetch-openmontage.sh (clones the pinned commit, never over an existing clone)"
+    },
+    "report": "RECOVERY_REPORT.json"
+  }
+}

@@ -28,13 +28,36 @@ def inspect(video: str, srt: str, workdir: str) -> dict:
         defects.append({"kind": "subtitle FAIL: " + "; ".join(sub["issues"]), "severity": "critical"})
     return {"probe": info, "frames": len(frames), "color": col, "subtitle": sub, "defects": defects}
 
-def fix(video: str, out: str, defects: list[dict]) -> str:
-    """Real fixes via FFmpeg: loudnorm (audio), eq (exposure/saturation), colorbalance (cast)."""
+def _worst(report: dict | None, key: str) -> float:
+    """Worst measured value across frames — the fix is proportional to the measurement, not a guess.
+
+    `report` here is the inspection record, whose measured frames live under report["color"]["frames"]
+    (report["frames"] is only a frame COUNT — reading it as a list was the V8.2 bug)."""
+    if not report:
+        return 0.0
+    frames = (report.get("color") or {}).get("frames") or []
+    if not isinstance(frames, list):
+        return 0.0
+    vals = [f.get("exposure", {}).get(key, 0.0) for f in frames if isinstance(f, dict)]
+    return max(vals) if vals else 0.0
+
+
+def fix(video: str, out: str, defects: list[dict], report: dict | None = None) -> str:
+    """Real fixes via FFmpeg: loudnorm (audio), eq (exposure/saturation), colorbalance (cast).
+
+    Exposure correction is derived from the measured highlight/shadow percentages so one cycle can
+    actually clear a defect instead of nudging by a fixed guess (V8.2 fix)."""
     exe = media.ffmpeg_exe()
     vf, af = [], []
     kinds = " ".join(d["kind"] for d in defects)
-    if "overexposed" in kinds or "crushed" in kinds:
-        vf.append("eq=brightness=-0.05:contrast=0.95:saturation=0.95")
+    hi = _worst(report, "highlight_pct")
+    lo = _worst(report, "shadow_pct")
+    if "overexposed" in kinds:
+        b = -min(0.30, max(0.05, 0.015 * hi))       # ~1.5 luma points per clipped-highlight %
+        vf.append(f"eq=brightness={b:.3f}:contrast=0.96:saturation=0.97")
+    elif "crushed" in kinds:
+        b = min(0.30, max(0.05, 0.012 * lo))
+        vf.append(f"eq=brightness={b:.3f}:contrast=0.97:saturation=1.0")
     if "cast" in kinds:
         vf.append("colorbalance=rs=0.03:gs=0.02:bs=-0.03")
     if "no audio" in kinds:
@@ -55,6 +78,12 @@ def score(report: dict) -> float:
     return 100 - 25*crit - 5*minor
 
 def run(video: str, srt: str, cycles: int = 1, out: str = "fixed.mp4") -> dict:
+    """Probe -> measure -> FFmpeg fix -> re-render -> re-check -> compare -> rollback.
+
+    Every cycle inspects and then attempts a real fix (V8.2: cycles=1 used to inspect only and never
+    fix). A fix that lowers the score is rolled back. Critical defects that survive all cycles block
+    PASS; nothing is upgraded to PASS without a clean re-check.
+    """
     cycles = max(1, min(int(cycles), 3))
     history = []
     with tempfile.TemporaryDirectory() as d:
@@ -64,29 +93,52 @@ def run(video: str, srt: str, cycles: int = 1, out: str = "fixed.mp4") -> dict:
             rep["cycle"] = cyc; rep["score"] = score(rep)
             history.append(rep)
             if not rep["defects"]:
-                return {"verdict": "PASS", "cycles": cyc, "history": history,
-                        "final": cur, "learned": "no defects found"}
-            if cyc == cycles:
-                break
+                return {"verdict": "PASS", "cycles": cyc, "history": history, "final": cur,
+                        "improved": _improved(history), "learned": "no defects found"}
             fixed = f"{d}/fixed_c{cyc}.mp4"
             try:
-                fix(cur, fixed, rep["defects"])
+                fix(cur, fixed, rep["defects"], rep)
             except Exception as e:
                 return {"verdict": "NOT VERIFIED", "reason": f"fix failed: {e}",
-                        "cycles": cyc, "history": history}
+                        "cycles": cyc, "history": history, "final": cur}
             rep2 = inspect(fixed, srt, f"{d}/c{cyc}b")
-            rep2["cycle"] = cyc; rep2["score"] = score(rep2)
+            rep2["cycle"] = cyc; rep2["score"] = score(rep2); rep2["after_fix"] = True
+            history.append(rep2)
             if rep2["score"] < rep["score"]:
                 return {"verdict": "FAIL", "reason": "fix made it worse — rolled back",
-                        "cycles": cyc, "history": history + [rep2], "final": cur}
+                        "cycles": cyc, "history": history, "final": cur, "improved": False}
             cur = fixed
+            if not rep2["defects"]:
+                try:
+                    shutil.copy2(cur, out)
+                    cur = out
+                except Exception:
+                    pass
+                return {"verdict": "PASS", "cycles": cyc, "history": history, "final": cur,
+                        "improved": _improved(history), "learned": f"cleared in {cyc} cycle(s)"}
     last = history[-1]
     crit = [d for d in last["defects"] if d["severity"] == "critical"]
+    try:
+        shutil.copy2(last.get("source", video), out)
+    except Exception:
+        pass
     if crit:
         return {"verdict": "FAIL", "reason": f"{len(crit)} critical defects remain (blocks PASS)",
-                "cycles": cycles, "history": history, "final": cur}
-    return {"verdict": "NOT VERIFIED", "reason": "defects remain but unverifiable fix path",
-            "cycles": cycles, "history": history, "final": cur}
+                "cycles": cycles, "history": history, "final": video, "improved": _improved(history),
+                "remaining": [d["kind"] for d in crit]}
+    if last["defects"]:
+        return {"verdict": "NOT VERIFIED", "reason": "defects remain but no verified fix path",
+                "cycles": cycles, "history": history, "final": video, "improved": _improved(history)}
+    return {"verdict": "PASS", "cycles": cycles, "history": history, "final": video,
+            "improved": _improved(history)}
+
+
+def _improved(history: list[dict]) -> bool:
+    """True when the last inspection scores strictly better than the first."""
+    if len(history) < 2:
+        return False
+    return history[-1].get("score", 0) > history[0].get("score", 0)
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Self-Improvement Engine (real)")

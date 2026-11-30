@@ -17,3 +17,6 @@ __pycache__/
 *.pyc
 # Node
 node_modules/
+
+# Vendored upstream trees (fetched by scripts, never committed; see vendor/fetch-*.sh)
+vendor/openmontage/

@@ -25,6 +25,8 @@ DOMAINS = {
     "self-improvement":{"canonical": ("self-improvement", "arena"), "merged": [("debugging-and-error-recovery", "king"), ("doubt-driven-development", "king")]},
     "color-grade":     {"canonical": ("color-grading", "arena"), "merged": []},
     "spec-sdd":        {"canonical": ("spec-driven-development", "king"), "merged": [("source-driven-development", "king"), ("documentation-and-adrs", "king")]},
+    "production-engine": {"canonical": ("video-production-system", "arena"), "merged": []},
+    "tool-integration": {"canonical": ("tool-integration", "arena"), "merged": []},
     "engineering":     {"canonical": ("incremental-implementation", "king"),
                         "merged": [("test-driven-development", "king"), ("code-review-and-quality", "king"), ("code-simplification", "king"),
                                    ("api-and-interface-design", "king"), ("performance-optimization", "king"), ("observability-and-instrumentation", "king"),
@@ -85,7 +87,7 @@ def build() -> dict:
     foreign = sorted(n for n in all_dirs if n not in arena_all and n not in covered)
     uncovered = sorted(n for n in arena_all if n not in covered) + \
         sorted(n for n in king_all if n not in covered)
-    return {"version": "8.1.0", "generated_by": "scripts/studio/skill_union.py",
+    return {"version": "8.2.0", "generated_by": "scripts/studio/skill_union.py",
             "counts": {"domains": len(domains), "arena_skills": len(arena_all), "king_skills": len(king_all),
                        "foreign_base_skills": len(foreign),
                        "unique_in_union": len(covered & set(arena_all + king_all))},

@@ -3,44 +3,69 @@
   "assets": [
     {
       "path": "AGENTS.md",
-      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
-      "bytes": 3889
+      "sha256": "269b225b5502bce11144b6c2de62fa7cf4772d9bb0a0807a476cf8fcede95f9b",
+      "bytes": 6005
     },
     {
       "path": "scripts/studio/recover.py",
-      "sha256": "90b518e51d977ca1f31ca56c864ec24afc53713ed44ee0cb80dae57970779c05",
-      "bytes": 5889
+      "sha256": "935628a5e6920e99294a7ac288cfb0ccba9597fcf2c0f105eecca7c2814bb8cd",
+      "bytes": 6781
     },
     {
       "path": "scripts/studio/memory_unified.py",
-      "sha256": "1929f2f023be9053cfd70e4d99983ea5406d07844e7e78cca78fe574fba8fb7c",
-      "bytes": 6948
+      "sha256": "43daa3671752b0f5ddc1c27b941b8fc87e26b207af4205fe589f2605b80592ae",
+      "bytes": 7176
     },
     {
       "path": "scripts/studio/skill_union.py",
-      "sha256": "441c2ee1e6d60c7954a6131711f22471ecda96b9920c67a4e444c41f5a6e0a91",
-      "bytes": 7405
+      "sha256": "db2a5c53cac3bcb2ec2f60b43fa72d9a6bb172f286f2904c8807a3b422e890c2",
+      "bytes": 7581
     },
     {
       "path": "scripts/studio/autoactivate.py",
-      "sha256": "e9f29e59e997fdad06978e9d77407f914bfce3210df0199fa77086d61706b460",
-      "bytes": 9260
+      "sha256": "e59229a6c1441885faf90b3af2e777f21c88c10c095738abd6a21e37967bc17d",
+      "bytes": 10150
+    },
+    {
+      "path": "scripts/studio/integration.py",
+      "sha256": "0c9a9768ff981ebea625ca11b7d9d3b20881c119527767982a0873b2dfff60fb",
+      "bytes": 12928
+    },
+    {
+      "path": "scripts/studio/openmontage.py",
+      "sha256": "2078d12298053a4785143b77f0cf30baad4e1a6c52d467ecd9126ae278b2d3d7",
+      "bytes": 10535
+    },
+    {
+      "path": "scripts/studio/code_mode.py",
+      "sha256": "6d11ed2166852e555dc286a89b58c40d33e5196b1490908f6594bb8c94f51c73",
+      "bytes": 11057
+    },
+    {
+      "path": "scripts/studio/system_check.py",
+      "sha256": "f79d16b14127597a5ea897405738133c9d3bc360de956179a39ee4ebafedab7e",
+      "bytes": 10861
     },
     {
       "path": "COMPONENT_MANIFEST.json",
-      "sha256": "95591caba96e74c324705dcfb2a44e7ea5e0554a71bfaa94a06f29af899c6a90",
-      "bytes": 7503
+      "sha256": "06135569bed93938e8a61ef6b682dabbaa9a0b84f2a06b213056e91c65da84ce",
+      "bytes": 9336
+    },
+    {
+      "path": "TOOL_INTEGRATION.json",
+      "sha256": "08b22be0ee2c42f4cf3a5dc7d3ed9d70d5161a8b13c81258da10f7c2bb5eba1f",
+      "bytes": 14670
     },
     {
       "path": "SKILL_UNION.json",
-      "sha256": "f8d31cb421b1c19c3019004371acd347245f2efbd83a56f4e19686b5d257af22",
-      "bytes": 16470,
+      "sha256": "8bc4be092c0f1c303d9408065002310c934809c4e83dcd29f035fbfb946596c1",
+      "bytes": 17198,
       "volatile": true
     },
     {
       "path": "AUTOACTIVATE.json",
-      "sha256": "d6acd71e2f5adf0347ffbbeeb03fdccc8ab382dc0f1e8484c7f53c1888881329",
-      "bytes": 9507,
+      "sha256": "a2b4bd18f442c9e96d5c435fdc592c59ecb34c8c11c8048edf5da8d2e74ea3e4",
+      "bytes": 11745,
       "volatile": true
     }
   ]

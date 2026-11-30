@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # Regenerated at session start / by tests -> hash pinning would produce false MISMATCH.
 VOLATILE = {"AUTOACTIVATE.json", "SESSION_START.md", "RECOVERY_REPORT.json", "SKILL_UNION.json",
-            "ASSETS.arena.json", "graph.json"}
+            "ASSETS.arena.json", "graph.json", "INTEGRATION_REPORT.json", "SYSTEM_CHECK.json"}
 MEM = ROOT / "memory"
 ASSETS = ROOT / "ASSETS.json"
 
@@ -129,7 +129,9 @@ def main() -> int:
         pats = [x for x in args.paths.split(",") if x.strip()] or [
             "AGENTS.md", "scripts/studio/recover.py", "scripts/studio/memory_unified.py",
             "scripts/studio/skill_union.py", "scripts/studio/autoactivate.py",
-            "COMPONENT_MANIFEST.json", "SKILL_UNION.json", "AUTOACTIVATE.json"]
+            "scripts/studio/integration.py", "scripts/studio/openmontage.py",
+            "scripts/studio/code_mode.py", "scripts/studio/system_check.py",
+            "COMPONENT_MANIFEST.json", "TOOL_INTEGRATION.json", "SKILL_UNION.json", "AUTOACTIVATE.json"]
         print(json.dumps(register_all(pats), ensure_ascii=False, indent=2))
     else:
         print(json.dumps({"scope": args.value, "dir": f"memory/{args.value}/",

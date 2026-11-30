@@ -88,6 +88,19 @@ python3 scripts/studio/memory_unified.py verify-assets || true
 say "6. Recovery report (verify-only, no installs)"
 python3 scripts/studio/recover.py --report || true
 
+say "6c. Tool integration check (six tools + Kimi components, zero reinstalls)"
+python3 scripts/studio/integration.py || true
+if [ "${FETCH_OPENMONTAGE:-0}" = "1" ] && [ -f vendor/fetch-openmontage.sh ]; then
+  echo "FETCH_OPENMONTAGE=1 -> fetching the ORIGINAL OpenMontage at the pinned commit (163 MB, gitignored)"
+  bash vendor/fetch-openmontage.sh || echo "OpenMontage fetch failed (continuing; adapter will report NOT INSTALLED)"
+else
+  echo "OpenMontage not fetched (set FETCH_OPENMONTAGE=1 to fetch the original upstream tree)"
+  python3 scripts/studio/openmontage.py status || true
+fi
+
+say "6d. Joint end-to-end system check on real media (no paid calls)"
+python3 scripts/studio/system_check.py --brief --workdir /tmp/factory-system-check || echo "system check reported gaps (see SYSTEM_CHECK.json)"
+
 say "7. Tests"
 python3 -m unittest discover -s tests -q || fail "tests failed"
 

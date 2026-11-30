@@ -1,6 +1,6 @@
 {
-  "version": "8.1.0",
-  "purpose": "Recovery manifest: restore missing components WITHOUT full reinstall. Kimi-owned components are verify-only (never reinstalled over a working factory setup).",
+  "version": "8.2.0",
+  "purpose": "Recovery manifest: restore missing components WITHOUT full reinstall. Kimi-owned components are verify-only (never reinstalled over a working factory setup). External upstreams are fetched at a pinned commit by their own fetch script; AGPL trees stay separate and are never committed.",
   "updated": "2026-11-30",
   "components": [
     {
@@ -268,6 +268,58 @@
       "do_not_reinstall_if_present": true,
       "never_touch": true,
       "note": "verify requires .mcp.json with mcpServers; recovery never edits it"
+    },
+    {
+      "id": "openmontage",
+      "owner": "external-upstream",
+      "kind": "git-clone",
+      "package": "OpenMontage",
+      "pinned": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
+      "upstream": "https://github.com/OpenMontageInc/OpenMontage",
+      "license": "AGPL-3.0",
+      "verify": [
+        "python3",
+        "-c",
+        "import sys;sys.path.insert(0,'scripts/studio');import openmontage as om;sys.exit(0 if om.status()['verdict']=='PASS' else 1)"
+      ],
+      "install": [
+        "bash",
+        "vendor/fetch-openmontage.sh"
+      ],
+      "fetch": "vendor/fetch-openmontage.sh",
+      "cache": [
+        "vendor/openmontage"
+      ],
+      "recoverable_without_install": true,
+      "do_not_reinstall_if_present": true,
+      "post_install": [
+        "pip install --break-system-packages -r vendor/openmontage/requirements.txt"
+      ],
+      "runtime_gaps": [
+        "ffprobe (imageio-ffmpeg ships ffmpeg only)",
+        "system fonts (pygments image rendering)"
+      ],
+      "note": "163 MB tree, gitignored; adapter scripts/studio/openmontage.py invokes upstream, never imitates it"
+    },
+    {
+      "id": "integration-registry",
+      "owner": "arena",
+      "kind": "repo",
+      "package": null,
+      "pinned": "8.2.0",
+      "verify": [
+        "python3",
+        "-c",
+        "import json,pathlib,sys;d=json.loads(pathlib.Path('TOOL_INTEGRATION.json').read_text());sys.exit(0 if len(d['tools'])>=6 and all(t.get('license') for t in d['tools']) else 1)"
+      ],
+      "install": [
+        "echo",
+        "tracked in git: TOOL_INTEGRATION.json"
+      ],
+      "cache": [
+        "TOOL_INTEGRATION.json"
+      ],
+      "recoverable_without_install": true
     }
   ]
 }

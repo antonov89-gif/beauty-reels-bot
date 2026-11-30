@@ -1,6 +1,6 @@
 # SESSION START — Unified Content Factory (auto-generated)
 
-Generated: 2026-11-30T01:23:25Z · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
+Generated: 2026-11-30T01:43:30Z · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
 
 ## Always-active skills (every new session)
 - master-orchestrator
@@ -12,9 +12,9 @@ Generated: 2026-11-30T01:23:25Z · Union: SKILL_UNION.json · Triggers: AUTOACTI
 - Before ANY publish/upload: `authenticity-check` (king rule, non-negotiable).
 
 ## Environment truth (recover --report, no installs performed)
-- components present: 9 · missing: 4
-- missing ids: rtk, freellmapi-server, opencode, hyperframes-2d-3d
-- tests: FAILED (failures=1) (FAIL)
+- components present: 12 · missing: 3
+- missing ids: rtk, freellmapi-server, opencode
+- tests: OK (PASS)
 
 ## How auto-activation works here
 1. On each new session read this file + `AGENTS.md`.

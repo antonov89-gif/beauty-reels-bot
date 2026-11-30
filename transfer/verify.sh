@@ -18,6 +18,10 @@ chk "code mode safety"            "python3 -c \"import sys;sys.path.insert(0,'sc
 chk "model router honesty"        "python3 scripts/studio/model_router.py health"
 chk "unit tests"                  "python3 -m unittest discover -s tests -q"
 chk "no secrets in tracked files" "! git grep -nE 'sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}' -- . ':!transfer' ':!docs'"
+chk "tool integration registry"   "python3 -c \"import json;d=json.load(open('TOOL_INTEGRATION.json'));import sys;sys.exit(0 if len(d['tools'])>=6 and all(t.get('license') and t.get('verified') for t in d['tools']) else 1)\""
+chk "integration check runs"      "python3 scripts/studio/integration.py --only code-mode,spec-kit"
+chk "openmontage adapter honest"  "python3 scripts/studio/openmontage.py status"
+chk "system check semantics"      "python3 -c \"import sys;sys.path.insert(0,'scripts/studio');import system_check as sc;sys.exit(0 if sc.stage('x',lambda:{'a':1})['verdict']=='UNKNOWN' else 1)\""
 chk "no deletions vs HEAD"        "test \"$(git status --porcelain | grep -c '^ D')\" = 0"
 echo; echo "verify: $P PASS / $F FAIL"
 [ "$F" = "0" ] || exit 1

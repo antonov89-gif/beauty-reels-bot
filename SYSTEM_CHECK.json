@@ -1,0 +1,564 @@
+{
+ "version": "8.2.0",
+ "workdir": "/tmp/syscheck3",
+ "stages": [
+  {
+   "verdict": "PASS",
+   "cmd_rc": 0,
+   "stderr": "",
+   "stage": "1_make_clip",
+   "elapsed_s": 0.14
+  },
+  {
+   "verdict": "PASS",
+   "path": "/tmp/syscheck3/clip.mp4",
+   "duration_sec": 4.0,
+   "has_video": true,
+   "has_audio": true,
+   "raw": [
+    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck3/clip.mp4':",
+    "  Metadata:",
+    "    major_brand     : isom",
+    "    minor_version   : 512",
+    "    compatible_brands: isomiso2avc1mp41",
+    "    encoder         : Lavf61.1.100",
+    "  Duration: 00:00:04.00, start: 0.000000, bitrate: 285 kb/s",
+    "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x240 [SAR 1:1 DAR 4:3], 216 kb/s, 10 fps, 10 tbr, 10240 tbn (default)"
+   ],
+   "stage": "2_probe",
+   "elapsed_s": 0.01
+  },
+  {
+   "verdict": "PASS",
+   "breakdown_json": "/tmp/syscheck3/breakdown/breakdown.json",
+   "breakdown_md": "/tmp/syscheck3/breakdown/breakdown.md",
+   "shots": 1,
+   "pacing": {
+    "shots": 1,
+    "cuts": 0,
+    "avg_shot_s": 4.0,
+    "median_shot_s": 4.0,
+    "shortest_s": 4.0,
+    "longest_s": 4.0,
+    "cuts_per_s": 0.0,
+    "window_s": 2.0,
+    "cuts_per_window": [
+     0,
+     0
+    ],
+    "avg_shot_by_third_s": [
+     4.0,
+     null,
+     null
+    ]
+   },
+   "note": "integrate with Video DNA / Cinematic DNA / Channel Style DNA / Reference Comparator",
+   "stage": "3_reverse_engineer",
+   "elapsed_s": 0.42
+  },
+  {
+   "stage": "4_color_check",
+   "frames": [
+    {
+     "file": "/tmp/syscheck3/frames/frame_001.png",
+     "size": "320x240",
+     "waveform": {
+      "mean": 0.7111,
+      "p10": 0.5176,
+      "p50": 0.7837,
+      "p90": 0.9332
+     },
+     "rgb_parade": {
+      "R": {
+       "mean": 0.6764,
+       "std": 0.3287
+      },
+      "G": {
+       "mean": 0.7318,
+       "std": 0.2779
+      },
+      "B": {
+       "mean": 0.6091,
+       "std": 0.4103
+      }
+     },
+     "vectorscope": {
+      "mean_saturation": 0.7033,
+      "p90_saturation": 0.9255
+     },
+     "exposure": {
+      "highlight_pct": 1.96,
+      "shadow_pct": 0.0
+     },
+     "white_balance": {
+      "R/G": 0.924,
+      "B/G": 0.832,
+      "cast": "balanced"
+     },
+     "skin": {
+      "pct": 0.93,
+      "mean_rgb": [
+       0.836,
+       0.51,
+       0.434
+      ]
+     }
+    },
+    {
+     "file": "/tmp/syscheck3/frames/frame_002.png",
+     "size": "320x240",
+     "waveform": {
+      "mean": 0.7135,
+      "p10": 0.5176,
+      "p50": 0.7854,
+      "p90": 0.9332
+     },
+     "rgb_parade": {
+      "R": {
+       "mean": 0.6771,
+       "std": 0.3283
+      },
+      "G": {
+       "mean": 0.7346,
+       "std": 0.2775
+      },
+      "B": {
+       "mean": 0.6122,
+       "std": 0.41
+      }
+     },
+     "vectorscope": {
+      "mean_saturation": 0.6989,
+      "p90_saturation": 0.9255
+     },
+     "exposure": {
+      "highlight_pct": 2.55,
+      "shadow_pct": 0.0
+     },
+     "white_balance": {
+      "R/G": 0.922,
+      "B/G": 0.833,
+      "cast": "balanced"
+     },
+     "skin": {
+      "pct": 0.48,
+      "mean_rgb": [
+       0.857,
+       0.463,
+       0.449
+      ]
+     }
+    },
+    {
+     "file": "/tmp/syscheck3/frames/frame_003.png",
+     "size": "320x240",
+     "waveform": {
+      "mean": 0.7116,
+      "p10": 0.5176,
+      "p50": 0.7843,
+      "p90": 0.9332
+     },
+     "rgb_parade": {
+      "R": {
+       "mean": 0.6788,
+       "std": 0.3286
+      },
+      "G": {
+       "mean": 0.7319,
+       "std": 0.2777
+      },
+      "B": {
+       "mean": 0.6073,
+       "std": 0.4108
+      }
+     },
+     "vectorscope": {
+      "mean_saturation": 0.7034,
+      "p90_saturation": 0.9255
+     },
+     "exposure": {
+      "highlight_pct": 2.12,
+      "shadow_pct": 0.0
+     },
+     "white_balance": {
+      "R/G": 0.927,
+      "B/G": 0.83,
+      "cast": "balanced"
+     },
+     "skin": {
+      "pct": 0.53,
+      "mean_rgb": [
+       0.853,
+       0.462,
+       0.449
+      ]
+     }
+    },
+    {
+     "file": "/tmp/syscheck3/frames/frame_004.png",
+     "size": "320x240",
+     "waveform": {
+      "mean": 0.7129,
+      "p10": 0.5176,
+      "p50": 0.7845,
+      "p90": 0.9332
+     },
+     "rgb_parade": {
+      "R": {
+       "mean": 0.6813,
+       "std": 0.3278
+      },
+      "G": {
+       "mean": 0.7325,
+       "std": 0.2777
+      },
+      "B": {
+       "mean": 0.6123,
+       "std": 0.4098
+      }
+     },
+     "vectorscope": {
+      "mean_saturation": 0.6984,
+      "p90_saturation": 0.9255
+     },
+     "exposure": {
+      "highlight_pct": 2.7,
+      "shadow_pct": 0.0
+     },
+     "white_balance": {
+      "R/G": 0.93,
+      "B/G": 0.836,
+      "cast": "balanced"
+     },
+     "skin": {
+      "pct": 0.55,
+      "mean_rgb": [
+       0.86,
+       0.471,
+       0.451
+      ]
+     }
+    },
+    {
+     "file": "/tmp/syscheck3/frames/frame_005.png",
+     "size": "320x240",
+     "waveform": {
+      "mean": 0.7137,
+      "p10": 0.5176,
+      "p50": 0.7849,
+      "p90": 0.9332
+     },
+     "rgb_parade": {
+      "R": {
+       "mean": 0.6825,
+       "std": 0.3284
+      },
+      "G": {
+       "mean": 0.7336,
+       "std": 0.2775
+      },
+      "B": {
+       "mean": 0.6081,
+       "std": 0.4111
+      }
+     },
+     "vectorscope": {
+      "mean_saturation": 0.6983,
+      "p90_saturation": 0.9255
+     },
+     "exposure": {
+      "highlight_pct": 2.93,
+      "shadow_pct": 0.0
+     },
+     "white_balance": {
+      "R/G": 0.93,
+      "B/G": 0.829,
+      "cast": "balanced"
+     },
+     "skin": {
+      "pct": 0.54,
+      "mean_rgb": [
+       0.856,
+       0.463,
+       0.449
+      ]
+     }
+    },
+    {
+     "file": "/tmp/syscheck3/frames/frame_006.png",
+     "size": "320x240",
+     "waveform": {
+      "mean": 0.7168,
+      "p10": 0.5204,
+      "p50": 0.7854,
+      "p90": 0.9332
+     },
+     "rgb_parade": {
+      "R": {
+       "mean": 0.6854,
+       "std": 0.3278
+      },
+      "G": {
+       "mean": 0.7357,
+       "std": 0.2771
+      },
+      "B": {
+       "mean": 0.6215,
+       "std": 0.4092
+      }
+     },
+     "vectorscope": {
+      "mean_saturation": 0.6889,
+      "p90_saturation": 0.9255
+     },
+     "exposure": {
+      "highlight_pct": 3.93,
+      "shadow_pct": 0.0
+     },
+     "white_balance": {
+      "R/G": 0.932,
+      "B/G": 0.845,
+      "cast": "balanced"
+     },
+     "skin": {
+      "pct": 0.54,
+      "mean_rgb": [
+       0.854,
+       0.464,
+       0.448
+      ]
+     }
+    }
+   ],
+   "luma_drift": [
+    0.0024,
+    0.0019,
+    0.0013,
+    0.0008,
+    0.0031
+   ],
+   "issues": [],
+   "verdict": "PASS"
+  },
+  {
+   "stage": "5_subtitle_check",
+   "cues": 2,
+   "issues": [],
+   "verdict": "PASS",
+   "note": "subtitle validity only — NOT lip-sync"
+  },
+  {
+   "stage": "6_self_improve",
+   "verdict": "PASS",
+   "cycles": 1,
+   "final": "/tmp/syscheck3/fixed.mp4",
+   "improved": true,
+   "learned": "cleared in 1 cycle(s)",
+   "scores": [
+    75,
+    100
+   ]
+  },
+  {
+   "stage": "6a_negative_control",
+   "verdict": "PASS",
+   "engine_said": "FAIL",
+   "reason": "1 critical defects remain (blocks PASS)",
+   "expectation": "unfixable critical defect must block PASS"
+  },
+  {
+   "stage": "6b_quality_preserved",
+   "verdict": "PASS",
+   "score_before": 75,
+   "score_after": 100,
+   "highlight_pct_before": 14.1,
+   "highlight_pct_after": 0.0,
+   "improved": true,
+   "note": "measured comparison of the fixed render against the source; quality must not silently degrade"
+  },
+  {
+   "verdict": "NOT VERIFIED",
+   "reason": "Whisper unavailable (model download blocked in this env): Got: ConnectError: TLS/SSL connection has been closed (EOF) (_ssl.c:992)\nAn error happened while trying to locate the files on the Hub, and we cannot find the appropriate snapshot folder for the speci",
+   "subtitle": {
+    "cues": 2,
+    "issues": [],
+    "verdict": "PASS",
+    "note": "subtitle validity only — NOT lip-sync"
+   },
+   "probe": {
+    "path": "/tmp/syscheck3/clip.mp4",
+    "duration_sec": 4.0,
+    "has_video": true,
+    "has_audio": true,
+    "raw": [
+     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck3/clip.mp4':",
+     "  Metadata:",
+     "    major_brand     : isom",
+     "    minor_version   : 512",
+     "    compatible_brands: isomiso2avc1mp41",
+     "    encoder         : Lavf61.1.100",
+     "  Duration: 00:00:04.00, start: 0.000000, bitrate: 285 kb/s",
+     "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x240 [SAR 1:1 DAR 4:3], 216 kb/s, 10 fps, 10 tbr, 10240 tbn (default)"
+    ]
+   },
+   "syncnet": "BLOCKED (needs torch + model)",
+   "stage": "7_lipsync",
+   "elapsed_s": 0.32
+  },
+  {
+   "verdict": "PASS",
+   "source": "upstream tools.tool_registry.provider_menu()",
+   "capabilities": 27,
+   "names": [
+    "3d_asset_acquisition",
+    "3d_asset_generation",
+    "3d_world_generation",
+    "3d_world_rendering",
+    "analysis",
+    "audio_processing",
+    "avatar",
+    "character_animation",
+    "clip_acquisition",
+    "clip_retrieval",
+    "corpus_population",
+    "enhancement",
+    "graphics",
+    "image_generation",
+    "music_generation",
+    "music_library",
+    "music_search",
+    "publish",
+    "realtime_audio",
+    "screen_capture",
+    "sound_effects",
+    "source_ingest",
+    "subtitle",
+    "tts",
+    "video_generation",
+    "video_post",
+    "voice_conversion"
+   ],
+   "available": 16,
+   "unavailable": 144,
+   "paid_calls": 0,
+   "note": "availability is decided by env keys; no key was set and none is needed to discover",
+   "stage": "8_openmontage_preflight",
+   "elapsed_s": 0.55
+  },
+  {
+   "verdict": "PASS",
+   "bridge_file": "lib/hyperframes_style_bridge.py",
+   "make_targets": [
+    "hyperframes-doctor",
+    "hyperframes-warm"
+   ],
+   "meaning": "playbook YAML -> CSS custom properties + DESIGN.md when render_runtime=hyperframes; the playbook schema is NOT forked (upstream docstring), so Kimi HyperFrames styles stay authoritative",
+   "kimi_hyperframes_status": "NOT VERIFIED from here (factory repo 403); run make hyperframes-doctor inside the factory",
+   "stage": "8b_openmontage_bridge",
+   "elapsed_s": 0.0
+  },
+  {
+   "stage": "9_freellmapi_health",
+   "verdict": "NOT VERIFIED",
+   "available": false,
+   "reason": "URLError: <urlopen error [Errno 111] Connection refused>",
+   "models": [],
+   "note": "wrapper is ready; the server itself is a factory-host service"
+  },
+  {
+   "verdict": "PASS",
+   "strict": false,
+   "assets": [
+    {
+     "path": "AGENTS.md",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/recover.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/memory_unified.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/skill_union.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/autoactivate.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "COMPONENT_MANIFEST.json",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "SKILL_UNION.json",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": true
+    },
+    {
+     "path": "AUTOACTIVATE.json",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": true
+    }
+   ],
+   "attention_foreign": [],
+   "note": "foreign entries are never modified by this tool",
+   "stage": "10_assets_verify",
+   "elapsed_s": 0.0
+  },
+  {
+   "verdict": "PASS",
+   "nodes": 43,
+   "stage": "11_graph_build",
+   "elapsed_s": 0.05
+  },
+  {
+   "stage": "12_code_mode_budget",
+   "verdict": "PASS",
+   "budget_tokens": 1500,
+   "raw_tokens_est": 2201,
+   "kept_tokens_est": 1316,
+   "token_savings_pct": 40.2,
+   "truncated": true,
+   "still_valid_json": true
+  }
+ ],
+ "verdict_counts": {
+  "PASS": 13,
+  "NOT VERIFIED": 2
+ },
+ "verdict": "PASS",
+ "honest_gaps": {
+  "7_lipsync": "NOT VERIFIED",
+  "9_freellmapi_health": "NOT VERIFIED"
+ },
+ "token_economy": {
+  "stage": "12_code_mode_budget",
+  "verdict": "PASS",
+  "budget_tokens": 1500,
+  "raw_tokens_est": 2201,
+  "kept_tokens_est": 1316,
+  "token_savings_pct": 40.2,
+  "truncated": true,
+  "still_valid_json": true
+ },
+ "paid_spend": 0,
+ "note": "stages 7/9 may be NOT VERIFIED in this sandbox (Whisper weights / FreeLLMAPI server); that is reported, never upgraded to PASS"
+}

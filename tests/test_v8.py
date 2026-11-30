@@ -30,14 +30,63 @@ class ModelRouterTests(unittest.TestCase):
         self.assertIn(r["verdict"], ("READY", "NOT VERIFIED"))
 
 class CodeModeTests(unittest.TestCase):
+    """Cloudflare Code Mode pattern: compact API (search) + sandboxed execute + token-budget
+    truncation that keeps JSON valid. See TOOL_INTEGRATION.json -> tools[code-mode]."""
+
     def test_allowlist_blocks(self):
         r = code_mode.run_step({"name": "x", "cmd": ["rm", "-rf", "/"]})
         self.assertEqual(r["verdict"], "BLOCKED")
-    def test_output_cap_and_savings(self):
-        r = code_mode.run_step({"name": "ls", "cmd": ["ls", "scripts/studio"], "max_chars": 50})
+
+    def test_token_budget_cap_and_savings(self):
+        r = code_mode.run_step({"name": "ls", "cmd": ["ls", "scripts/studio"], "max_tokens": 12})
         self.assertEqual(r["verdict"], "PASS")
-        self.assertLessEqual(r["kept_chars"], 50)
+        self.assertLessEqual(r["kept_tokens_est"], 12 + 8)   # cap + marker line
         self.assertGreaterEqual(r["saved_chars"], 0)
+        self.assertIn("token_savings_pct", code_mode.run_plan([{"cmd": ["ls", "docs"]}]))
+
+    def test_search_returns_compact_api(self):
+        api = code_mode.search()
+        self.assertIn("search(query)", api["operations"])
+        self.assertGreaterEqual(len(api["api"]), 10)
+        self.assertLess(api["tokens_est"], 1200)             # compact, not N full schemas
+        self.assertTrue(any(t["tool"] == "reverse_video" for t in api["api"]))
+        self.assertEqual([t["tool"] for t in code_mode.search("color")["api"]], ["color_check"])
+
+    def test_json_truncation_stays_valid_and_marked(self):
+        big = [{"i": i, "t": "y" * 300} for i in range(80)]
+        out, cut = code_mode.truncate_json(big, 150)
+        self.assertTrue(cut)
+        self.assertEqual(out[-1], code_mode.TRUNC_MARK)
+        json.dumps(out)                                       # still serializable
+        self.assertLess(len(out), len(big))
+        s, scut = code_mode.truncate_json("z" * 9000, 40)
+        self.assertTrue(scut and s.endswith(code_mode.TRUNC_MARK))
+        d, dcut = code_mode.truncate_json({"a": "y" * 4000, "b": 2}, 100)
+        self.assertTrue(dcut and code_mode.TRUNC_MARK in d and "a" in d)  # never returns an empty result
+
+    def test_execute_truncates_json_output_structurally(self):
+        cmd = [sys.executable, "-c",
+               "import json;print(json.dumps([{'i':i,'t':'y'*200} for i in range(200)]))"]
+        r = code_mode.run_step({"name": "bigjson", "cmd": cmd, "json_output": True, "max_tokens": 150})
+        self.assertEqual(r["verdict"], "PASS")
+        self.assertIsInstance(r["output"], list)
+        self.assertEqual(r["output"][-1], code_mode.TRUNC_MARK)
+        plan = code_mode.run_plan([{"name": "bigjson", "cmd": cmd, "json_output": True, "max_tokens": 150}])
+        self.assertGreater(plan["token_savings_pct"], 90)
+
+    def test_credentials_refused_and_scrubbed(self):
+        refused = code_mode.run_step({"cmd": ["echo", "--api-key", "sk-ABCDEFGHIJKLMNOPQRSTUVWX1234"]})
+        self.assertEqual(refused["verdict"], "BLOCKED")
+        leak = code_mode.run_step({"cmd": [sys.executable, "-c",
+                                          "print('token sk-ABCDEFGHIJKLMNOPQRSTUVWX1234')"]})
+        self.assertNotIn("sk-ABCDEFGHIJKLMNOP", str(leak["output"]))
+        self.assertIn("[REDACTED]", str(leak["output"]))
+
+    def test_blocked_is_not_fail(self):
+        r = code_mode.run_plan([{"cmd": ["ls", "docs"]}, {"cmd": ["rm", "-rf", "/"]}])
+        self.assertEqual(r["verdict"], "BLOCKED")
+        self.assertEqual(code_mode.run_plan([{"cmd": ["ls", "docs"]}])["verdict"], "PASS")
+        self.assertEqual(code_mode.run_plan([{"cmd": [sys.executable, "-c", "raise SystemExit(1)"]}])["verdict"], "FAIL")
 
 class MemoryTests(unittest.TestCase):
     def test_init_and_sha(self):

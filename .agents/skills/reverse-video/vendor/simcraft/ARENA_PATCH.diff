@@ -1,0 +1,25 @@
+--- /tmp/upstream_analyze.py	2026-11-30 01:32:38.048975269 +0000
++++ .agents/skills/reverse-video/vendor/simcraft/scripts/analyze.py	2026-11-30 01:06:01.800523296 +0000
+@@ -212,12 +212,16 @@
+ 
+     pace = pacing(shots, duration)
+ 
+-    # pictures
+-    sheet = sheets.contact_sheet(src, fps, shots, inf["width"], inf["height"], str(out / "contact_sheet"))
+-    detail = sheets.detail_sheet(src, fps, shots, inf["width"], inf["height"], str(out / "shots_detail"))
+-    tl = sheets.timeline(frames, fps, duration, shots, bounds, aud.get("loudness", {}), aud.get("onsets", []),
+-                         aud.get("beats", []), on_beat, str(out / "timeline.png"))
+-    log("pictures: " + ", ".join(Path(p).name for p in sheet + detail + [tl]))
++    # pictures (V8 adaptation: static ffmpeg may lack drawtext — skip sheets, keep breakdown)
++    try:
++        sheet = sheets.contact_sheet(src, fps, shots, inf["width"], inf["height"], str(out / "contact_sheet"))
++        detail = sheets.detail_sheet(src, fps, shots, inf["width"], inf["height"], str(out / "shots_detail"))
++        tl = sheets.timeline(frames, fps, duration, shots, bounds, aud.get("loudness", {}), aud.get("onsets", []),
++                             aud.get("beats", []), on_beat, str(out / "timeline.png"))
++        log("pictures: " + ", ".join(Path(p).name for p in sheet + detail + [tl]))
++    except Exception as e:
++        log(f"pictures: SKIPPED ({e}) — breakdown.json/md still written")
++        sheet, detail, tl = [], [], ""
+ 
+     data = {
+         "source": {"file": src.name, **inf, "analysis_fps": fps, "analysis_size": [aw, ah]},

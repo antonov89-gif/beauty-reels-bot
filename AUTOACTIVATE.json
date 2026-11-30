@@ -266,8 +266,12 @@
     },
     {
       "trigger": "recovery",
-      "pattern": "(не хватает|missing|восстанови компонент|recover|reinstall|не установлено|not installed|зависимост|dependenc)",
+      "pattern": "(не хватает|missing|восстанови компонент|recover|reinstall|не установлено|not installed|зависимост|dependenc|license|лиценз|version|верси|provenance)",
       "skills": [
+        {
+          "name": "tool-integration",
+          "path": ".agents/skills/tool-integration/SKILL.md"
+        },
         {
           "name": "unified-memory",
           "path": ".agents/skills/unified-memory/SKILL.md"
@@ -275,6 +279,67 @@
         {
           "name": "model-routing",
           "path": ".agents/skills/model-routing/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "production_engine",
+      "pattern": "(openmontage|montage|монтажн\\s*систем|backlot|playbook|плейбук|pipeline_def|clip[- ]factory|documentary montage|talking[- ]head|avatar spokesperson|localization dub|render demo|hyperframes)",
+      "skills": [
+        {
+          "name": "video-production-system",
+          "path": ".agents/skills/video-production-system/SKILL.md"
+        },
+        {
+          "name": "master-orchestrator",
+          "path": ".agents/skills/master-orchestrator/SKILL.md"
+        },
+        {
+          "name": "studio-2d",
+          "path": ".agents/skills/studio-2d/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "tool_integration",
+      "pattern": "(spec[- ]kit|speckit|specify|graphify|simcraft|reverse engineer|freellmapi|code mode|интеграц|integration|инструмент|tool status|component manifest)",
+      "skills": [
+        {
+          "name": "tool-integration",
+          "path": ".agents/skills/tool-integration/SKILL.md"
+        },
+        {
+          "name": "model-routing",
+          "path": ".agents/skills/model-routing/SKILL.md"
+        },
+        {
+          "name": "reverse-video",
+          "path": ".agents/skills/reverse-video/SKILL.md"
+        },
+        {
+          "name": "code-mode",
+          "path": ".agents/skills/code-mode/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "system_check",
+      "pattern": "(системн|system check|end[- ]to[- ]end|совместн|joint test|проверь систему|прогон|smoke)",
+      "skills": [
+        {
+          "name": "tool-integration",
+          "path": ".agents/skills/tool-integration/SKILL.md"
+        },
+        {
+          "name": "authenticity-check",
+          "path": "transfer/king-export/.claude/skills/authenticity-check/SKILL.md"
+        },
+        {
+          "name": "self-improvement",
+          "path": ".agents/skills/self-improvement/SKILL.md"
         }
       ],
       "mode": "on-match"

@@ -42,8 +42,14 @@ TRIGGERS = [
      ["incremental-implementation", "test-driven-development", "code-review-and-quality", "git-workflow-and-versioning"], None),
     ("idea", r"(идея|idea|концепт|concept|brainstorm|сценарий|script|сторител|story)",
      ["idea-refine", "script-director", "planning-and-task-breakdown"], None),
-    ("recovery", r"(не хватает|missing|восстанови компонент|recover|reinstall|не установлено|not installed|зависимост|dependenc)",
-     ["unified-memory", "model-routing"], None),
+    ("recovery", r"(не хватает|missing|восстанови компонент|recover|reinstall|не установлено|not installed|зависимост|dependenc|license|лиценз|version|верси|provenance)",
+     ["tool-integration", "unified-memory", "model-routing"], None),
+    ("production_engine", r"(openmontage|montage|монтажн\s*систем|backlot|playbook|плейбук|pipeline_def|clip[- ]factory|documentary montage|talking[- ]head|avatar spokesperson|localization dub|render demo|hyperframes)",
+     ["video-production-system", "master-orchestrator", "studio-2d"], None),
+    ("tool_integration", r"(spec[- ]kit|speckit|specify|graphify|simcraft|reverse engineer|freellmapi|code mode|интеграц|integration|инструмент|tool status|component manifest)",
+     ["tool-integration", "model-routing", "reverse-video", "code-mode"], None),
+    ("system_check", r"(системн|system check|end[- ]to[- ]end|совместн|joint test|проверь систему|прогон|smoke)",
+     ["tool-integration", "authenticity-check", "self-improvement"], None),
 ]
 
 def build() -> dict:

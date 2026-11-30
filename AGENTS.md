@@ -57,3 +57,31 @@ Fix locally; keep best version + rollback. See `self-improvement` skill.
 ## 7. Compatibility honesty
 Not every platform supports hooks/MCP/plugins identically. Check `CAPABILITY_MATRIX.json`
 before assuming. If a hook is unsupported, use `bootstrap.py` + instructions instead.
+
+## V8.2 — six tools integrated (Spec Kit · Graphify · Reverse Engineer Video · OpenMontage · Code Mode · FreeLLMAPI)
+
+Provenance, pinned versions, licenses, dependencies and verified evidence for every component live in
+**`TOOL_INTEGRATION.json`**. One command re-verifies all of them without reinstalling anything:
+
+```bash
+python3 scripts/studio/integration.py        # honest per-component report, 0 reinstalls
+python3 scripts/studio/recover.py --report   # what is missing and how to restore it
+python3 scripts/studio/system_check.py --brief   # joint end-to-end run on real media
+```
+
+Rules added in V8.2 (binding for every agent and session):
+1. **Never reinstall** a component whose verify passes; never create a second copy of a tool or skill.
+2. **Never imitate** a tool: a missing original is reported `NOT INSTALLED` with its exact install or
+   fetch command (`vendor/fetch-openmontage.sh`, `pip install specify-cli==1.4.5`, …).
+3. **License separation**: OpenMontage is AGPL-3.0 → its tree stays in `vendor/openmontage` (gitignored),
+   LICENSE preserved, no upstream source copied into studio files, adapters invoke it by subprocess.
+   Network-service deployment of AGPL code requires the owner's explicit decision.
+4. **No fake PASS**: a stage or component without an explicit verdict is `UNKNOWN`; unavailable services
+   are `NOT VERIFIED` with the reason (FreeLLMAPI server, Whisper weights, Kimi factory 403).
+5. **Token economy is measured, not claimed**: Code Mode reports raw vs kept tokens per plan
+   (`search()` ≈ 600 tokens for the whole tool API; results capped at a token budget while staying
+   valid JSON with `--- TRUNCATED ---` markers).
+6. **Video quality is preserved by measurement**: the Self-Improvement Engine fixes proportionally to the
+   measured defect, re-checks, and rolls back if the score drops; an unfixable critical defect blocks PASS.
+7. **No repeated work**: `ASSETS.json` + `ASSETS.arena.json` pin SHA-256 of studio artifacts, so drift is
+   detected instead of re-derived; `memory/` scopes (global / channels / projects) hold accumulated knowledge.
