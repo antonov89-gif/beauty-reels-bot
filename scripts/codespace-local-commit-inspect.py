@@ -50,3 +50,11 @@ try:
   if isinstance(q,str):
    emit('row_'+str(i)+'_quality_empty',not bool(q));emit('row_'+str(i)+'_quality_string_length',len(q))
 except Exception:pass
+try:
+ for i,row in enumerate(rows):
+  m=row.get('model','') if isinstance(row,dict) else ''
+  emit('row_'+str(i)+'_model_nvidia_pattern',bool(re.fullmatch(r'nvidia/nemotron-[a-z0-9.-]+:free',m)))
+  emit('row_'+str(i)+'_model_kilo_auto_colon',m=='kilo-auto:free')
+  emit('row_'+str(i)+'_model_kilo_auto_slash',m=='kilo-auto/free')
+  emit('row_'+str(i)+'_model_ends_free',m.endswith(':free'))
+except Exception:pass
