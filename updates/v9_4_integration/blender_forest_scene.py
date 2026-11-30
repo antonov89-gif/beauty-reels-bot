@@ -60,7 +60,7 @@ if shot=='river':
   bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=.45,location=(-2+i*.65,(i%2-.5)*.7,.08));o=bpy.context.object;o.scale=(1.1,.8,.3);mat(o,stone)
 area((2,-5,7),550,5,(.48,.67,1));area((-5,1,6),440,5,(.25,.44,1));area((1,6,5),850,4,(1,.5,.22))
 
-actors=[];rigsets=[];mesh_count=0
+actors=[];rigsets=[];actor_meshes=[];mesh_count=0
 for idx,action in enumerate(actions):
  before=set(bpy.context.scene.objects);before_actions=set(bpy.data.actions);bpy.ops.import_scene.gltf(filepath=asset)
  imported=set(bpy.context.scene.objects)-before;meshes=[o for o in imported if o.type=='MESH'];rigs=[o for o in imported if o.type=='ARMATURE']
@@ -83,7 +83,7 @@ for idx,action in enumerate(actions):
   ctrl.keyframe_insert(data_path='location',frame=1)
   if shot=='offer' and idx==0:
    ctrl.location.x=-.35;ctrl.keyframe_insert(data_path='location',frame=count)
- actors.append(ctrl);rigsets.append(rigs);mesh_count+=len(meshes)
+ actors.append(ctrl);rigsets.append(rigs);actor_meshes.extend(meshes);mesh_count+=len(meshes)
 
 # A deliberately simple prop follows the hero on journeys. In the offer beat it
 # moves between characters; this is staged interaction, not hand-contact proof.
@@ -101,7 +101,15 @@ if shot in ('offer','home'):
 bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=42;cam.data.dof.use_dof=True;cam.data.dof.focus_distance=5.0;cam.data.dof.aperture_fstop=8.0
 views={'hook':((1.8,-4.8,2.2),(1.4,-4.2,2.0)), 'walk':((3.0,-4.4,2.0),(2.4,-3.9,1.9)), 'river':((3.6,-4.0,2.5),(3.0,-3.5,2.3)), 'pause':((2.0,-5.1,2.6),(1.5,-4.5,2.2)), 'meeting':((2.2,-5.2,2.3),(1.8,-4.7,2.1)), 'offer':((2.0,-4.8,2.1),(1.6,-4.3,1.9)), 'home':((1.8,-4.8,2.4),(3.0,-6.5,3.5))}
 for frame,pos in ((1,views[shot][0]),(count,views[shot][1])):
- cam.location=pos;cam.rotation_euler=(Vector((0,.3,1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.keyframe_insert(data_path='location',frame=frame);cam.keyframe_insert(data_path='rotation_euler',frame=frame)
+ # Aim at the evaluated characters, not a fixed world point: imported rigs
+ # need not be centred at the origin. This remains a provisional composition.
+ target=Vector((0,.3,1))
+ if resume:
+  s.frame_set(frame);bpy.context.view_layer.update();deps=bpy.context.evaluated_depsgraph_get()
+  points=[evaluated.matrix_world @ Vector(c) for obj in actor_meshes for evaluated in [obj.evaluated_get(deps)] for c in evaluated.bound_box]
+  if not points:raise RuntimeError('character bounds unavailable')
+  target=Vector(tuple((min(p[i] for p in points)+max(p[i] for p in points))/2 for i in range(3)))
+ cam.location=pos;cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();cam.keyframe_insert(data_path='location',frame=frame);cam.keyframe_insert(data_path='rotation_euler',frame=frame)
 def pose(rigs,frame):
  s.frame_set(frame);bpy.context.view_layer.update();return [float(v) for r in rigs for bone in r.pose.bones for row in bone.matrix for v in row]
 changed=[]

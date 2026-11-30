@@ -6,7 +6,7 @@ has its own process group and hard timeout. Private diagnostics stay in job.
 """
 import datetime,json,os,shutil,signal,subprocess,time
 from pathlib import Path
-root=Path(__file__).resolve().parents[1];project=Path('/workspaces/.arena-lantern-film');source=project/'film-v01';job=project/'film-draft-v01';factory=root/'updates/v9_4_integration/factory.py'
+root=Path(__file__).resolve().parents[1];project=Path('/workspaces/.arena-lantern-film');source=project/'film-v01';job=project/'film-draft-v02';factory=root/'updates/v9_4_integration/factory.py'
 cutoff=datetime.datetime(2026,11,30,23,40,tzinfo=datetime.timezone.utc)
 def emit(k,v):print(f'{k}={v}',flush=True)
 def run(args,timeout):
@@ -26,8 +26,8 @@ if not job.exists():
 else:emit('draft_create','EXISTING')
 plan=json.loads((job/'scene_plan.json').read_text())
 if (plan.get('width'),plan.get('height'),plan.get('fps'),plan.get('total_frames'))!=(360,640,15,495) or len(plan.get('scenes',[]))!=7:raise SystemExit('draft_plan_invalid')
-for index,scene in enumerate(('hook','river','meeting','meeting')):
- start=time.monotonic();rc,out,err=run(['scene-render-resume','--job',str(job),'--scene',scene,'--blender',bins[0],'--ffmpeg',bins[1],'--ffprobe',bins[2],'--engine','eevee','--max-frames','1'],180);elapsed=round(time.monotonic()-start,1)
+for index,(scene,batch) in enumerate((('hook',1),('river',1),('meeting',1),('meeting',1),('meeting',8))):
+ start=time.monotonic();rc,out,err=run(['scene-render-resume','--job',str(job),'--scene',scene,'--blender',bins[0],'--ffmpeg',bins[1],'--ffprobe',bins[2],'--engine','eevee','--max-frames',str(batch)],180);elapsed=round(time.monotonic()-start,1)
  emit('bench_'+str(index)+'_scene',scene);emit('bench_'+str(index)+'_seconds',elapsed)
  if rc!=0:
   # Restrict diagnostics to this private job, never transmit production text.
