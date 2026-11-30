@@ -4,7 +4,7 @@ import io,json,os,subprocess,sys,tarfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'updates/v9_4_integration'))
 import frame_checkpoint as cp
-job=Path('/workspaces/.arena-lantern-film/film-draft-v02');result=io.BytesIO()
+job=Path('/workspaces/.arena-lantern-film/film-draft-v03');result=io.BytesIO()
 with tarfile.open(fileobj=result,mode='w:gz') as tar:
  for scene in ('hook','river','meeting'):
   root=job/'director_scenes'/scene/'frames';contract=json.loads((root/'contract.json').read_text())

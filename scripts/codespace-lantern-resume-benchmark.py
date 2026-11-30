@@ -6,7 +6,7 @@ has its own process group and hard timeout. Private diagnostics stay in job.
 """
 import datetime,json,os,shutil,signal,subprocess,time
 from pathlib import Path
-root=Path(__file__).resolve().parents[1];project=Path('/workspaces/.arena-lantern-film');source=project/'film-v01';job=project/'film-draft-v02';factory=root/'updates/v9_4_integration/factory.py'
+root=Path(__file__).resolve().parents[1];project=Path('/workspaces/.arena-lantern-film');source=project/'film-v01';job=project/'film-draft-v03';factory=root/'updates/v9_4_integration/factory.py'
 cutoff=datetime.datetime(2026,11,30,23,40,tzinfo=datetime.timezone.utc)
 def emit(k,v):print(f'{k}={v}',flush=True)
 def run(args,timeout):

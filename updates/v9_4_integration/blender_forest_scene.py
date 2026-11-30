@@ -19,7 +19,7 @@ bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=Fals
 s=bpy.context.scene
 if resume and engine=='eevee':
  s.render.engine='BLENDER_EEVEE_NEXT' if bpy.app.version >= (4,2,0) else 'BLENDER_EEVEE'
- if hasattr(s,'eevee'):s.eevee.taa_render_samples=16
+ if hasattr(s,'eevee'):s.eevee.taa_render_samples=8
 else:
  s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=4
 s.render.resolution_x=width;s.render.resolution_y=height;s.render.resolution_percentage=100;s.render.fps=fps;s.frame_start=1;s.frame_end=count
