@@ -47,7 +47,7 @@ def main():
  model_hashes={'model':sha(mod.KOKORO_MODEL),'voices':sha(mod.KOKORO_VOICES)}
  inputs=[];cues=[];durations=[];cached=0
  cache=Path('/home/codespace/youtube-factory/assets/voice_cache').resolve()
- for b in beats:
+ for index,b in enumerate(beats,1):
   result=mod.synthesize(b['narration'],provider='kokoro',voice='af_bella',prefer_free=True,enable_elevenlabs_spend=False)
   if result.get('provider')!='kokoro':raise ValueError('unexpected_voice_provider')
   audio=Path(result['path'])
@@ -55,8 +55,9 @@ def main():
   with wave.open(str(audio),'rb') as w:
    if w.getnframes()<1 or w.getframerate()<1:raise ValueError('empty_voice_clip')
    duration=w.getnframes()/w.getframerate()
-  if duration>(b['end_frame']-b['start_frame'])/fps-.05:raise ValueError('voice_exceeds_beat')
-  start=b['start_frame']/fps;inputs.append(audio.resolve());durations.append(round(duration,3));cached+=bool(result.get('cached'));cues.append((start,start+duration,b['narration']))
+  emit('beat_'+str(index)+'_seconds',round(duration,3));emit('beat_'+str(index)+'_budget',round((b['end_frame']-b['start_frame'])/fps,3))
+  start=b['start_frame']/fps;inputs.append(audio.resolve());durations.append(duration);cached+=bool(result.get('cached'));cues.append((start,start+duration,b['narration']))
+ if any(duration>(beat['end_frame']-beat['start_frame'])/fps-.05 for duration,beat in zip(durations,beats)):raise ValueError('voice_exceeds_beat')
  ffmpeg='/usr/bin/ffmpeg'
  if not Path(ffmpeg).is_file():raise ValueError('ffmpeg_unavailable')
  cmd=[ffmpeg,'-v','error','-nostdin','-n']
