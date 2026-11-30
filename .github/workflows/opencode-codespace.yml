@@ -58,6 +58,7 @@ on:
           - stage-ultra
           - install-safe-guardian
           - install-watchdog
+          - user-report-audit
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -358,6 +359,24 @@ jobs:
           done <<< "$output"
           echo "::notice title=Login watchdog installation::$report"
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+
+      - name: Audit reported factory and local repository without exposing content
+        if: ${{ env.ACTION == 'user-report-audit' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
+          for port in 4096 3001; do
+            P="$(bash scripts/codespace-control.sh port-status "$port")"
+            case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port is not private'; exit 1;; esac
+          done
+          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-user-report-audit.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=User-reported factory audit::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
