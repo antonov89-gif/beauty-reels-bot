@@ -4,30 +4,16 @@
 # ЗАПУСК С iPhone (минимум действий):
 #   1) Закладка в Safari на страницу workflow:
 #      https://github.com/antonov89-gif/beauty-reels-bot/actions/workflows/opencode-codespace.yml
-#   2) «Run workflow» → Branch: main → action: ensure-running → «Run workflow».
+#   2) «Run workflow» → Branch: arena/756cdc9f-beauty-reels-bot → action: ensure-running → «Run workflow».
 #   3) Подождать 2–4 минуты, открыть итог запуска (Summary) — там адрес и статус.
 #   4) Открыть приложение OpenCode: адрес и логин не меняются.
 #
-# Действия:
-#   ensure-running / start — «разбудить»: запустить Codespace (если Shutdown), восстановить
-#                    OpenCode и пароль, проверить авторизацию ДО открытия порта, оставить порт
-#                    4096 private и подтвердить его видимость.
-#                    При ЛЮБОЙ ошибке после открытия порт возвращается в private.
-#   stop           — порт в private и остановка Codespace (экономия часов).
-#   status         — ТОЛЬКО ЧТЕНИЕ: состояние, порты, таймауты, время последнего использования.
-#
-# Секреты репозитория (Settings → Secrets and variables → Actions) — ОБА обязательны:
-#   CODESPACES_PAT           — classic PAT со scope «codespace» (или fine-grained:
-#                              Codespaces + Codespaces lifecycle admin, Read and write).
-#   OPENCODE_SERVER_PASSWORD — пароль Basic auth OpenCode (логин opencode).
-#
-# Данные OpenCode (сессии, модели, MCP, Skills, проекты, плагины, настройки, БД)
-# не удаляются. OpenCode не переустанавливается: скрипт только перезапускает сервер,
-# если он не работает или пароль изменился. Бэкап перед установкой обязателен.
-#
-# Безопасность: секреты только через env; пароль в Codespace передаётся через stdin;
-# порт открывается только после проверки авторизации (без пароля 401, с паролем JSON 200).
-# Токены и пароли в логи и итог не выводятся.
+# Actions start/ensure-running preserve the existing OpenCode configuration and
+# use the non-destructive guardian. They refuse recovery unless 4096 is already
+# registered as private; they never rotate passwords or kill a busy process.
+# A stopped Codespace may have no registered port, so this is fail-closed and
+# does not establish full unattended stop/start recovery.
+# Credentials stay in their existing secret stores and are not logged.
 # =============================================================================
 name: opencode-codespace
 
@@ -816,40 +802,17 @@ jobs:
           echo "Порт $OPENCODE_PORT: $RESULT"
           echo "PORT_BEFORE=$RESULT" >> "$GITHUB_ENV"
 
-      - name: Порт 4096 → private (принудительно, до смены пароля)
+      - name: Порт 4096 → private перед проверкой
         if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private
 
-      - name: Доставка скриптов и пароля в Codespace
-        if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}
-        env:
-          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
-        run: |
-          set -euo pipefail
-          # Скрипты — во временный каталог Codespace (mktemp, права 700)
-          REMOTE_DIR="$(tar czf - scripts/opencode-guardian.sh scripts/codespace-apply.sh scripts/check-api.sh \
-            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-setup.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
-            | tail -n1)"
-          case "$REMOTE_DIR" in /tmp/oc-setup.*) ;; *) echo "::error::Неожиданный путь временного каталога: $REMOTE_DIR"; exit 1 ;; esac
-          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
-          # Пароль — через stdin, в командной строке ssh его нет
-          printf '%s\n' "$OPENCODE_SERVER_PASSWORD" \
-            | gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077 && cat > '$REMOTE_DIR/pw'"
-          echo "OK: скрипты и пароль переданы во временный каталог."
-
-      - name: Восстановление OpenCode (перезапуск сервера только при необходимости)
+      - name: Безопасное восстановление без изменения конфигурации
         if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}
         run: |
           set -euo pipefail
-          gh codespace ssh -c "$CODESPACE_NAME" -- \
-            "bash '$REMOTE_DIR/scripts/codespace-apply.sh' --password-file '$REMOTE_DIR/pw'"
-
-      - name: Проверка авторизации локально (локально, без и с паролем)
-        if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}
-        run: |
-          set -euo pipefail
-          gh codespace ssh -c "$CODESPACE_NAME" -- \
-            "set -a; . \"\$HOME/.config/opencode-server.env\"; set +a; CHECK_ATTEMPTS=3 CHECK_DELAY=3 bash '$REMOTE_DIR/scripts/check-api.sh' http://127.0.0.1:$OPENCODE_PORT local"
+          # Refuse to start a listener unless the existing port is already private.
+          test "$(bash scripts/codespace-control.sh port-status "$OPENCODE_PORT")" = 'PRESENT private' || { echo '::error::Private registered port required; recovery refused'; exit 1; }
+          gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 - --once' < scripts/opencode-guardian-safe.py
 
       - name: Ожидание регистрации порта 4096 в туннеле
         if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}
