@@ -62,3 +62,13 @@ try:
  for name,pattern in {'router_use':r'\b(?:proxyrouter|router)\.use\s*\(', 'router_post':r'\b(?:proxyrouter|router)\.post\s*\(', 'middleware':r'\bnext\s*\(', 'body_model':r'req\.body.*model', 'filter':r'\.filter\s*\(', 'forbidden_403':r'(?:status\s*\(\s*403|\b403\b)', 'bad_request_400':r'(?:status\s*\(\s*400|\b400\b)', 'free_suffix':r':free', 'auto':r'\bauto\b', 'disabled':r'\bdisabled\b', 'upstream':r'\bupstream\b', 'fallback':r'\bfallback\b', 'keyless':r'keyless'}.items():emit('patch_pattern_'+name,bool(re.search(pattern,added)))
  emit('proxy_patch_removed_lines',len(removed.splitlines()))
 except Exception:emit('patch_pattern_error',True)
+try:
+ src=(T/'server/src/routes/proxy.ts').read_text(errors='replace');base=run('git','-C',str(T),'show','HEAD:server/src/routes/proxy.ts').stdout
+ added='\n'.join(line[1:] for line in run('git','-C',str(T),'diff','--','server/src/routes/proxy.ts').stdout.splitlines() if line.startswith('+') and not line.startswith('+++'))
+ # Literal text is never printed; check whether unique added strings appear in compiled route.
+ literal=re.compile(r'''["'`]([^"'`\n]{12,180})["'`]''')
+ unique={x for x in literal.findall(added) if x not in base and '${' not in x}
+ compiled=(T/'server/dist/routes/proxy.js').read_text(errors='replace')
+ emit('added_unique_message_count',len(unique));emit('added_unique_messages_in_compiled',sum(x in compiled for x in unique))
+ for label,pat in {'requested_model':r'requestedModel','is_auto':r'isAutoModel','model_database':r'getDb\(|SELECT|model_db','explicit_deny':r'403|forbidden','return':r'\breturn\b','request_body':r'req\.body','chat_completions':r'chat/completions','default_model':r'defaultModel','pricing':r'pric','free':r'free','kimi':r'kimi'}.items():emit('added_flow_'+label,bool(re.search(pat,added,re.I)))
+except Exception:emit('compiled_patch_compare_error',True)
