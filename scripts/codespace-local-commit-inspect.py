@@ -30,3 +30,15 @@ try:
  for i,key in enumerate(sorted(keys)):
   if re.fullmatch(r'[A-Za-z_]{1,40}',key) and not re.search(r'(?i)(secret|token|credential|password|key)',key):emit('report_field_'+str(i),key)
 except Exception:pass
+try:
+ for i,row in enumerate(rows):
+  if not isinstance(row,dict):continue
+  for field in ('model','task'):
+   value=row.get(field,'')
+   if isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9_.:/-]{1,120}',value) and not re.search(r'(?i)(secret|password|token|key|kimi)',value):emit('row_'+str(i)+'_'+field,value.replace('/','_').replace(':','_'))
+  for field in ('content_len','latency_ms'):
+   value=row.get(field)
+   if isinstance(value,(int,float)) and not isinstance(value,bool):emit('row_'+str(i)+'_'+field,value)
+  emit('row_'+str(i)+'_error_present',bool(row.get('error')))
+  q=row.get('quality_signals');emit('row_'+str(i)+'_quality_signal_count',len(q) if isinstance(q,(dict,list)) else 0)
+except Exception:pass
