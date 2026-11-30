@@ -51,6 +51,7 @@ def main():
   if os.environ.get('CODESPACES')!='true':raise ValueError('Codespaces environment required')
   key=os.environ.pop('GEMINI_API_KEY','').strip()
  else:key=sys.stdin.read(8194).strip()
+ if not key or len(key)>8192 or any(c in key for c in '\r\n'):raise ValueError('invalid secret input')
  home=Path.home();d=home/'.local'/'share'/'freellmapi-gemini-probe'
  for parent in (home/'.local',home/'.local'/'share',d):
   if parent.is_symlink():raise ValueError('unsafe state directory')

@@ -3,10 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: 'Gemini model for one direct text request'
+        description: 'Read-only preflight, or one direct Gemini request'
         type: choice
         required: true
         options:
+          - preflight
           - gemini-4-hydrogen
           - gemini-3.8-flash
       codespace:
@@ -40,19 +41,24 @@ jobs:
           [ "$CONFIRM_FREE" = true ] || { echo 'BLOCKED: confirmation required'; exit 1; }
           [ -n "$GH_TOKEN" ] || { echo 'BLOCKED: required Actions secrets are not available'; exit 1; }
           [[ "$CODESPACE_NAME" =~ ^[a-z0-9][a-z0-9-]{1,100}$ ]] || { echo 'BLOCKED: invalid Codespace name'; exit 1; }
-          case "$MODEL" in gemini-4-hydrogen|gemini-3.8-flash) ;; *) echo 'BLOCKED: model not allowed'; exit 1;; esac
+          case "$MODEL" in preflight|gemini-4-hydrogen|gemini-3.8-flash) ;; *) echo 'BLOCKED: model not allowed'; exit 1;; esac
           state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
           [ "$state" = Available ] || { echo 'BLOCKED: existing Codespace is not already running; no start attempted'; exit 1; }
       - name: Checkout probe only
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Copy trusted probe and make a single request
+      - name: Run read-only preflight or one direct request
         run: |
           set -euo pipefail
           # The Gemini secret is read only in Codespaces; Actions never receives it.
           remote="$(gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; mktemp -d /tmp/gemini-probe.XXXXXXXX')"
           [[ "$remote" =~ ^/tmp/gemini-probe\.[a-zA-Z0-9]+$ ]] || { echo 'BLOCKED: unexpected temporary path'; exit 1; }
-          trap 'gh codespace ssh -c "$CODESPACE_NAME" -- "rm -f $remote/direct_probe.py; rmdir $remote" >/dev/null 2>&1 || true' EXIT
-          gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; cat > $remote/direct_probe.py" < updates/freellmapi/codespaces/direct_probe.py
-          gh codespace ssh -c "$CODESPACE_NAME" -- "FREE_PROJECT_CONFIRMED=yes python3 $remote/direct_probe.py --codespaces-secret --model $MODEL"
+          trap 'gh codespace ssh -c "$CODESPACE_NAME" -- "rm -f $remote/check.py; rmdir $remote" >/dev/null 2>&1 || true' EXIT
+          if [ "$MODEL" = preflight ]; then
+            gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; cat > $remote/check.py" < updates/freellmapi/codespaces/preflight.py
+            gh codespace ssh -c "$CODESPACE_NAME" -- "python3 $remote/check.py"
+          else
+            gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; cat > $remote/check.py" < updates/freellmapi/codespaces/direct_probe.py
+            gh codespace ssh -c "$CODESPACE_NAME" -- "FREE_PROJECT_CONFIRMED=yes python3 $remote/check.py --codespaces-secret --model $MODEL"
+          fi

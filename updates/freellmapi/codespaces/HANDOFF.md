@@ -1,3 +1,5 @@
+> Current blank-template caveat and read-only preflight: see `BLANK_TEMPLATE_HANDOFF.md`. No live inference confirmed.
+
 > Updated: the Gemini secret is read only inside Codespaces, not through Actions. See `CODESPACES_CONTINUATION.md` for current scope and limitations.
 
 # Gemini + FreeLLMAPI — Codespaces preparation (blocked, not deployed)

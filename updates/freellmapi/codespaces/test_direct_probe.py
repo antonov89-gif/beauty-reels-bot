@@ -1,4 +1,5 @@
-import io,json,sqlite3,sys,unittest,urllib.error
+import io,json,sqlite3,sys,tempfile,unittest,urllib.error
+from pathlib import Path
 from unittest.mock import patch
 import direct_probe as p
 class FakeResponse:
@@ -29,6 +30,10 @@ class Tests(unittest.TestCase):
  def test_codespace_secret_only_with_codespaces_marker(self):
   with patch.dict('os.environ',{'FREE_PROJECT_CONFIRMED':'yes','CODESPACES':'false','GEMINI_API_KEY':'do-not-print'},clear=True),patch.object(sys,'argv',['probe','--model','gemini-3.8-flash','--codespaces-secret']):
    with self.assertRaises(ValueError):p.main()
+ def test_missing_codespaces_secret_does_not_create_state(self):
+  with tempfile.TemporaryDirectory() as home,patch.dict('os.environ',{'HOME':home,'FREE_PROJECT_CONFIRMED':'yes','CODESPACES':'true'},clear=True),patch.object(sys,'argv',['probe','--model','gemini-4-hydrogen','--codespaces-secret']):
+   with self.assertRaises(ValueError):p.main()
+   self.assertFalse((Path(home)/'.local').exists())
  def test_failure_counted(self):
   class Fail:
    def open(self,*a,**k):raise urllib.error.URLError('offline')
