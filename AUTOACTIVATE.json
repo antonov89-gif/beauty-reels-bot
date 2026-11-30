@@ -1,6 +1,6 @@
 {
   "version": "8.1.0",
-  "generated": "2026-11-30T01:20:01Z",
+  "generated": "2026-11-30T01:22:06Z",
   "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
   "always_on": [
     "session_start"

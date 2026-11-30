@@ -41,10 +41,25 @@ class CodeModeTests(unittest.TestCase):
 
 class MemoryTests(unittest.TestCase):
     def test_init_and_sha(self):
-        memory_unified.init()
-        r = memory_unified.add_asset("AGENTS.md")
-        self.assertEqual(r["verdict"], "PASS")
-        self.assertEqual(len(r["sha256"]), 64)
+        """Isolated: never writes into the base's own ASSETS.json (the Kimi factory owns that file)."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
+            old_a, old_r, old_m = memory_unified.ASSETS, memory_unified.ROOT, memory_unified.MEM
+            memory_unified.ASSETS, memory_unified.ROOT, memory_unified.MEM = d / "ASSETS.json", d, d / "memory"
+            try:
+                self.assertEqual(memory_unified.init()["verdict"], "PASS")
+                r = memory_unified.add_asset("AGENTS.md")
+                self.assertEqual(r["verdict"], "PASS")
+                self.assertEqual(len(r["sha256"]), 64)
+                v = memory_unified.verify_assets()
+                self.assertEqual(v["verdict"], "PASS")
+                self.assertTrue(all(a["status"] == "OK" for a in v["assets"]))
+            finally:
+                memory_unified.ASSETS, memory_unified.ROOT, memory_unified.MEM = old_a, old_r, old_m
+
+    def test_repo_registry_verifies(self):
+        """Read-only check of the checked-in registry (no mutation of base files)."""
         v = memory_unified.verify_assets()
         self.assertEqual(v["verdict"], "PASS")
         self.assertTrue(all(a["status"] == "OK" for a in v["assets"] if a["owner"] == "arena"))

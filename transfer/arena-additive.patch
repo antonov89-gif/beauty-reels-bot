@@ -3107,13 +3107,13 @@ index 0000000..2592a6a
 +}
 diff --git a/AUTOACTIVATE.json b/AUTOACTIVATE.json
 new file mode 100644
-index 0000000..65859b9
+index 0000000..35f9d5f
 --- /dev/null
 +++ b/AUTOACTIVATE.json
 @@ -0,0 +1,283 @@
 +{
 +  "version": "8.1.0",
-+  "generated": "2026-11-30T01:20:01Z",
++  "generated": "2026-11-30T01:22:06Z",
 +  "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
 +  "always_on": [
 +    "session_start"
@@ -4059,13 +4059,13 @@ index 0000000..ff56c14
 +}
 diff --git a/RECOVERY_REPORT.json b/RECOVERY_REPORT.json
 new file mode 100644
-index 0000000..f55cd1b
+index 0000000..a779f90
 --- /dev/null
 +++ b/RECOVERY_REPORT.json
 @@ -0,0 +1,102 @@
 +{
 +  "version": "8.1.0",
-+  "generated": "2026-11-30T01:20:02Z",
++  "generated": "2026-11-30T01:22:07Z",
 +  "mode": "report",
 +  "summary": {
 +    "present": 9,
@@ -8276,12 +8276,12 @@ index 0000000..85b04e1
 +    sys.exit(main())
 diff --git a/tests/test_negative.py b/tests/test_negative.py
 new file mode 100644
-index 0000000..8f5a99e
+index 0000000..be85767
 --- /dev/null
 +++ b/tests/test_negative.py
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,135 @@
 +"""V7.0 negative tests — functional, real media. Each must FAIL/NOT VERIFIED honestly."""
-+import json, subprocess, sys, tempfile, unittest
++import json, re, subprocess, sys, tempfile, unittest
 +from pathlib import Path
 +
 +ROOT = Path(__file__).resolve().parents[1]
@@ -8371,13 +8371,29 @@ index 0000000..8f5a99e
 +        self.assertGreater(len(g["nodes"]), 5)
 +        self.assertTrue((ROOT / "graph.json").exists() or len(g["nodes"]) > 5)
 +
++    SECRETISH = re.compile(r"(sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})")
++    KEYISH = re.compile(r"(api[_-]?key|token|secret|password|credential)", re.I)
++
 +    def test_10_unavailable_mcp(self):
-+        mcp = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
++        """Base-agnostic MCP security test: works on the Arena branch AND on the Kimi factory base
++        (whose .mcp.json is authoritative and may list other servers). The invariant is: parseable,
++        and no plaintext credential anywhere in it."""
++        f = ROOT / ".mcp.json"
++        if not f.exists():
++            self.skipTest("no .mcp.json on this base")
++        raw = f.read_text(encoding="utf-8")
++        mcp = json.loads(raw)
 +        servers = mcp.get("mcpServers", {})
-+        self.assertIn("firecrawl", servers)
-+        env = servers["firecrawl"].get("env", {})
-+        # key must be placeholder, never a real secret
-+        self.assertEqual(env.get("FIRECRAWL_API_KEY"), "${FIRECRAWL_API_KEY}")
++        self.assertIsInstance(servers, dict)
++        self.assertIsNone(self.SECRETISH.search(raw), "plaintext secret in .mcp.json")
++        for name, cfg in servers.items():
++            for k, v in (cfg.get("env") or {}).items():
++                if self.KEYISH.search(k) and isinstance(v, str) and v:
++                    self.assertTrue(v.startswith("${") and v.endswith("}"),
++                                    f"{name}.env.{k} must be a ${{VAR}} placeholder, got a literal")
++        if "firecrawl" in servers:  # Arena/king base specifics, checked only when present
++            self.assertEqual(servers["firecrawl"].get("env", {}).get("FIRECRAWL_API_KEY"),
++                             "${FIRECRAWL_API_KEY}")
 +
 +    def test_11_cycle_limit(self):
 +        r = self_improve.run.__wrapped__ if hasattr(self_improve.run, "__wrapped__") else None
@@ -8675,10 +8691,10 @@ index 0000000..e390d51
 +    unittest.main()
 diff --git a/tests/test_v8.py b/tests/test_v8.py
 new file mode 100644
-index 0000000..26c3d26
+index 0000000..e487821
 --- /dev/null
 +++ b/tests/test_v8.py
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,125 @@
 +"""V8.0 tests — model router, code mode, unified memory, reverse video, spec kit."""
 +import json, subprocess, sys, tempfile, unittest
 +from pathlib import Path
@@ -8722,10 +8738,25 @@ index 0000000..26c3d26
 +
 +class MemoryTests(unittest.TestCase):
 +    def test_init_and_sha(self):
-+        memory_unified.init()
-+        r = memory_unified.add_asset("AGENTS.md")
-+        self.assertEqual(r["verdict"], "PASS")
-+        self.assertEqual(len(r["sha256"]), 64)
++        """Isolated: never writes into the base's own ASSETS.json (the Kimi factory owns that file)."""
++        with tempfile.TemporaryDirectory() as d:
++            d = Path(d)
++            (d / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
++            old_a, old_r, old_m = memory_unified.ASSETS, memory_unified.ROOT, memory_unified.MEM
++            memory_unified.ASSETS, memory_unified.ROOT, memory_unified.MEM = d / "ASSETS.json", d, d / "memory"
++            try:
++                self.assertEqual(memory_unified.init()["verdict"], "PASS")
++                r = memory_unified.add_asset("AGENTS.md")
++                self.assertEqual(r["verdict"], "PASS")
++                self.assertEqual(len(r["sha256"]), 64)
++                v = memory_unified.verify_assets()
++                self.assertEqual(v["verdict"], "PASS")
++                self.assertTrue(all(a["status"] == "OK" for a in v["assets"]))
++            finally:
++                memory_unified.ASSETS, memory_unified.ROOT, memory_unified.MEM = old_a, old_r, old_m
++
++    def test_repo_registry_verifies(self):
++        """Read-only check of the checked-in registry (no mutation of base files)."""
 +        v = memory_unified.verify_assets()
 +        self.assertEqual(v["verdict"], "PASS")
 +        self.assertTrue(all(a["status"] == "OK" for a in v["assets"] if a["owner"] == "arena"))

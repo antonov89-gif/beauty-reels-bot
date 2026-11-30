@@ -1,5 +1,5 @@
 """V7.0 negative tests — functional, real media. Each must FAIL/NOT VERIFIED honestly."""
-import json, subprocess, sys, tempfile, unittest
+import json, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,13 +89,29 @@ class NegativeTests(unittest.TestCase):
         self.assertGreater(len(g["nodes"]), 5)
         self.assertTrue((ROOT / "graph.json").exists() or len(g["nodes"]) > 5)
 
+    SECRETISH = re.compile(r"(sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})")
+    KEYISH = re.compile(r"(api[_-]?key|token|secret|password|credential)", re.I)
+
     def test_10_unavailable_mcp(self):
-        mcp = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
+        """Base-agnostic MCP security test: works on the Arena branch AND on the Kimi factory base
+        (whose .mcp.json is authoritative and may list other servers). The invariant is: parseable,
+        and no plaintext credential anywhere in it."""
+        f = ROOT / ".mcp.json"
+        if not f.exists():
+            self.skipTest("no .mcp.json on this base")
+        raw = f.read_text(encoding="utf-8")
+        mcp = json.loads(raw)
         servers = mcp.get("mcpServers", {})
-        self.assertIn("firecrawl", servers)
-        env = servers["firecrawl"].get("env", {})
-        # key must be placeholder, never a real secret
-        self.assertEqual(env.get("FIRECRAWL_API_KEY"), "${FIRECRAWL_API_KEY}")
+        self.assertIsInstance(servers, dict)
+        self.assertIsNone(self.SECRETISH.search(raw), "plaintext secret in .mcp.json")
+        for name, cfg in servers.items():
+            for k, v in (cfg.get("env") or {}).items():
+                if self.KEYISH.search(k) and isinstance(v, str) and v:
+                    self.assertTrue(v.startswith("${") and v.endswith("}"),
+                                    f"{name}.env.{k} must be a ${{VAR}} placeholder, got a literal")
+        if "firecrawl" in servers:  # Arena/king base specifics, checked only when present
+            self.assertEqual(servers["firecrawl"].get("env", {}).get("FIRECRAWL_API_KEY"),
+                             "${FIRECRAWL_API_KEY}")
 
     def test_11_cycle_limit(self):
         r = self_improve.run.__wrapped__ if hasattr(self_improve.run, "__wrapped__") else None
