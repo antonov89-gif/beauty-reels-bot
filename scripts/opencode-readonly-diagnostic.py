@@ -2,7 +2,7 @@
 """No mutations or model calls. Emit only bounded, non-sensitive diagnostics."""
 import base64, http.client, json, os, re, shutil, subprocess
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, quote
 
 def emit(k,v):
     v = str(v) or 'none'
@@ -74,12 +74,25 @@ try:
         emit('provider_allowlist_present',isinstance(enabled,list));emit('provider_allowlist_includes_target',isinstance(enabled,list) and 'kilo-anon-nvidia' in enabled)
         emit('provider_denylist_includes_target',isinstance(disabled,list) and 'kilo-anon-nvidia' in disabled)
         emit('target_provider_exists',isinstance(cfg.get('provider'),dict) and 'kilo-anon-nvidia' in cfg['provider'])
+        bs,_,_,bb=req(4096,'/config?directory='+quote('/workspaces/codespaces-blank',safe=''))
+        try:
+            bcfg=json.loads(bb);emit('blank_config_status',bs);emit('blank_config_sees_target_provider','kilo-anon-nvidia' in bcfg.get('provider',{}))
+        except (ValueError,AttributeError):emit('blank_config_parse','unavailable')
+        ss,_,_,sb=req(4096,'/session/status?directory='+quote('/workspaces/codespaces-blank',safe=''))
+        try:
+            statuses=json.loads(sb);emit('blank_session_status_http',ss);emit('blank_non_idle_count',sum(1 for x in statuses.values() if isinstance(x,dict) and x.get('type')!='idle'))
+        except (ValueError,AttributeError):emit('blank_session_status_parse','unavailable')
     except (ValueError,AttributeError):emit('config_parse','unavailable')
     s,ct,cd,b=req(4096,'/session');emit('session_list_status',s);emit('session_content_type',ct.split(';')[0])
     try:
         sessions=json.loads(b);emit('session_count',len(sessions) if isinstance(sessions,list) else 'unknown')
         if isinstance(sessions,list) and sessions and re.fullmatch(r'[A-Za-z0-9_-]+',sessions[0].get('id','')):
             ss,sct,scd,_=req(4096,'/session/'+sessions[0]['id']);emit('existing_session_get_status',ss);emit('existing_session_content_type',sct.split(';')[0]);emit('existing_session_disposition',scd.split(';')[0] or 'none')
+            directory=sessions[0].get('directory','')
+            if isinstance(directory,str) and directory.startswith('/workspaces/'):
+                encoded=base64.urlsafe_b64encode(directory.encode()).decode().rstrip('=')
+                us,uct,ucd,ub=req(4096,'/'+encoded+'/session/'+sessions[0]['id'])
+                emit('session_web_route_status',us);emit('session_web_route_content_type',uct.split(';')[0]);emit('session_web_route_disposition',ucd.split(';')[0] or 'none')
             directory=sessions[0].get('directory','');emit('session_directory_exists',bool(directory) and os.path.isdir(directory));emit('session_directory_is_home',directory == os.path.expanduser('~'));emit('session_directory_is_workspace',directory.startswith('/workspaces/'));emit('session_directory_is_blank_root',directory == '/workspaces/codespaces-blank');emit('session_directory_has_agents',os.path.isfile(os.path.join(directory,'AGENTS.md')));emit('session_directory_has_memory',os.path.isdir(os.path.join(directory,'memory')));emit('session_directory_has_git',os.path.exists(os.path.join(directory,'.git')))
             ms,_,_,_=req(4096,'/session/'+sessions[0]['id']+'/prompt_async',method='POST',body=b'{');emit('invalid_prompt_route_status',ms)
     except Exception:emit('session_parse','unavailable')
