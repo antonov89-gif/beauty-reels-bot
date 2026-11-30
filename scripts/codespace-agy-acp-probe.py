@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded ACP handshake and empty session: no prompt, login, or secret output."""
-import json,os,select,shutil,signal,subprocess,tempfile,time
+import json,os,re,select,shutil,signal,subprocess,tempfile,time
 
 def emit(k,v):print(k+'='+str(v),flush=True)
 exe=shutil.which('agy')
@@ -40,6 +40,13 @@ with tempfile.TemporaryDirectory(prefix='agy-acp-probe-') as d:
    if r and isinstance(r.get('result'),dict):
     result=r['result'];models=result.get('models',{});available=models.get('availableModels',[]) if isinstance(models,dict) else []
     emit('available_models_count',len(available) if isinstance(available,list) else 0)
+    if isinstance(available,list):
+     safe=[]
+     for x in available:
+      value=x.get('modelId','') if isinstance(x,dict) else ''
+      if isinstance(value,str) and re.fullmatch(r'gemini-[a-z0-9.-]{1,60}',value):safe.append(value)
+     emit('gemini_models_count',len(safe))
+     for i,value in enumerate(safe[:20]):emit('gemini_model_'+str(i),value)
     emit('model_prompt_sent',False)
  except Exception as e:emit('acp_probe_error',type(e).__name__)
  finally:
