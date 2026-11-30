@@ -24,12 +24,12 @@ function Clip(){const f=useCurrentFrame();return React.createElement(AbsoluteFil
 function Root(){return React.createElement(Composition,{id:'Synthetic',component:Clip,durationInFrames:12,fps:12,width:160,height:284});}registerRoot(Root);
 """)
   js="""const {bundle}=require('@remotion/bundler');const {selectComposition,renderMedia}=require('@remotion/renderer');const path=require('path');
-(async()=>{const serveUrl=await bundle({entryPoint:process.argv[1],webpackOverride:(c)=>{c.resolve=c.resolve||{};c.resolve.modules=[process.argv[4],...(c.resolve.modules||['node_modules'])];return c;}});const args={serveUrl,id:'Synthetic',browserExecutable:process.argv[3],chromiumOptions:{gl:'swiftshader'}};const composition=await selectComposition(args);await renderMedia({...args,composition,codec:'h264',outputLocation:process.argv[2],concurrency:1});console.log('RENDER_COMPLETE')})().catch(e=>{console.error(String(e));process.exit(1)});"""
+(async()=>{const serveUrl=await bundle({entryPoint:process.argv[1],webpackOverride:(c)=>{c.resolve=c.resolve||{};c.resolve.modules=[process.argv[4],...(c.resolve.modules||['node_modules'])];return c;}});console.log('BUNDLE_OK');const args={serveUrl,id:'Synthetic',browserExecutable:process.argv[3],chromiumOptions:{gl:'swiftshader'}};const composition=await selectComposition(args);console.log('SELECT_OK');await renderMedia({...args,composition,codec:'h264',outputLocation:process.argv[2],concurrency:1});console.log('RENDER_COMPLETE')})().catch(e=>{console.error(String(e));process.exit(1)});"""
   r=subprocess.run(['node','-e',js,str(p/'entry.js'),str(p/'render.mp4'),browser,str(F/'node_modules')],cwd=F,env=env,capture_output=True,text=True,timeout=150)
-  emit('render_attempted',True);emit('render_exit',r.returncode)
+  emit('render_attempted',True);emit('render_exit',r.returncode);emit('bundle_succeeded','BUNDLE_OK' in r.stdout);emit('select_succeeded','SELECT_OK' in r.stdout)
   if r.returncode:
    err=(r.stderr+'\n'+r.stdout).lower()
-   for marker in ('cannot find module','module not found','failed to launch','no usable sandbox','browser was not found','timed out','missing dependencies','permission denied','error while loading shared libraries','download','webpack','failed to compile','browser closed','enoent'):
+   for marker in ('cannot find module','module not found','failed to launch','no usable sandbox','browser was not found','timed out','missing dependencies','permission denied','error while loading shared libraries','download','webpack','failed to compile','browser closed','enoent','typeerror','referenceerror','syntaxerror','is not a function','could not resolve','invalid','failed to bundle','failed to render','require is not defined','cannot find package','failed to load','not supported','econnrefused'):
     emit('error_'+marker.replace(' ','_'),marker in err)
   emit('render_completed','RENDER_COMPLETE' in r.stdout);emit('render_file_exists',(p/'render.mp4').is_file())
   if (p/'render.mp4').is_file():
