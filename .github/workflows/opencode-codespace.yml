@@ -55,6 +55,7 @@ on:
           - graphify-e2e
           - openmontage-e2e
           - remotion-e2e
+          - mini-pipeline-e2e
           - inspect-local-commit
           - local-checkpoint
           - private-video
@@ -547,6 +548,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Offline Remotion rendering::$report"
+
+      - name: Run one-command synthetic Blender OpenMontage ffmpeg pipeline
+        if: ${{ env.ACTION == 'mini-pipeline-e2e' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 240 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-mini-pipeline-e2e.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Offline synthetic mini pipeline::$report"
 
       - name: Run offline tool and existing video measurements
         if: ${{ env.ACTION == 'factory-functional-audit' }}
