@@ -35,9 +35,12 @@ def main():
   if not isinstance(b,dict) or type(b.get('start_frame')) is not int or type(b.get('end_frame')) is not int or b['start_frame']!=cursor or b['end_frame']<=cursor or not isinstance(b.get('narration'),str) or not 0<len(b['narration'])<=300 or '\n' in b['narration'] or '\r' in b['narration']:raise ValueError('invalid_beat')
   cursor=b['end_frame']
  if cursor!=990:raise ValueError('invalid_timeline')
- work=root/'voice'
- if work.exists() or work.is_symlink():raise ValueError('voice_project_exists')
- work.mkdir(mode=0o700)
+ work=None
+ for i in range(1,11):
+  candidate=root/f'voice-run-{i:02}'
+  try:candidate.mkdir(mode=0o700);work=candidate;break
+  except FileExistsError:continue
+ if work is None:raise ValueError('voice_revision_limit')
  with (work/'editorial.json').open('x') as f:json.dump(plan,f,ensure_ascii=False,indent=2)
  os.chmod(work/'editorial.json',0o600)
  module_spec=importlib.util.spec_from_file_location('existing_voice_director',source);mod=importlib.util.module_from_spec(module_spec);module_spec.loader.exec_module(mod)
@@ -71,7 +74,10 @@ def main():
  if sha(mod.KOKORO_MODEL)!=model_hashes['model'] or sha(mod.KOKORO_VOICES)!=model_hashes['voices']:raise ValueError('voice_model_changed')
  report={'source_sha256':expected,'model_sha256':model_hashes,'provider':'kokoro','voice':'af_bella','clips':len(inputs),'cached_clips':cached,'clip_durations':durations,'wav_sha256':sha(wav),'srt_sha256':sha(work/'subtitles.srt'),'duration_seconds':33,'subtitle_scope':'script phrases aligned to actual individual clip lengths; no Whisper or word alignment','listening_review':'NOT_REVIEWED'}
  with (work/'voice_report.json').open('x') as f:json.dump(report,f,indent=2)
- emit('voice_status','CREATED');emit('provider','kokoro');emit('clips',len(inputs));emit('duration_seconds',33);emit('cached_clips',cached);emit('subtitle_cues',len(cues));emit('listening_review','NOT_REVIEWED')
+ emit('voice_status','CREATED');emit('voice_run',work.name);emit('provider','kokoro');emit('clips',len(inputs));emit('duration_seconds',33);emit('cached_clips',cached);emit('subtitle_cues',len(cues));emit('listening_review','NOT_REVIEWED')
 if __name__=='__main__':
  try:main()
- except Exception as e:emit('voice_status','BLOCKED');emit('failure_category',re.sub('[^A-Za-z0-9_]','_',str(e))[:80] if isinstance(e,ValueError) else type(e).__name__);sys.exit(2)
+ except Exception as e:
+  emit('voice_status','BLOCKED');emit('failure_category',re.sub('[^A-Za-z0-9_]','_',str(e))[:80] if isinstance(e,ValueError) else type(e).__name__)
+  if isinstance(e,ModuleNotFoundError):emit('missing_module',re.sub('[^A-Za-z0-9_]','_',e.name or 'unknown')[:60])
+  sys.exit(2)

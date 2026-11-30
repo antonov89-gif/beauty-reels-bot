@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Static, metadata-only interface inspection; never imports user code or calls a provider."""
-import ast,hashlib,re
+import ast,hashlib,importlib.util,re,sys
 from pathlib import Path
 root=Path('/home/codespace/youtube-factory');source=root/'assets/catalog/voice_director.py';doc=root/'state/HANDOVER_PACKAGE_VOICE_DIRECTOR.md'
 def emit(k,v):print(str(k)+'='+str(v),flush=True)
@@ -33,6 +33,9 @@ for f in functions:
   emit('defaults_'+f.name,'_'.join(defaults) or 'none')
 for name in ('kokoro','piper','elevenlabs','whisper','argparse','requests','subprocess'):
  emit('source_mentions_'+name,name in raw.decode('utf8','replace').lower())
+emit('python_uses_codespace_python',str(Path(sys.executable).resolve()).startswith('/home/codespace/'))
+for name in ('numpy','soundfile','kokoro_onnx','onnxruntime','espeakng_loader'):
+ emit('python_has_'+name,importlib.util.find_spec(name) is not None)
 for name,p in {'kokoro_model':Path('/tmp/opencode/models/kokoro/model.onnx'),'kokoro_voices':Path('/tmp/opencode/models/kokoro/voices-v1.0.bin'),'piper_binary':Path('/home/codespace/.python/current/bin/piper'),'piper_amy':Path('/tmp/opencode/models/voices/en_US-amy-medium.onnx'),'voice_lock':root/'assets/voice_director.lock'}.items():
  emit(name+'_present',p.is_file() and not p.is_symlink())
 if doc.is_file() and not doc.is_symlink():
