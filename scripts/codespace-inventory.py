@@ -143,3 +143,18 @@ if len(free_trees)==1:
                     present=present or any(re.match(r'^\s*(?:export\s+)?'+name+r'\s*=',line) for line in f)
             except OSError:pass
         print('freeapi_'+name.lower()+'_set='+str(present))
+
+for target,pattern in {'freellmapi':r'(?:github\.com[:/])tashfeenahmed/freellmapi(?:\.git)?$','openmontage':r'(?:github\.com[:/])OpenMontageInc/OpenMontage(?:\.git)?$','hyperframes':r'(?:github\.com[:/])heygen-com/hyperframes(?:\.git)?$','graphify':r'(?:github\.com[:/])[^/]+/graphify(?:\.git)?$','speckit':r'(?:github\.com[:/])github/spec-kit(?:\.git)?$'}.items():
+    matches=[]
+    for path in git_trees:
+        try:
+            r=subprocess.run(['git','-C',path,'config','--get','remote.origin.url'],capture_output=True,text=True,timeout=2)
+            if re.search(pattern,r.stdout.strip(),re.I): matches.append(path)
+        except Exception:pass
+    print('provenance_'+target+'_origin_matches='+str(len(matches)))
+    if len(matches)==1:
+        try:
+            a=subprocess.run(['git','-C',matches[0],'diff','--quiet'],timeout=5)
+            b=subprocess.run(['git','-C',matches[0],'diff','--cached','--quiet'],timeout=5)
+            print('provenance_'+target+'_tracked_tree_clean='+str(a.returncode==0 and b.returncode==0))
+        except Exception:print('provenance_'+target+'_tracked_tree_clean=Unknown')
