@@ -46,7 +46,8 @@ def as_plan(data,refsha):
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
     init=sub.add_parser('init');init.add_argument('--job',required=True);init.add_argument('--topic');init.add_argument('--reference')
-    for n in ('status','handoff','route'):sub.add_parser(n).add_argument('--job',required=True)
+    for n in ('status','handoff'):sub.add_parser(n).add_argument('--job',required=True)
+    route=sub.add_parser('route');route.add_argument('--job',required=True);route.add_argument('--plan-file',help='optional local structured advisory routing inputs')
     doctor=sub.add_parser('doctor');doctor.add_argument('--job',required=True);doctor.add_argument('--config',required=True)
     restore=sub.add_parser('restore');restore.add_argument('--job',required=True);restore.add_argument('--kind',choices=['base','models'],required=True);restore.add_argument('--target',required=True);restore.add_argument('--allow-download',action='store_true')
     speech=sub.add_parser('speech');speech.add_argument('--job',required=True);speech.add_argument('--kokoro-model',required=True);speech.add_argument('--voice-bin',required=True);speech.add_argument('--whisper-model',required=True)
@@ -113,18 +114,26 @@ def main():
                 summary=r.stdout.strip().splitlines()[-1] if r.stdout.strip() else 'completed'
                 print(json.dumps({'status':'PARTIAL','kind':args.kind,'result':summary[:250],'scope':'existing recovery mechanism only; other dependencies not automatically restored'}));return 0
             if args.command=='route':
-                # Classification only: existing router's call() is deliberately not used; it
-                # assumes free pricing without verifying a provider or permission.
+                # Advisory planning never dispatches or enables providers.
                 topic=state.get('topic') or 'analyze reference'
                 router=ROOT/'scripts/studio/model_router.py'
+                advisory=None
                 if router.is_file():
                     sys.path.insert(0,str(router.parent))
-                    from model_router import classify
-                    complexity=classify(topic)
+                    import model_router
+                    complexity=model_router.classify(topic)
+                    if args.plan_file:
+                        planner=getattr(model_router,'plan',None)
+                        if not callable(planner):raise ValueError('structured routing planner unavailable')
+                        pp=Path(args.plan_file)
+                        if pp.is_symlink() or not pp.is_file() or pp.stat().st_size>1000000:raise ValueError('unsafe routing plan')
+                        data=json.loads(pp.read_text(encoding='utf8'))
+                        advisory=planner(data['requirements'],data['candidates'])
+                elif args.plan_file:raise ValueError('routing planner unavailable')
                 else:complexity='unclassified (existing router not available)'
                 selection=['agent_handoff','existing_local_kokoro','existing_local_whisper']
                 if state.get('reference'):selection.insert(0,'original_simcraft_reference_analysis')
-                print(json.dumps({'complexity':complexity,'selected':selection,'model_route':'CURRENT_AGENT_HANDOFF','reason':'no live authorized free model verified; no automatic paid fallback','conditional':['Graphify project questions','OpenMontage for real edit','Three.js for authored 3D','HyperFrames or guarded Remotion for approved compositions'],'status':'PARTIAL'},indent=2));return 0
+                print(json.dumps({'complexity':complexity,'complexity_source':'legacy keyword heuristic; not used for model selection','advisory_plan':advisory,'selected':selection,'model_route':'CURRENT_AGENT_HANDOFF','reason':'no live authorized free model verified; no automatic paid fallback','conditional':['Graphify project questions','OpenMontage for real edit','Three.js for authored 3D','HyperFrames or guarded Remotion for approved compositions'],'status':'PARTIAL'},indent=2));return 0
             if args.command=='speech':
                 plan_record=state['stages'].get('agent_plan')
                 if not plan_record:raise ValueError('accepted agent plan required')

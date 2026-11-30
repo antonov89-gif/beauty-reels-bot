@@ -33,6 +33,13 @@ class Controller(unittest.TestCase):
    self.assertEqual(json.loads(route.stdout)['model_route'],'CURRENT_AGENT_HANDOFF')
    target=Path(d)/'models';r=subprocess.run(cmd+['restore','--job',str(job),'--kind','models','--target',str(target)],capture_output=True,text=True)
    self.assertEqual(r.returncode,2);self.assertFalse(target.exists())
+ def test_structured_routing_is_advisory_and_no_dispatch(self):
+  with tempfile.TemporaryDirectory() as d:
+   job=Path(d)/'job';cmd=[sys.executable,str(HERE/'factory.py')]
+   subprocess.run(cmd+['init','--job',str(job),'--topic','plan a video'],capture_output=True,check=True)
+   p=Path(d)/'routing.json';p.write_text(json.dumps({'requirements':{'complexity':5,'output_tokens':8192,'capabilities':['tool_call']},'candidates':[{'id':'test-model','available':True,'quota':'available','billing':'verified_zero','capabilities':{'tool_call':True},'limits':{'context':32000,'output':8192},'quality':{'intelligence':.8,'coding':.8,'agent':.8,'reliability':.8},'evidence':'synthetic fixture'}]}))
+   result=subprocess.run(cmd+['route','--job',str(job),'--plan-file',str(p)],capture_output=True,text=True,check=True)
+   data=json.loads(result.stdout);self.assertEqual(data['model_route'],'CURRENT_AGENT_HANDOFF');self.assertEqual(data['advisory_plan']['candidates'][0]['id'],'test-model');self.assertFalse(data['advisory_plan']['automatic_fallback']);self.assertEqual(data['advisory_plan']['output_tokens'],8192)
  def test_additive_v87_patch_rejects_clobber_and_wrong_head(self):
   with tempfile.TemporaryDirectory() as d:
    repo=Path(d)/'repo';repo.mkdir();subprocess.run(['git','-C',str(repo),'init','-q'],check=True)
