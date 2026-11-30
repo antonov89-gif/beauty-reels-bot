@@ -2,9 +2,14 @@
   "version": "8.0.0",
   "assets": [
     {
+      "path": "AGENTS.md",
+      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
+      "bytes": 3889
+    },
+    {
       "path": "scripts/studio/recover.py",
-      "sha256": "d30e01f7c6fa21134898f87a2a9059d5593bb4a324c48f8a5129f8d9cc7e1208",
-      "bytes": 5931
+      "sha256": "90b518e51d977ca1f31ca56c864ec24afc53713ed44ee0cb80dae57970779c05",
+      "bytes": 5889
     },
     {
       "path": "scripts/studio/memory_unified.py",
@@ -18,8 +23,8 @@
     },
     {
       "path": "scripts/studio/autoactivate.py",
-      "sha256": "0eace4babb3a65c0c7c5bb2e35c309715afc0d2288944b6a8dd5703535bdfc69",
-      "bytes": 9255
+      "sha256": "e9f29e59e997fdad06978e9d77407f914bfce3210df0199fa77086d61706b460",
+      "bytes": 9260
     },
     {
       "path": "COMPONENT_MANIFEST.json",
@@ -34,14 +39,9 @@
     },
     {
       "path": "AUTOACTIVATE.json",
-      "sha256": "7daa9c12e47c792f6bbe104ab9a45555a4b4025d8e4e6d594f6b2cc7ad1e53d7",
-      "bytes": 9521,
+      "sha256": "d6acd71e2f5adf0347ffbbeeb03fdccc8ab382dc0f1e8484c7f53c1888881329",
+      "bytes": 9507,
       "volatile": true
-    },
-    {
-      "path": "AGENTS.md",
-      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
-      "bytes": 3889
     }
   ]
 }

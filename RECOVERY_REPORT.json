@@ -1,6 +1,6 @@
 {
   "version": "8.1.0",
-  "generated": "2026-11-30T01:22:10Z",
+  "deterministic": true,
   "mode": "report",
   "summary": {
     "present": 9,

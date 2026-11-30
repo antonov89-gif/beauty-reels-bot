@@ -59,7 +59,7 @@ def build() -> dict:
             name2path.setdefault(m["name"], m["path"] or f".agents/skills/{m['name']}/SKILL.md")
     rules = [{"trigger": t, "pattern": p, "skills": [{"name": s, "path": name2path.get(s, f".agents/skills/{s}/SKILL.md")} for s in sk],
               "mode": mode or "on-match"} for t, p, sk, mode in TRIGGERS]
-    data = {"version": "8.1.0", "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    data = {"version": "8.1.0", "deterministic": True,
             "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
             "always_on": ["session_start"], "mandatory_gates": ["pre_publish -> authenticity-check"],
             "rules": rules}
@@ -92,9 +92,10 @@ def session_start() -> dict:
     tline = (tests.stderr or tests.stdout).strip().splitlines()[-1] if (tests.stderr or tests.stdout) else "?"
     ok = tests.returncode == 0
     always = [s["name"] for r in data["rules"] if r["mode"] == "always" for s in r["skills"]]
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     md = f"""# SESSION START — Unified Content Factory (auto-generated)
 
-Generated: {data['generated']} · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
+Generated: {now} · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
 
 ## Always-active skills (every new session)
 {chr(10).join('- ' + a for a in always)}

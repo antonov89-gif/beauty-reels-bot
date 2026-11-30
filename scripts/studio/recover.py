@@ -111,7 +111,7 @@ def main() -> int:
     else:
         rows = [detect(c) for c in comps]
         summary = {"present": sum(1 for r in rows if r["present"]), "missing": sum(1 for r in rows if not r["present"])}
-    rep = {"version": data["version"], "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    rep = {"version": data["version"], "deterministic": True,
            "mode": "restore" if args.restore else "report", "summary": summary, "components": rows}
     REPORT.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(rep, ensure_ascii=False, indent=2))

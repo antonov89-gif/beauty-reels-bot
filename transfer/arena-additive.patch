@@ -3001,7 +3001,7 @@ index 0000000..c8e7855
 +}
 diff --git a/ASSETS.arena.json b/ASSETS.arena.json
 new file mode 100644
-index 0000000..a9c9a48
+index 0000000..09d69b3
 --- /dev/null
 +++ b/ASSETS.arena.json
 @@ -0,0 +1,47 @@
@@ -3015,8 +3015,8 @@ index 0000000..a9c9a48
 +    },
 +    {
 +      "path": "scripts/studio/recover.py",
-+      "sha256": "d30e01f7c6fa21134898f87a2a9059d5593bb4a324c48f8a5129f8d9cc7e1208",
-+      "bytes": 5931
++      "sha256": "90b518e51d977ca1f31ca56c864ec24afc53713ed44ee0cb80dae57970779c05",
++      "bytes": 5889
 +    },
 +    {
 +      "path": "scripts/studio/memory_unified.py",
@@ -3030,8 +3030,8 @@ index 0000000..a9c9a48
 +    },
 +    {
 +      "path": "scripts/studio/autoactivate.py",
-+      "sha256": "0eace4babb3a65c0c7c5bb2e35c309715afc0d2288944b6a8dd5703535bdfc69",
-+      "bytes": 9255
++      "sha256": "e9f29e59e997fdad06978e9d77407f914bfce3210df0199fa77086d61706b460",
++      "bytes": 9260
 +    },
 +    {
 +      "path": "COMPONENT_MANIFEST.json",
@@ -3046,15 +3046,15 @@ index 0000000..a9c9a48
 +    },
 +    {
 +      "path": "AUTOACTIVATE.json",
-+      "sha256": "7daa9c12e47c792f6bbe104ab9a45555a4b4025d8e4e6d594f6b2cc7ad1e53d7",
-+      "bytes": 9521,
++      "sha256": "d6acd71e2f5adf0347ffbbeeb03fdccc8ab382dc0f1e8484c7f53c1888881329",
++      "bytes": 9507,
 +      "volatile": true
 +    }
 +  ]
 +}
 diff --git a/ASSETS.json b/ASSETS.json
 new file mode 100644
-index 0000000..2592a6a
+index 0000000..40c8f2e
 --- /dev/null
 +++ b/ASSETS.json
 @@ -0,0 +1,47 @@
@@ -3062,9 +3062,14 @@ index 0000000..2592a6a
 +  "version": "8.0.0",
 +  "assets": [
 +    {
++      "path": "AGENTS.md",
++      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
++      "bytes": 3889
++    },
++    {
 +      "path": "scripts/studio/recover.py",
-+      "sha256": "d30e01f7c6fa21134898f87a2a9059d5593bb4a324c48f8a5129f8d9cc7e1208",
-+      "bytes": 5931
++      "sha256": "90b518e51d977ca1f31ca56c864ec24afc53713ed44ee0cb80dae57970779c05",
++      "bytes": 5889
 +    },
 +    {
 +      "path": "scripts/studio/memory_unified.py",
@@ -3078,8 +3083,8 @@ index 0000000..2592a6a
 +    },
 +    {
 +      "path": "scripts/studio/autoactivate.py",
-+      "sha256": "0eace4babb3a65c0c7c5bb2e35c309715afc0d2288944b6a8dd5703535bdfc69",
-+      "bytes": 9255
++      "sha256": "e9f29e59e997fdad06978e9d77407f914bfce3210df0199fa77086d61706b460",
++      "bytes": 9260
 +    },
 +    {
 +      "path": "COMPONENT_MANIFEST.json",
@@ -3094,26 +3099,21 @@ index 0000000..2592a6a
 +    },
 +    {
 +      "path": "AUTOACTIVATE.json",
-+      "sha256": "7daa9c12e47c792f6bbe104ab9a45555a4b4025d8e4e6d594f6b2cc7ad1e53d7",
-+      "bytes": 9521,
++      "sha256": "d6acd71e2f5adf0347ffbbeeb03fdccc8ab382dc0f1e8484c7f53c1888881329",
++      "bytes": 9507,
 +      "volatile": true
-+    },
-+    {
-+      "path": "AGENTS.md",
-+      "sha256": "db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e",
-+      "bytes": 3889
 +    }
 +  ]
 +}
 diff --git a/AUTOACTIVATE.json b/AUTOACTIVATE.json
 new file mode 100644
-index 0000000..3ee5fc3
+index 0000000..a640345
 --- /dev/null
 +++ b/AUTOACTIVATE.json
 @@ -0,0 +1,283 @@
 +{
 +  "version": "8.1.0",
-+  "generated": "2026-11-30T01:22:08Z",
++  "deterministic": true,
 +  "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
 +  "always_on": [
 +    "session_start"
@@ -4059,13 +4059,13 @@ index 0000000..d062e2e
 +}
 diff --git a/RECOVERY_REPORT.json b/RECOVERY_REPORT.json
 new file mode 100644
-index 0000000..c13aaae
+index 0000000..8409384
 --- /dev/null
 +++ b/RECOVERY_REPORT.json
 @@ -0,0 +1,102 @@
 +{
 +  "version": "8.1.0",
-+  "generated": "2026-11-30T01:22:10Z",
++  "deterministic": true,
 +  "mode": "report",
 +  "summary": {
 +    "present": 9,
@@ -4189,13 +4189,13 @@ index 0000000..7a6fc6c
 +}
 diff --git a/SESSION_START.md b/SESSION_START.md
 new file mode 100644
-index 0000000..17256dd
+index 0000000..ab3e3df
 --- /dev/null
 +++ b/SESSION_START.md
 @@ -0,0 +1,29 @@
 +# SESSION START — Unified Content Factory (auto-generated)
 +
-+Generated: 2026-11-30T01:12:22Z · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
++Generated: 2026-11-30T01:23:25Z · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
 +
 +## Always-active skills (every new session)
 +- master-orchestrator
@@ -4209,7 +4209,7 @@ index 0000000..17256dd
 +## Environment truth (recover --report, no installs performed)
 +- components present: 9 · missing: 4
 +- missing ids: rtk, freellmapi-server, opencode, hyperframes-2d-3d
-+- tests: OK (PASS)
++- tests: FAILED (failures=1) (FAIL)
 +
 +## How auto-activation works here
 +1. On each new session read this file + `AGENTS.md`.
@@ -6616,10 +6616,10 @@ new file mode 100644
 index 0000000..e69de29
 diff --git a/scripts/studio/autoactivate.py b/scripts/studio/autoactivate.py
 new file mode 100644
-index 0000000..9df64e4
+index 0000000..735171b
 --- /dev/null
 +++ b/scripts/studio/autoactivate.py
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,144 @@
 +#!/usr/bin/env python3
 +"""Automatic skill activation for every new session (Arena / Kimi / Codex / Claude Code / OpenCode).
 +Builds AUTOACTIVATE.json (trigger -> skills), matches a task text, and writes SESSION_START.md.
@@ -6681,7 +6681,7 @@ index 0000000..9df64e4
 +            name2path.setdefault(m["name"], m["path"] or f".agents/skills/{m['name']}/SKILL.md")
 +    rules = [{"trigger": t, "pattern": p, "skills": [{"name": s, "path": name2path.get(s, f".agents/skills/{s}/SKILL.md")} for s in sk],
 +              "mode": mode or "on-match"} for t, p, sk, mode in TRIGGERS]
-+    data = {"version": "8.1.0", "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
++    data = {"version": "8.1.0", "deterministic": True,
 +            "how_it_works": "match user/task text against patterns; activate canonical skill of each matched function; lazy-load SKILL.md only for activated skills (Progressive Disclosure)",
 +            "always_on": ["session_start"], "mandatory_gates": ["pre_publish -> authenticity-check"],
 +            "rules": rules}
@@ -6714,9 +6714,10 @@ index 0000000..9df64e4
 +    tline = (tests.stderr or tests.stdout).strip().splitlines()[-1] if (tests.stderr or tests.stdout) else "?"
 +    ok = tests.returncode == 0
 +    always = [s["name"] for r in data["rules"] if r["mode"] == "always" for s in r["skills"]]
++    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 +    md = f"""# SESSION START — Unified Content Factory (auto-generated)
 +
-+Generated: {data['generated']} · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
++Generated: {now} · Union: SKILL_UNION.json · Triggers: AUTOACTIVATE.json
 +
 +## Always-active skills (every new session)
 +{chr(10).join('- ' + a for a in always)}
@@ -7707,7 +7708,7 @@ index 0000000..7a1d7d2
 +    sys.exit(main())
 diff --git a/scripts/studio/recover.py b/scripts/studio/recover.py
 new file mode 100644
-index 0000000..8a1832e
+index 0000000..1d6851f
 --- /dev/null
 +++ b/scripts/studio/recover.py
 @@ -0,0 +1,122 @@
@@ -7824,7 +7825,7 @@ index 0000000..8a1832e
 +    else:
 +        rows = [detect(c) for c in comps]
 +        summary = {"present": sum(1 for r in rows if r["present"]), "missing": sum(1 for r in rows if not r["present"])}
-+    rep = {"version": data["version"], "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
++    rep = {"version": data["version"], "deterministic": True,
 +           "mode": "restore" if args.restore else "report", "summary": summary, "components": rows}
 +    REPORT.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
 +    print(json.dumps(rep, ensure_ascii=False, indent=2))
