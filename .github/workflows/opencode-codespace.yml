@@ -80,6 +80,7 @@ on:
           - agy-production-benchmark
           - agy-structured-benchmark
           - deepseek-preflight
+          - deepseek-live
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
@@ -1011,6 +1012,21 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Existing OpenCode DeepSeek preflight::$report"
+
+      - name: Test DeepSeek High using the existing OpenCode provider
+        if: ${{ env.ACTION == 'deepseek-live' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(timeout 240 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/opencode-deepseek-live.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=DeepSeek High through OpenCode::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
