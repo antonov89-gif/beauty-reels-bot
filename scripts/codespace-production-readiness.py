@@ -33,4 +33,3 @@ try:
  r=subprocess.run(['unshare','-Urn','true'],env={'PATH':'/usr/bin:/bin','HOME':'/tmp'},stdin=subprocess.DEVNULL,capture_output=True,timeout=10)
  emit('user_network_namespace_available',r.returncode==0)
 except (OSError,subprocess.SubprocessError):emit('user_network_namespace_available',False)
-PY
