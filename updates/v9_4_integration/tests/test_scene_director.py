@@ -35,6 +35,16 @@ class DirectorTests(unittest.TestCase):
    subprocess.run(cmd+['scene-director','--job',str(job),'--spec',str(file)],check=True,capture_output=True)
    r=subprocess.run(cmd+['scene-run','--job',str(job),'--blender','/bin/true','--ffmpeg','/bin/true','--ffprobe','/bin/true','--openmontage','/tmp'],capture_output=True,text=True)
    self.assertEqual(r.returncode,2);self.assertFalse((job/'director_scenes').exists())
+ def test_unconnected_engines_are_rejected_before_any_render(self):
+  cases=[('programmatic_3d',{'preset':'v92_primitive'}),('motion_graphics',{}),('typography',{})]
+  for kind,extra in cases:
+   with self.subTest(kind=kind),tempfile.TemporaryDirectory() as td:
+    job=Path(td)/'job';file=Path(td)/'spec.json';cmd=[sys.executable,str(root/'factory.py')]
+    subprocess.run(cmd+['init','--job',str(job),'--topic','fixture'],check=True,capture_output=True)
+    file.write_text(json.dumps(spec(scene('a',kind,0,12,**extra),scene('b','character',12,24,preset='trusted_glb',assets=[{'format':'glb','sha256':'a'*64,'reference':'assets/model.glb'}]))))
+    subprocess.run(cmd+['scene-director','--job',str(job),'--spec',str(file)],check=True,capture_output=True)
+    r=subprocess.run(cmd+['scene-run','--job',str(job),'--blender','/bin/true','--ffmpeg','/bin/true','--ffprobe','/bin/true','--openmontage','/tmp'],capture_output=True,text=True)
+    self.assertEqual(r.returncode,2);self.assertFalse((job/'director_scenes').exists());self.assertFalse((job/'scene_sequence.mp4').exists())
  def test_actual_controller_checkpoint_and_conflict(self):
   with tempfile.TemporaryDirectory() as td:
    job=Path(td)/'job';file=Path(td)/'spec.json';cmd=[sys.executable,str(root/'factory.py')]
