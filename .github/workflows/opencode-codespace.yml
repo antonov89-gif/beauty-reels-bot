@@ -64,6 +64,7 @@ on:
           - shared-memory-install
           - shared-memory-verify
           - shared-memory-refresh
+          - shared-task-roundtrip
           - guard-risky-providers
           - verify-risk-guard
           - agy-help
@@ -694,6 +695,21 @@ jobs:
           done <<< "$output"
           echo "::notice title=Shared snapshot refresh::$report"
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+
+      - name: Test synthetic unfinished task handoff through isolated OpenCode
+        if: ${{ env.ACTION == 'shared-task-roundtrip' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(timeout 240 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-shared-task-roundtrip.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Synthetic shared task handoff::$report"
 
       - name: Verify shared snapshot and OpenCode file access
         if: ${{ env.ACTION == 'shared-memory-verify' }}
