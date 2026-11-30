@@ -56,3 +56,10 @@ try:
  for cmd in (['systemctl','--user','is-active','opencode-guardian.service'],['systemctl','--user','is-enabled','opencode-guardian.service']):
   r=subprocess.run(cmd,capture_output=True,text=True,timeout=5);out('service_'+cmd[2].replace('-','_')+'_exit',r.returncode);v=r.stdout.strip();out('service_'+cmd[2].replace('-','_')+'_known',v in {'active','inactive','enabled','disabled','failed','static','unknown'})
 except Exception:pass
+
+try:
+ import hashlib
+ g=H/'.local/bin/opencode-guardian.sh'
+ out('guardian_matches_safe_revision',hashlib.sha256(g.read_bytes()).hexdigest()=='b49618801062fabdba61fbca67f18836e697b9f97b0a9c65af5fe594689b6430')
+ out('startup_backup_count',len(list(Path('/workspaces').glob('.opencode-startup-backup-*'))))
+except OSError:pass
