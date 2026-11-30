@@ -41,6 +41,7 @@ on:
           - route-proof
           - startup-inventory
           - guardian-check
+          - isolated-recovery-test
           - stage-ultra
           - install-safe-guardian
           - install-watchdog
@@ -336,6 +337,22 @@ jobs:
           output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 - --check' < scripts/opencode-guardian-safe.py)"
           [[ "$output" = 'healthy_existing_server_preserved' ]] || { echo '::error::Guardian check failed'; exit 1; }
           echo "::notice title=Non-destructive guardian check::$output"
+
+      - name: Test guardian crash recovery on isolated loopback OpenCode
+        if: ${{ env.ACTION == 'isolated-recovery-test' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          code="$(base64 -w0 scripts/codespace-isolated-recovery-test.py)"
+          guardian="$(base64 -w0 scripts/opencode-guardian-safe.py)"
+          output="$(timeout 180 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))' '$guardian'")"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Isolated loopback recovery test::$report"
 
       - name: Back up and stage verified free Ultra model without a restart
         if: ${{ env.ACTION == 'stage-ultra' }}
