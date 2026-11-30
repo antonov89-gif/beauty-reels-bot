@@ -23,3 +23,10 @@ for label,path in {'report':'docs/llm_comparison_results.json','state':'state/pr
    for name in ('model','models','results','score','prompt','answer','response','api_key','token','password','secret','credentials','tools','tests','status','provider'):
     emit(label+'_key_'+name,any(k==name for k in keys))
   except Exception:emit(label+'_valid_json',False)
+try:
+ rows=json.loads(git('show',HEAD+':docs/llm_comparison_results.json').stdout)
+ emit('report_entries',len(rows) if isinstance(rows,list) else 0)
+ keys=set(k for row in rows if isinstance(row,dict) for k in row)
+ for i,key in enumerate(sorted(keys)):
+  if re.fullmatch(r'[A-Za-z_]{1,40}',key) and not re.search(r'(?i)(secret|token|credential|password|key)',key):emit('report_field_'+str(i),key)
+except Exception:pass
