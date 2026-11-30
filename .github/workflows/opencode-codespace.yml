@@ -69,6 +69,7 @@ on:
           - lantern-voice
           - lantern-prepare
           - lantern-resume-benchmark
+          - lantern-benchmark-images
           - codespaces-billing-check
           - graphify-e2e
           - openmontage-e2e
@@ -569,6 +570,30 @@ jobs:
                       vals.append(k+'='+str(v))
               print('::notice title=Codespaces usage '+str(i)+'::'+'%0A'.join(vals))
           PY
+
+      - name: Encrypt three private verified benchmark frames
+        if: ${{ env.ACTION == 'lantern-benchmark-images' }}
+        timeout-minutes: 4
+        env:
+          EXPORT_PUBLIC_KEY: ${{ inputs.export_public_key }}
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          printf '%s' "$EXPORT_PUBLIC_KEY" | base64 -d > "$RUNNER_TEMP/image-pub.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/image-pub.pem" -noout >/dev/null 2>&1
+          openssl rand -base64 48 > "$RUNNER_TEMP/image-key"
+          trap 'rm -f "$RUNNER_TEMP/image-key" "$RUNNER_TEMP/image-pub.pem" "$RUNNER_TEMP/images.enc" "$RUNNER_TEMP/image-key.enc"' EXIT
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/image-pub.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/image-key" -out "$RUNNER_TEMP/image-key.enc"
+          tar -cf - scripts/codespace-lantern-benchmark-images.py updates/v9_4_integration/frame_checkpoint.py | timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-lantern-images.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-lantern-benchmark-images.py"' | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/image-key" -out "$RUNNER_TEMP/images.enc"
+          [ "$(wc -c < "$RUNNER_TEMP/images.enc")" -le 50032 ] || exit 1
+          echo "::notice title=Benchmark image encrypted key::$(base64 -w0 "$RUNNER_TEMP/image-key.enc")"
+          index=0
+          while IFS= read -r part || [ -n "$part" ]; do
+            printf -v label 'Benchmark image part %03d' "$index"
+            echo "::notice title=$label::$part"
+            index=$((index+1))
+          done < <(base64 -w0 "$RUNNER_TEMP/images.enc" | fold -w 4000)
+          echo "::notice title=Benchmark image size::$(wc -c < "$RUNNER_TEMP/images.enc")"
 
       - name: Bounded private November EEVEE checkpoint benchmark
         if: ${{ env.ACTION == 'lantern-resume-benchmark' }}
