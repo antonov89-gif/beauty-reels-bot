@@ -69,7 +69,14 @@ def main():
  if len(owners)!=1:raise RuntimeError('listener_ambiguous')
  try:
   cmd=(owners[0]/'cmdline').read_bytes().split(b'\0');cwd=Path(os.readlink(owners[0]/'cwd')).resolve()
-  if cwd!=tree.resolve() or not any(b'server/dist/index.js' in x for x in cmd):raise RuntimeError('unexpected_listener')
+  def matches(arg):
+   try:
+    text=arg.decode()
+    if not text.endswith('/index.js') and text!='index.js':return False
+    path=Path(text) if os.path.isabs(text) else cwd/text
+    return path.resolve()==(tree/'server/dist/index.js').resolve()
+   except (UnicodeDecodeError,OSError):return False
+  if cwd not in {tree.resolve(),(tree/'server').resolve()} or not any(matches(x) for x in cmd):raise RuntimeError('unexpected_listener')
   env=(owners[0]/'environ').read_bytes().split(b'\0')
   if any(x.startswith(b'FREEAPI_DB_PATH=') and x.split(b'=',1)[1].strip() for x in env):raise RuntimeError('db_override')
  except OSError:raise RuntimeError('listener_unreadable')
