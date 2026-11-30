@@ -30,6 +30,14 @@ LOG_FILE="${OPENCODE_LOG_FILE:-$HOME/.opencode-serve.log}"
 PROJECT_DIR_DEFAULT="${OPENCODE_PROJECT_DIR:-/workspaces/youtube-content-factory}"
 
 mkdir -p "$HOME/.config" "$HOME/.local/bin"
+# Use the same lock as the existing safe Python guardian. Acquire it before
+# reading credentials or probing so concurrent invocations cannot race.
+umask 077
+exec 9>>"$HOME/.config/opencode-guardian.lock"
+if ! flock -n -x 9; then
+  echo 'Guardian already running; no action taken' >&2
+  exit 1
+fi
 
 # --- разбор аргументов -------------------------------------------------------
 PASSWORD_FILE=""
@@ -137,8 +145,6 @@ fi
 cd "$TARGET_DIR" || { echo "ERROR: cannot enter project directory; refusing restart" >&2; exit 1; }
 # Never kill a server (including one that is busy or uses a different password).
 # Serialize guardian attempts; recheck health and port under the lock.
-exec 9>"$HOME/.config/opencode-guardian.lock"
-flock -x 9
 if health_json auth; then
   [ "$PW_CHANGED" -eq 0 ] && [ "$FORCE_RESTART" -eq 0 ] || { echo "ERROR: refusing to replace a running server" >&2; exit 1; }
   echo "OK: existing server preserved"; exit 0

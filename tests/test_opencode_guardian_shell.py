@@ -17,6 +17,12 @@ class ShellGuardTests(unittest.TestCase):
   try:
    r=self.run_guard(srv.server_port);self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(f.read_bytes(),before);self.assertFalse((self.home/'invoked').exists())
   finally:srv.shutdown();srv.server_close();th.join()
+ def test_concurrent_guardian_is_refused(self):
+  import fcntl
+  with (self.home/'.config/opencode-guardian.lock').open('a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+   r=self.run_guard(4096)
+   self.assertNotEqual(r.returncode,0);self.assertIn('already running',r.stderr);self.assertFalse((self.home/'invoked').exists())
  def test_busy_non_opencode_never_killed_or_replaced(self):
   s=socket.socket();s.bind(('127.0.0.1',0));s.listen();port=s.getsockname()[1]
   try:

@@ -41,6 +41,7 @@ on:
           - route-proof
           - startup-inventory
           - guardian-check
+          - opencode-recovery-diagnostic
           - isolated-recovery-test
           - stage-ultra
           - install-safe-guardian
@@ -374,6 +375,28 @@ jobs:
           output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 - --check' < scripts/opencode-guardian-safe.py)"
           [[ "$output" = 'healthy_existing_server_preserved' ]] || { echo '::error::Guardian check failed'; exit 1; }
           echo "::notice title=Non-destructive guardian check::$output"
+
+      - name: Diagnose resources and test local authenticated OpenCode without LLM
+        if: ${{ env.ACTION == 'opencode-recovery-diagnostic' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace is not running'; exit 1; }
+          port="$(bash scripts/codespace-control.sh port-status 4096)"
+          case "$port" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port privacy not confirmed'; exit 1;; esac
+          echo "::notice title=Recovery port status::$port"
+          set +e
+          output="$(tar -cf - scripts/opencode-recovery-diagnostic.py scripts/codespace-opencode-deep-check.py scripts/opencode-guardian-safe.py scripts/check-api.sh | timeout 230 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-oc-diagnostic.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/opencode-recovery-diagnostic.py"; python3 "$d/scripts/codespace-opencode-deep-check.py"')"
+          result=$?
+          set -e
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._/-]+$ ]] || { echo '::error::Unexpected diagnostic output'; exit 1; }
+            report="${report}${line}%0A"
+            if (( ${#report} > 2200 )); then echo "::notice title=Recovery diagnostic::$report"; report=""; fi
+          done <<< "$output"
+          [ -z "$report" ] || echo "::notice title=Recovery diagnostic::$report"
+          [ "$result" -eq 0 ] || { echo '::error::API or diagnostics failed; server left unchanged'; exit 1; }
 
       - name: Test guardian crash recovery on isolated loopback OpenCode
         if: ${{ env.ACTION == 'isolated-recovery-test' }}
