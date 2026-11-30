@@ -78,8 +78,8 @@ with tempfile.TemporaryDirectory(prefix='agy-production-test-') as d:
   try:
    obj=json.loads(out);answer=obj.get('response') if isinstance(obj,dict) else None;structured=obj.get('structured_output') if isinstance(obj,dict) else None;emit(label+'_status_success',isinstance(obj,dict) and obj.get('status')=='SUCCESS')
    if isinstance(structured,dict):
-   for k,v in evaluate(label,structured).items():emit(label+'_'+k,v)
-  elif isinstance(answer,str):
+    for k,v in evaluate(label,structured).items():emit(label+'_'+k,v)
+   elif isinstance(answer,str):
     answer=re.sub(r'^```(?:json)?\s*|\s*```$','',answer.strip())
     try:
      artifact=json.loads(answer)
