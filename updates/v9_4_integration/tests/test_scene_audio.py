@@ -17,6 +17,8 @@ class SceneAudioTests(unittest.TestCase):
    def entry(p):return {'artifact':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
    state={'stages':{'voice':entry(voice),'whisper':entry(captions)}};plan={'audio_blockers':[],'audio_requirements':{'voice':{'stage':'voice'},'subtitles':{'stage':'whisper'}},'total_frames':24,'fps':24}
    self.assertEqual(a.preflight(job,state,plan)[5],1)
+   state['stages']['subtitles']=state['stages'].pop('whisper');plan['audio_requirements']['subtitles']={'stage':'subtitles'}
+   self.assertEqual(a.preflight(job,state,plan)[5],1)
    voice.write_bytes(b'changed')
    with self.assertRaisesRegex(ValueError,'changed'):a.preflight(job,state,plan)
  def test_unknown_requirements_block(self):

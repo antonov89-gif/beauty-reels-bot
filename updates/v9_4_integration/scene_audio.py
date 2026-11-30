@@ -36,8 +36,9 @@ def verified(job,state,name):
 def preflight(job,state,plan):
  if plan.get('audio_blockers'):raise ValueError('unsupported audio requirements')
  req=plan.get('audio_requirements',{})
- if req.get('voice')!={'stage':'voice'} or req.get('subtitles')!={'stage':'whisper'}:raise ValueError('voice and Whisper subtitle stages required')
- voice,vr=verified(job,state,'voice');subtitle,sr=verified(job,state,'whisper')
+ if req.get('voice')!={'stage':'voice'} or req.get('subtitles') not in ({'stage':'whisper'},{'stage':'subtitles'}):raise ValueError('voice and verified subtitle stages required')
+ subtitle_stage=req['subtitles']['stage']
+ voice,vr=verified(job,state,'voice');subtitle,sr=verified(job,state,subtitle_stage)
  with wave.open(str(voice),'rb') as w:
   if not w.getframerate() or not w.getnframes():raise ValueError('voice is empty')
   seconds=w.getnframes()/w.getframerate()

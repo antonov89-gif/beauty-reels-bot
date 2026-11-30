@@ -50,10 +50,12 @@ area((2,-5,7),550,5,(.48,.67,1));area((-5,1,6),440,5,(.25,.44,1));area((1,6,5),8
 
 actors=[];rigsets=[];mesh_count=0
 for idx,action in enumerate(actions):
- before=set(bpy.context.scene.objects);bpy.ops.import_scene.gltf(filepath=asset)
+ before=set(bpy.context.scene.objects);before_actions=set(bpy.data.actions);bpy.ops.import_scene.gltf(filepath=asset)
  imported=set(bpy.context.scene.objects)-before;meshes=[o for o in imported if o.type=='MESH'];rigs=[o for o in imported if o.type=='ARMATURE']
  if not meshes or not rigs:raise RuntimeError('asset needs a mesh and rig')
- matches=[a for a in bpy.data.actions if a.name==action or a.name.startswith(action+'.')]
+ # Each import has its own animation slots: never bind a later rig to the
+ # first import's action, even when the shared base name is identical.
+ matches=[a for a in set(bpy.data.actions)-before_actions if a.name==action or a.name.startswith(action+'.')]
  if not matches:raise RuntimeError('action not found')
  for rig in rigs:rig.animation_data_create();rig.animation_data.action=matches[0]
  bpy.context.view_layer.update();pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]

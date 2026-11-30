@@ -59,9 +59,10 @@ def compile_plan(spec):
   if transition and transition.get('type')!='cut':blockers.append('transition_not_implemented')
   outputs.append({'id':sid,'selected_engine':selected,'alternatives':[x for x in pref if x!=selected],'start_frame':start,'end_frame':end,'preset':preset,'status':'BLOCKED' if blockers else 'ADAPTER_AVAILABLE','blockers':blockers,'specification':scene})
  audio_blockers=[]
- for key,stage in (('voice','voice'),('subtitles','whisper'),('soundtrack','soundtrack'),('effects','effects')):
+ for key,stage in (('voice','voice'),('soundtrack','soundtrack'),('effects','effects')):
   if key in spec and spec[key]!={'stage':stage}:audio_blockers.append(key+'_unsupported')
- if any(key in spec for key in ('voice','subtitles','soundtrack','effects')) and not (spec.get('voice')=={'stage':'voice'} and spec.get('subtitles')=={'stage':'whisper'}):audio_blockers.append('voice_and_subtitles_required')
+ if 'subtitles' in spec and spec['subtitles'] not in ({'stage':'whisper'},{'stage':'subtitles'}):audio_blockers.append('subtitles_unsupported')
+ if any(key in spec for key in ('voice','subtitles','soundtrack','effects')) and not (spec.get('voice')=={'stage':'voice'} and spec.get('subtitles') in ({'stage':'whisper'},{'stage':'subtitles'})):audio_blockers.append('voice_and_subtitles_required')
  return {'schema':'v94-scene-plan/1','status':'PARTIAL','fps':fps,'width':w,'height':h,'total_frames':previous,'scenes':outputs,'audio_requirements':{key:spec.get(key) for key in ('voice','subtitles','soundtrack','effects') if key in spec},'audio_blockers':audio_blockers,'assembly':'EXTERNAL_CLIPS_ONLY','note':'selection is planning; assembly accepts separately rendered clips only, not automatic dispatch or professional output'}
 
 def load(path):

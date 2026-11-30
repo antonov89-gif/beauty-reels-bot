@@ -37,7 +37,7 @@ def fork(source,target,spec):
     p=inside(source,old['artifact'])
     if sha(p)!=old['sha256']:raise ValueError('reusable scene changed')
     files[old['artifact']]=(p,old['sha256']);reuse[key]=old
-  for name in ('voice','whisper','soundtrack','effects'):
+  for name in ('voice','whisper','subtitles','soundtrack','effects'):
    if name in stages:
     old=stages[name];p=inside(source,old['artifact'])
     if sha(p)!=old['sha256']:raise ValueError('source audio changed')
