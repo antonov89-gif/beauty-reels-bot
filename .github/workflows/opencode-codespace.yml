@@ -55,6 +55,7 @@ on:
           - route-proof
           - startup-inventory
           - guardian-check
+          - stage-ultra
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -308,6 +309,21 @@ jobs:
           output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 - --check' < scripts/opencode-guardian-safe.py)"
           [[ "$output" = 'healthy_existing_server_preserved' ]] || { echo '::error::Guardian check failed'; exit 1; }
           echo "::notice title=Non-destructive guardian check::$output"
+
+      - name: Back up and stage verified free Ultra model without a restart
+        if: ${{ env.ACTION == 'stage-ultra' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/opencode-stage-ultra.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9_-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Staged free Ultra model::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
