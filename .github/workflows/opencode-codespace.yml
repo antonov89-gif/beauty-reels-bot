@@ -209,13 +209,15 @@ jobs:
           [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
           P="$(bash scripts/codespace-control.sh port-status 4096)"
           [ "$P" = 'PRESENT private' ] || { echo '::error::Port is not private'; exit 1; }
-          output="$(timeout 210 gh codespace ssh -c "$CODESPACE_NAME" -- 'set -a; . "$HOME/.config/opencode-server.env"; set +a; python3 -' < scripts/opencode-refresh-kilo-provider.py)"
+          rc=0
+          output="$(timeout 210 gh codespace ssh -c "$CODESPACE_NAME" -- 'set -a; . "$HOME/.config/opencode-server.env"; set +a; python3 -' < scripts/opencode-refresh-kilo-provider.py)" || rc=$?
           report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9_-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=OpenCode provider refresh::$report"
+          exit "$rc"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}

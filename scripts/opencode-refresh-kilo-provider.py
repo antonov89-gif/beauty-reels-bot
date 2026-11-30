@@ -43,4 +43,4 @@ def main():
     print('provider_registry_lists_model='+str(bool(row) and M in row.get('models',{})),flush=True)
 if __name__=='__main__':
     try:main()
-    except Exception as e:print('refresh_complete=False');print('error_type='+type(e).__name__);sys.exit(1)
+    except Exception as e:print('refresh_complete=False');print('error_type='+type(e).__name__); print('error_condition='+str(e) if str(e) in {'no_auth','http_failure','unexpected_config','incomplete_session_list','unknown_directory','too_many_directories','active_session'} else 'error_condition=other');sys.exit(1)
