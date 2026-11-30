@@ -59,6 +59,7 @@ on:
           - install-safe-guardian
           - install-watchdog
           - user-report-audit
+          - audit-detail
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -377,6 +378,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=User-reported factory audit::$report"
+
+      - name: Inspect repo ancestry, video paths and running services
+        if: ${{ env.ACTION == 'audit-detail' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
+          output="$(timeout 140 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-audit-detail.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Detailed audit::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
