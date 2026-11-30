@@ -28,8 +28,8 @@
     },
     {
       "path": "scripts/studio/freellmapi_ctl.py",
-      "sha256": "15130148c555c84d0fbeffcb344231da1293dd80af61a30b5558c2ba31b65cfe",
-      "bytes": 8182
+      "sha256": "513a7a01cf04ecdc41e54fbe69dbe933ac53c051085677abdb0af223b1660ef0",
+      "bytes": 12676
     },
     {
       "path": "scripts/studio/graph.py",

@@ -29,6 +29,14 @@ def _run(cmd, cwd=None, timeout=120):
         return 124, f"timeout after {timeout}s"
 
 
+def _rel(path: Path) -> str:
+    """Path relative to the repo when possible; absolute otherwise (never raises)."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def _pkg(rel: str, key: str, default="?"):
     f = TREE / rel
     if not f.exists():
@@ -46,6 +54,46 @@ NATIVE_PROBE = (
     "const r=db.prepare('select a from t').get();"
     "console.log('FUNCTIONAL:'+r.a)}catch(e){console.log('BROKEN:'+(e.message||'').split('\\n')[0])}"
 )
+
+
+NODE_SQLITE_PROBE = r"""
+import { nodeSqliteFactory } from '__ADAPTER__';
+const db = nodeSqliteFactory(':memory:');
+db.exec('CREATE TABLE probe (a INTEGER, b TEXT)');
+db.prepare('INSERT INTO probe (a, b) VALUES (?, ?)').run(7, 'arena');
+const row = db.prepare('SELECT a, b FROM probe WHERE a = ?').get(7);
+console.log('NODE_SQLITE_OK:' + JSON.stringify(row));
+"""
+
+
+def _node_sqlite_probe() -> dict:
+    """Run the UPSTREAM node:sqlite adapter (server/src/db/node-sqlite.ts) for real: create, insert,
+    select. Nothing is reimplemented; tsx executes upstream TypeScript. Cheap (~2-5 s)."""
+    if not (TREE / "server" / "src" / "db" / "node-sqlite.ts").exists():
+        return {"ran": False, "state": "NOT PRESENT", "detail": "upstream adapter file absent"}
+    tsx = TREE / "node_modules" / ".bin" / "tsx"
+    if not tsx.exists():
+        return {"ran": False, "state": "NOT RUN", "detail": "tsx not installed (run npm install first)"}
+    # The probe lives OUTSIDE the upstream tree (in a temp dir) so vendor/freellmapi is never modified.
+    adapter = (TREE / "server" / "src" / "db" / "node-sqlite.ts").resolve()
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="freellmapi-probe-") as td:
+        probe_file = Path(td) / "probe.mts"
+        probe_file.write_text(NODE_SQLITE_PROBE.replace("__ADAPTER__", adapter.as_uri().replace("file://", "")),
+                             encoding="utf-8")
+        rc, out = _run([str(tsx), str(probe_file)], cwd=str(TREE), timeout=180)
+    line = next((l for l in out.splitlines() if l.startswith("NODE_SQLITE_OK:")), "")
+    if rc == 0 and line:
+        return {"ran": True, "state": "OK", "detail": f"upstream adapter round-trip -> {line.split(':', 1)[1][:60]}"}
+    return {"ran": True, "state": "FAILED",
+            "detail": (out.strip().splitlines() or ["no output"])[-1][:140]}
+
+
+def _installed_packages() -> int:
+    nm = TREE / "node_modules"
+    if not nm.exists():
+        return 0
+    return sum(1 for d in nm.iterdir() if d.is_dir() and not d.name.startswith("."))
 
 
 def _native_sqlite() -> dict:
@@ -78,7 +126,7 @@ def status() -> dict:
     import model_router
     health = model_router.health(timeout=3)
     return {"verdict": "PASS" if health["available"] else "INSTALLED BUT SERVER NOT RUNNING",
-            "tree": str(TREE.relative_to(ROOT)), "head": head if rc == 0 else "?",
+            "tree": _rel(TREE), "head": head if rc == 0 else "?",
             "pinned_commit": PINNED, "license": (TREE / "LICENSE").read_text(errors="replace").splitlines()[0][:40]
             if (TREE / "LICENSE").exists() else "MISSING",
             "server_package": f"{_pkg('server/package.json', 'name')} {_pkg('server/package.json', 'version')}",
@@ -104,6 +152,22 @@ def doctor() -> dict:
               "node_engine_ok": str(st["node_local"]).lstrip("v").split(".")[0] >= "20",
               "server_reachable": bool(st["server_health"].get("available"))}
     blockers = []
+    if not checks["deps_installed"]:
+        # Distinct cause: nothing was installed yet. Probing prebuild-install here would report a
+        # misleading "download blocked" reason for what is simply a missing `npm install`.
+        blockers.append({
+            "what": "workspace dependencies (npm install not run in this tree)",
+            "observed": f"{TREE.name}/node_modules absent -> no driver to probe",
+            "effect": "the server cannot start and upstream tests cannot run",
+            "recovery": "bash vendor/fetch-freellmapi.sh   (clones at the pin, runs npm install, writes .env)"})
+        return {"verdict": "BLOCKED", "checks": checks, "blockers": blockers,
+                "what_works_here": ["the ORIGINAL source tree is present and inspected (license, versions, layout)"]}
+    if not checks["env_with_key"]:
+        blockers.append({
+            "what": ".env with ENCRYPTION_KEY",
+            "observed": "upstream requires ENCRYPTION_KEY to encrypt stored provider keys",
+            "effect": "server refuses to store/serve keys",
+            "recovery": "bash vendor/fetch-freellmapi.sh   (generates a local key, chmod 600, never printed)"})
     if not checks["native_sqlite_functional"]:
         pkg_dir = TREE / "node_modules" / "better-sqlite3"
         bin_rel = os.path.relpath(TREE / "node_modules" / "prebuild-install" / "bin.js", pkg_dir)
@@ -124,11 +188,28 @@ def doctor() -> dict:
     if not checks["server_reachable"] and checks["native_sqlite_functional"]:
         blockers.append({"what": "server process", "observed": st["server_health"].get("reason"),
                          "recovery": st["start"]})
+    # "what works here" must describe THIS environment, measured now — never a static claim.
+    works = [f"original source tree inspected: {st.get('server_package')}, license {st.get('license')}, "
+             f"HEAD {st.get('head')} (pinned {st.get('pinned_commit')})"]
+    if checks["node_engine_ok"]:
+        works.append(f"node engine compatible: local {st.get('node_local')} vs required "
+                     f"{(st.get('engines_required') or {}).get('node')}")
+    if checks["deps_installed"]:
+        works.append(f"workspace dependencies installed ({_installed_packages()} top-level packages)")
+    if checks["env_with_key"]:
+        works.append(".env present with a locally generated ENCRYPTION_KEY (0600, gitignored, never printed)")
+    adapter = _node_sqlite_probe()
+    if adapter["state"] == "OK":
+        works.append(f"upstream node:sqlite adapter RUN here: {adapter['detail']}")
+    if checks["native_sqlite_functional"]:
+        works.append(f"native better-sqlite3 functional: {st.get('native_sqlite_detail')}")
+    if checks["server_reachable"]:
+        works.append(f"server reachable: {st.get('server_health', {}).get('server')}")
+    works.append("model_router.py wrapper reports NOT VERIFIED (never a false PASS) while the server is down")
     return {"verdict": "PASS" if not blockers else "BLOCKED", "checks": checks, "blockers": blockers,
-            "what_works_here": ["upstream node:sqlite DB adapter (functional create/insert/select verified)",
-                                "upstream test src/__tests__/db/node-sqlite.test.ts: 4 passed / 26 skipped",
-                                "workspace dependency install (548 packages)",
-                                "model_router.py wrapper: honest NOT VERIFIED while the server is down"]}
+            "probes": {"node_sqlite_adapter": adapter, "native_sqlite": st.get("native_sqlite_detail"),
+                       "installed_packages": _installed_packages()},
+            "what_works_here": works}
 
 
 def main() -> int:

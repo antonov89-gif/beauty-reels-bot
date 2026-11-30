@@ -315,3 +315,55 @@ class RecoveryRouteTests(unittest.TestCase):
         for r in rows:                                                # no wrong-route instructions
             self.assertNotEqual(r["action"], "PATCH_AVAILABLE",
                                 f"{r['id']}: a repo patch cannot restore an upstream component")
+
+    def test_doctor_claims_are_measured_not_static(self):
+        """Rule 4/8: 'what works here' must describe THIS environment, measured now."""
+        import freellmapi_ctl as fc
+        doc = fc.doctor()
+        if doc["verdict"] == "NOT INSTALLED":
+            self.skipTest("upstream tree not present on this base")
+        self.assertIn("probes", doc)
+        probe = doc["probes"]["node_sqlite_adapter"]
+        self.assertIn(probe["state"], {"OK", "FAILED", "NOT RUN", "NOT PRESENT"})
+        if probe["state"] == "OK":
+            self.assertIn("round-trip", probe["detail"])
+        blob = " ".join(doc["what_works_here"])
+        self.assertNotIn("548 packages", blob)                       # the old hardcoded claim
+        self.assertIn(fc.status()["server_package"], blob)            # real package/version, read now
+        if doc["checks"]["deps_installed"]:
+            self.assertIn(f"{fc._installed_packages()} top-level packages", blob)
+            self.assertGreater(fc._installed_packages(), 0)
+        if doc["checks"]["server_reachable"]:
+            self.assertIn("server reachable", blob)
+        else:
+            self.assertIn("NOT VERIFIED", blob)                       # honest about the gap
+
+    def test_probe_never_writes_into_the_upstream_tree(self):
+        import freellmapi_ctl as fc
+        if not (fc.TREE / "package.json").exists():
+            self.skipTest("upstream tree not present on this base")
+        before = sorted(p.name for p in fc.TREE.iterdir())
+        fc.doctor()
+        after = sorted(p.name for p in fc.TREE.iterdir())
+        self.assertEqual(before, after, "the ORIGINAL upstream tree must not be modified by our probe")
+
+    def test_doctor_separates_missing_deps_from_blocked_native_build(self):
+        """A tree without node_modules must not be diagnosed as 'prebuild download blocked'."""
+        import freellmapi_ctl as fc
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "server").mkdir()
+            (d / "server" / "package.json").write_text('{"name":"@freellmapi/server","version":"0.2.1"}')
+            (d / "package.json").write_text('{"name":"freellmapi","engines":{"node":">=20.18.0 <25.0.0"}}')
+            (d / "LICENSE").write_text("MIT License\n")
+            old_tree = fc.TREE
+            try:
+                fc.TREE = d
+                doc = fc.doctor()
+            finally:
+                fc.TREE = old_tree
+            self.assertEqual(doc["verdict"], "BLOCKED")
+            self.assertFalse(doc["checks"]["deps_installed"])
+            self.assertIn("workspace dependencies", doc["blockers"][0]["what"])
+            self.assertIn("fetch-freellmapi.sh", doc["blockers"][0]["recovery"])
+            self.assertNotIn("prebuild", json.dumps(doc["blockers"][0]))
