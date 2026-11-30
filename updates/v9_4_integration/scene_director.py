@@ -1,0 +1,57 @@
+"""V9.4 scene plan compiler. Planning is not execution or capability certification."""
+import json,math,re
+from pathlib import Path
+
+KINDS={'character','environment','programmatic_3d','motion_graphics','typography'}
+PREFERENCE={'character':['blender','threejs'],'environment':['blender','threejs'],
+            'programmatic_3d':['threejs','blender'],'motion_graphics':['hyperframes','remotion'],
+            'typography':['remotion','hyperframes']}
+# Actual current implementations, not the native feature sets of the tools.
+IMPLEMENTED={'blender':{'stylized_character'},'threejs':{'v92_primitive'},'hyperframes':set(),'remotion':set()}
+FIELDS={'id','kind','start_frame','end_frame','characters','environment','materials','lighting','camera','animation','transition','sound','text','assets','preset'}
+def _finite_frame(value):return type(value) is int and 0<=value<=108000
+def _check_json(x):
+ try:s=json.dumps(x,ensure_ascii=False,allow_nan=False)
+ except (TypeError,ValueError):raise ValueError('scene contains invalid JSON')
+ if len(s)>1000000:raise ValueError('scene plan too large')
+
+def compile_plan(spec):
+ if not isinstance(spec,dict) or set(spec)-{'schema','fps','width','height','scenes','voice','subtitles','soundtrack'} or spec.get('schema')!='v94-scenes/1':raise ValueError('invalid scene schema')
+ _check_json(spec);fps=spec.get('fps');w=spec.get('width');h=spec.get('height')
+ if type(fps) is not int or not 1<=fps<=60 or type(w) is not int or type(h) is not int or not 16<=w<=1920 or not 16<=h<=1920 or w%2 or h%2:raise ValueError('invalid render format')
+ scenes=spec.get('scenes')
+ if not isinstance(scenes,list) or not 1<=len(scenes)<=100:raise ValueError('invalid scene count')
+ outputs=[];previous=0;seen=set()
+ for scene in scenes:
+  if not isinstance(scene,dict) or set(scene)-FIELDS:raise ValueError('invalid scene fields')
+  sid=scene.get('id');kind=scene.get('kind');start=scene.get('start_frame');end=scene.get('end_frame')
+  if not isinstance(sid,str) or not re.fullmatch('[A-Za-z0-9_-]{1,64}',sid) or sid in seen:raise ValueError('invalid scene id')
+  seen.add(sid)
+  if kind not in KINDS or not _finite_frame(start) or not _finite_frame(end) or start!=previous or end<=start:raise ValueError('invalid scene timing')
+  previous=end
+  for key in ('characters','materials','lighting','animation','sound','text','assets'):
+   if key in scene and not isinstance(scene[key],list):raise ValueError('invalid '+key)
+  for key in ('environment','camera','transition'):
+   if key in scene and not isinstance(scene[key],dict):raise ValueError('invalid '+key)
+  for asset in scene.get('assets',[]):
+   if not isinstance(asset,dict) or set(asset)-{'format','sha256','reference'} or asset.get('format') not in ('glb','gltf','fbx','hdri') or not re.fullmatch('[0-9a-f]{64}',asset.get('sha256','')) or not isinstance(asset.get('reference'),str) or not asset['reference']:raise ValueError('invalid asset declaration')
+  pref=PREFERENCE[kind];preset=scene.get('preset');selected=next((x for x in pref if preset in IMPLEMENTED[x]),pref[0])
+  blockers=[]
+  if preset not in IMPLEMENTED[selected]:blockers.append('scene_adapter_not_implemented')
+  # Only the fixed built-in Blender preset is controller-renderable today.
+  if selected!='blender':blockers.append('director_dispatch_not_connected')
+  if scene.get('assets'):blockers.append('asset_import_not_implemented')
+  for field in ('characters','environment','materials','lighting','camera','animation','sound','text'):
+   if scene.get(field):blockers.append(field+'_not_mapped_to_renderer')
+  transition=scene.get('transition',{})
+  if transition and transition.get('type')!='cut':blockers.append('transition_not_implemented')
+  outputs.append({'id':sid,'selected_engine':selected,'alternatives':pref[1:],'start_frame':start,'end_frame':end,'preset':preset,'status':'BLOCKED' if blockers else 'ADAPTER_AVAILABLE','blockers':blockers})
+ audio_blockers=[]
+ for key in ('voice','subtitles','soundtrack'):
+  if spec.get(key):audio_blockers.append(key+'_not_mapped_to_sequence')
+ return {'schema':'v94-scene-plan/1','status':'PARTIAL','fps':fps,'width':w,'height':h,'total_frames':previous,'scenes':outputs,'audio_blockers':audio_blockers,'assembly':'NOT_CONNECTED','note':'selection is planning, not proof of renderer integration or professional output'}
+
+def load(path):
+ p=Path(path)
+ if p.is_symlink() or not p.is_file() or p.stat().st_size>1000000:raise ValueError('unsafe scene specification')
+ return compile_plan(json.loads(p.read_text(encoding='utf8')))
