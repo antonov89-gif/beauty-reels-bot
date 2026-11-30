@@ -57,6 +57,7 @@ on:
           - guardian-check
           - stage-ultra
           - install-safe-guardian
+          - install-watchdog
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -340,6 +341,22 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Safe guardian installation::$report"
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+
+      - name: Install login watchdog with private startup backup
+        if: ${{ env.ACTION == 'install-watchdog' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(tar czf - scripts/opencode-guardian-safe.py scripts/install-opencode-watchdog.py | timeout 90 gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; D=$(mktemp -d /tmp/oc-watch.XXXXXX); trap "rm -rf $D" EXIT; tar xzf - -C "$D"; python3 "$D/scripts/install-opencode-watchdog.py" "$D/scripts/opencode-guardian-safe.py"')"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9_-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Login watchdog installation::$report"
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
 
       - name: Read-only diagnosis through existing Codespace SSH

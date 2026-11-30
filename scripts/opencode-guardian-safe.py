@@ -38,7 +38,8 @@ def tick(check_only=False):
  v=read_env();pw=v['OPENCODE_SERVER_PASSWORD']
  if health(pw):
   if not health(pw,False):raise RuntimeError('existing_auth_not_enforced')
-  emit('healthy_existing_server_preserved');return
+  if check_only:emit('healthy_existing_server_preserved')
+  return
  if check_only:raise RuntimeError('healthy_server_not_confirmed')
  if not port_free():raise RuntimeError('port_busy_refusing_restart')
  path=v.get('OPENCODE_PROJECT_DIR','')
@@ -63,7 +64,13 @@ def main():
  if mode not in (['--once'],['--watch'],['--check']):raise RuntimeError('invalid_argument')
  if mode==['--check']:
   tick(check_only=True);return
- lock=H/'.config/opencode-safe-guardian.lock'
+ watch_lock=None
+ if mode==['--watch']:
+  watch_lock=(H/'.config/opencode-safe-watch.lock').open('a')
+  os.chmod(watch_lock.name,0o600)
+  try:fcntl.flock(watch_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  except BlockingIOError:emit('watchdog_already_running');return
+ lock=H/'.config/opencode-guardian.lock'
  with lock.open('a') as f:
   os.chmod(lock,0o600)
   if mode in (['--once'],['--check']):
@@ -71,6 +78,7 @@ def main():
    try:tick(check_only=mode==['--check'])
    finally:fcntl.flock(f,fcntl.LOCK_UN)
   else:
+   emit('watchdog_started')
    while True:
     try:
      fcntl.flock(f,fcntl.LOCK_EX);tick()
