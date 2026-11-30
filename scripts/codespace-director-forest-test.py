@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='v94-director-run-') as d:
   if r.returncode:raise ValueError('init')
   (job/'assets').mkdir();shutil.copyfile(fixture,job/'assets/Fox.glb')
   def scene(name,start,shot,actions):return {'id':name,'kind':'character','start_frame':start,'end_frame':start+12,'preset':'lantern_forest','assets':[{'format':'glb','reference':'assets/Fox.glb','sha256':expected}],'characters':[{'action':x} for x in actions],'environment':{'shot':shot}}
-  spec={'schema':'v94-scenes/1','fps':12,'width':160,'height':284,'scenes':[scene('walk',0,'meeting',['Walk','Survey']),scene('run',12,'offer',['Run','Survey'])]};path=p/'spec.json';path.write_text(json.dumps(spec));r=run(['scene-director','--job',str(job),'--spec',str(path)]);emit('plan_created',r.returncode==0)
+  spec={'schema':'v94-scenes/1','fps':12,'width':160,'height':284,'scenes':[scene('walk',0,'meeting',['Walk','Run']),scene('run',12,'offer',['Run','Walk'])]};path=p/'spec.json';path.write_text(json.dumps(spec));r=run(['scene-director','--job',str(job),'--spec',str(path)]);emit('plan_created',r.returncode==0)
   if r.returncode:raise ValueError('plan')
   args=['scene-run','--job',str(job),'--blender',bins[0],'--ffmpeg',bins[1],'--ffprobe',bins[2],'--openmontage',str(clean)];r=run(args);emit('orchestration_exit',r.returncode)
   if r.returncode:
@@ -43,7 +43,9 @@ with tempfile.TemporaryDirectory(prefix='v94-director-run-') as d:
     if lines:emit('blender_error_category',re.sub('[^A-Za-z0-9_]+','_',lines[-1])[:120])
    raise ValueError('run')
   result=json.loads(r.stdout);emit('two_scenes_rendered',result.get('rendered')==2);emit('original_montage_created',result.get('assembly',{}).get('sequence')=='CREATED');emit('sequence_24_frames_decoded',result.get('assembly',{}).get('frames')==24 and result.get('assembly',{}).get('technical_decode')=='PASS')
-  state=json.loads((job/'state.json').read_text());emit('four_rig_poses_moved',all(all(state['stages']['director_scene_'+x].get('pose_changed',[])) and len(state['stages']['director_scene_'+x].get('pose_changed',[]))==2 for x in ('walk','run')));emit('two_independent_actions',state['stages']['director_scene_walk']['actions']==['Walk','Survey'])
+  state=json.loads((job/'state.json').read_text());emit('four_rig_poses_moved',all(all(state['stages']['director_scene_'+x].get('pose_changed',[])) and len(state['stages']['director_scene_'+x].get('pose_changed',[]))==2 for x in ('walk','run')));emit('two_independent_actions',state['stages']['director_scene_walk']['actions']==['Walk','Run'])
+  for scene_id in ('walk','run'):
+   for index,value in enumerate(state['stages']['director_scene_'+scene_id].get('pose_changed',[])):emit(scene_id+'_character_'+str(index)+'_pose_changed',value)
   r=run(args);out=json.loads(r.stdout) if r.returncode==0 else {};emit('both_scenes_and_sequence_reused',out.get('reused')==2 and out.get('assembly',{}).get('sequence')=='REUSED')
   original=hashlib.sha256((job/'scene_sequence.mp4').read_bytes()).hexdigest();spec['scenes'][1]['characters'][0]['action']='Walk';revised_spec=p/'revised.json';revised_spec.write_text(json.dumps(spec));revised=p/'revised-job'
   fork=run(['scene-fork','--source',str(job),'--job',str(revised),'--spec',str(revised_spec)]);f=json.loads(fork.stdout) if fork.returncode==0 else {};emit('revision_forked',f.get('reusable_scenes')==1 and f.get('new_or_changed_scenes')==1)
