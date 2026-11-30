@@ -27,7 +27,7 @@ risk: an array selecting all and only necessary controls from these exact string
 CHILD=r'''import ast,json,resource,sys
 resource.setrlimit(resource.RLIMIT_CPU,(2,2));resource.setrlimit(resource.RLIMIT_AS,(268435456,268435456));resource.setrlimit(resource.RLIMIT_FSIZE,(0,0));resource.setrlimit(resource.RLIMIT_NOFILE,(3,3))
 s=sys.stdin.read(30000);tree=ast.parse(s)
-allowed={'Module','FunctionDef','arguments','arg','Return','Assign','AnnAssign','AugAssign','For','While','If','Break','Continue','Pass','Expr','Name','Load','Store','Constant','List','Tuple','Dict','Set','Subscript','Slice','BinOp','UnaryOp','BoolOp','Compare','IfExp','Call','Attribute','ListComp','SetComp','DictComp','GeneratorExp','comprehension','Add','Sub','Mult','FloorDiv','Mod','USub','UAdd','And','Or','Not','NotEq','Eq','Lt','LtE','Gt','GtE','In','NotIn','Is','IsNot'}
+allowed={'Module','FunctionDef','arguments','arg','Return','Assign','AnnAssign','AugAssign','For','While','If','Break','Continue','Pass','Expr','Name','Load','Store','Constant','List','Tuple','Dict','Set','Subscript','Slice','BinOp','UnaryOp','BoolOp','Compare','IfExp','Call','Attribute','ListComp','SetComp','DictComp','GeneratorExp','comprehension','keyword','Lambda','Add','Sub','Mult','FloorDiv','Mod','USub','UAdd','And','Or','Not','NotEq','Eq','Lt','LtE','Gt','GtE','In','NotIn','Is','IsNot'}
 methods={'append','sort','pop','copy','extend','get'}
 for n in ast.walk(tree):
  if type(n).__name__ not in allowed:raise ValueError('node')
@@ -35,7 +35,7 @@ for n in ast.walk(tree):
  if isinstance(n,ast.Attribute) and n.attr not in methods:raise ValueError('attribute')
  if isinstance(n,ast.FunctionDef) and (n.name!='merge_intervals' or n.decorator_list):raise ValueError('function')
 if len(tree.body)!=1 or not isinstance(tree.body[0],ast.FunctionDef):raise ValueError('top')
-b={'sorted':sorted,'len':len,'range':range,'min':min,'max':max,'list':list,'tuple':tuple,'enumerate':enumerate,'int':int,'reversed':reversed}
+b={'sorted':sorted,'len':len,'range':range,'min':min,'max':max,'list':list,'tuple':tuple,'enumerate':enumerate,'int':int,'reversed':reversed,'bool':bool,'sum':sum}
 ns={'__builtins__':b};exec(compile(tree,'<candidate>','exec'),ns);f=ns['merge_intervals']
 tests=[([],[]),([[1,4],[2,6],[8,10]],[[1,6],[8,10]]),([[5,7],[1,2],[2,5]],[[1,7]]),([[-5,-2],[-2,0],[2,3]], [[-5,0],[2,3]]),([[1,2],[3,4]],[[1,2],[3,4]]),([[3,9],[4,5],[3,9]],[[3,9]]),([[2,2],[2,2],[1,1]],[[1,1],[2,2]])]
 passed=0
@@ -45,11 +45,11 @@ for x,y in tests:
 print(passed)
 '''
 def checkcode(code):
- if not isinstance(code,str) or len(code)>30000:return 0
+ if not isinstance(code,str) or len(code)>30000:return (0,'missing')
  try:
   p=subprocess.run([sys.executable,'-I','-S','-c',CHILD],input=code,text=True,capture_output=True,timeout=5,env={'PATH':'/usr/bin:/bin'})
-  return int(p.stdout.strip()) if p.returncode==0 and re.fullmatch(r'[0-7]',p.stdout.strip()) else 0
- except Exception:return 0
+  return (int(p.stdout.strip()),'ok') if p.returncode==0 and re.fullmatch(r'[0-7]',p.stdout.strip()) else (0,'rejected_or_error')
+ except Exception:return (0,'timeout_or_error')
 def test(item):
  label,model=item
  try:
@@ -60,8 +60,8 @@ def test(item):
   try:d=json.loads(text)
   except ValueError:return label,{'json_valid':False}
   if not isinstance(d,dict):return label,{'json_valid':False}
-  code=checkcode(d.get('code'));timeline=d.get('timeline');risk=d.get('risk');plan=d.get('plan')
-  score={'json_valid':True,'code_tests_passed':code,'code_tests_total':7,'timeline_correct':timeline=={'total_frames':260,'final_inclusive':259,'voice_end_seconds':5},'risk_correct':risk==['anonymous_gateway','explicit_free_model','live_zero_price_check'],'plan_shape':isinstance(plan,list) and len(plan)==5 and all(isinstance(x,str) and 5<=len(x)<=350 for x in plan)}
+  code,code_status=checkcode(d.get('code'));timeline=d.get('timeline');risk=d.get('risk');plan=d.get('plan')
+  score={'json_valid':True,'code_tests_passed':code,'code_status':code_status,'code_tests_total':7,'timeline_correct':timeline=={'total_frames':260,'final_inclusive':259,'voice_end_seconds':5},'risk_correct':risk==['anonymous_gateway','explicit_free_model','live_zero_price_check'],'plan_shape':isinstance(plan,list) and len(plan)==5 and all(isinstance(x,str) and 5<=len(x)<=350 for x in plan)}
   return label,score
  except urllib.error.HTTPError as e:return label,{'http_status':e.code}
  except Exception as e:return label,{'error':type(e).__name__}

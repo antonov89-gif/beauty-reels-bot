@@ -33,3 +33,6 @@ model_usage.jsonl
 # joint system check scratch renders
 SYSTEM_CHECK_WORKDIR/
 # --- end studio transfer ignore block ---
+
+# Local isolated Python environment
+.venv/
