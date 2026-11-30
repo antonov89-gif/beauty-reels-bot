@@ -132,9 +132,16 @@ class NegativeTests(unittest.TestCase):
                 if self.KEYISH.search(k) and isinstance(v, str) and v:
                     self.assertTrue(v.startswith("${") and v.endswith("}"),
                                     f"{name}.env.{k} must be a ${{VAR}} placeholder, got a literal")
-        if "firecrawl" in servers:  # Arena/king base specifics, checked only when present
-            self.assertEqual(servers["firecrawl"].get("env", {}).get("FIRECRAWL_API_KEY"),
-                             "${FIRECRAWL_API_KEY}")
+        if "firecrawl" in servers:
+            # Base-agnostic: the credential may be referenced through `env` OR embedded in the
+            # server URL. Either way it must be a ${VAR} placeholder, never a literal secret.
+            cfg = servers["firecrawl"]
+            env_key = (cfg.get("env") or {}).get("FIRECRAWL_API_KEY")
+            if env_key is not None:
+                self.assertEqual(env_key, "${FIRECRAWL_API_KEY}")
+            else:
+                self.assertIn("${", str(cfg.get("url", "")),
+                              "firecrawl must reference its key as a ${VAR} placeholder (env or url form)")
 
     def test_11_cycle_limit(self):
         r = self_improve.run.__wrapped__ if hasattr(self_improve.run, "__wrapped__") else None

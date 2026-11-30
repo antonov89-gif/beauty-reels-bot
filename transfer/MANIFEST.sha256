@@ -1,6 +1,6 @@
 bd6545a7dc829c7c9803eb4937ccdbc7153fe59ce4ad87ee6b530d493fbcfcc1  ./README.md
 867935df6bd327a8329e8353eb5ec5bffa16b2d9b9fc875dabb9e7dca40b1d54  ./apply.sh
-b91a410212ef2b888f9a6adb4c770b5cf14444af88e2de5251a79313b81ce8fe  ./arena-additive.patch
+b6f56763f3493094923a9177ec71fd819d5e7e510cf85e6da2bcd498a98fef10  ./arena-additive.patch
 dd0c3353ef07a5a668219f92f06e6596157274e466771bb7111f24051a7cda3d  ./bootstrap-in-factory.sh
 82ad660e57b5cde3e11f1db98a38e9fb3932045a98d6da9b109c8b7f96a40ca9  ./king-export/.claude/agents/character-card-specialist.md
 325e43d15659a753f69323c038f17f8ecb72e5644cb49055b8665247f6d9a2fb  ./king-export/.claude/agents/clip-inspector.md

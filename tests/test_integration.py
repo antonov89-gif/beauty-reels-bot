@@ -296,10 +296,22 @@ class RecoveryRouteTests(unittest.TestCase):
         self.assertIn("rtk gain", json.dumps(r, ensure_ascii=False))
 
     def test_restore_summary_counts_honestly(self):
+        """Base-agnostic: upstream trees are gitignored, so a transferred base legitimately lacks them.
+        The invariant is the POLICY, not the presence: present -> NONE (never reinstalled);
+        absent -> a real recovery route (fetch script / documented install), never a repo patch."""
+        import shutil
         rows = [recover.restore(self._comp(c), allow_install=False)
                 for c in ("opencode", "freellmapi-source", "rtk", "mcp-authorizations")]
         actions = {r["id"]: r["action"] for r in rows}
-        self.assertEqual(actions["opencode"], "NONE")                 # present -> never reinstalled
-        self.assertEqual(actions["freellmapi-source"], "NONE")
+        if shutil.which("opencode"):
+            self.assertEqual(actions["opencode"], "NONE")             # present -> never reinstalled
+        else:
+            self.assertEqual(actions["opencode"], "NOT_RESTORED")
+            self.assertTrue(actions and rows[0].get("manual"), "an absent tool must come with a route")
+        src_present = (ROOT / "vendor" / "freellmapi" / "server" / "package.json").exists()
+        self.assertEqual(actions["freellmapi-source"], "NONE" if src_present else "FETCH_AVAILABLE")
         self.assertEqual(actions["rtk"], "FETCH_AVAILABLE")
         self.assertEqual(actions["mcp-authorizations"], "SKIPPED")    # auth is never touched
+        for r in rows:                                                # no wrong-route instructions
+            self.assertNotEqual(r["action"], "PATCH_AVAILABLE",
+                                f"{r['id']}: a repo patch cannot restore an upstream component")
