@@ -24,9 +24,14 @@ function Clip(){const f=useCurrentFrame();return React.createElement(AbsoluteFil
 function Root(){return React.createElement(Composition,{id:'Synthetic',component:Clip,durationInFrames:12,fps:12,width:160,height:284});}registerRoot(Root);
 """)
   js="""const {bundle}=require('@remotion/bundler');const {selectComposition,renderMedia}=require('@remotion/renderer');const path=require('path');
-(async()=>{const serveUrl=await bundle({entryPoint:process.argv[1],webpackOverride:(c)=>{c.resolve=c.resolve||{};c.resolve.modules=[process.argv[4],...(c.resolve.modules||['node_modules'])];return c;}});const args={serveUrl,id:'Synthetic',browserExecutable:process.argv[3],chromiumOptions:{gl:'swiftshader'}};const composition=await selectComposition(args);await renderMedia({...args,composition,codec:'h264',outputLocation:process.argv[2],concurrency:1});console.log('RENDER_COMPLETE')})().catch(()=>process.exit(1));"""
+(async()=>{const serveUrl=await bundle({entryPoint:process.argv[1],webpackOverride:(c)=>{c.resolve=c.resolve||{};c.resolve.modules=[process.argv[4],...(c.resolve.modules||['node_modules'])];return c;}});const args={serveUrl,id:'Synthetic',browserExecutable:process.argv[3],chromiumOptions:{gl:'swiftshader'}};const composition=await selectComposition(args);await renderMedia({...args,composition,codec:'h264',outputLocation:process.argv[2],concurrency:1});console.log('RENDER_COMPLETE')})().catch(e=>{console.error(String(e));process.exit(1)});"""
   r=subprocess.run(['node','-e',js,str(p/'entry.js'),str(p/'render.mp4'),browser,str(F/'node_modules')],cwd=F,env=env,capture_output=True,text=True,timeout=150)
-  emit('render_attempted',True);emit('render_exit',r.returncode);emit('render_completed','RENDER_COMPLETE' in r.stdout);emit('render_file_exists',(p/'render.mp4').is_file())
+  emit('render_attempted',True);emit('render_exit',r.returncode)
+  if r.returncode:
+   err=(r.stderr+'\n'+r.stdout).lower()
+   for marker in ('cannot find module','module not found','failed to launch','no usable sandbox','browser was not found','timed out','missing dependencies','permission denied','error while loading shared libraries','download','webpack','failed to compile','browser closed','enoent'):
+    emit('error_'+marker.replace(' ','_'),marker in err)
+  emit('render_completed','RENDER_COMPLETE' in r.stdout);emit('render_file_exists',(p/'render.mp4').is_file())
   if (p/'render.mp4').is_file():
    z=subprocess.run(['ffprobe','-v','error','-show_entries','stream=codec_type,width,height,nb_frames','-of','json',str(p/'render.mp4')],capture_output=True,text=True,timeout=10,env=env)
    streams=json.loads(z.stdout).get('streams',[]);emit('portrait_12_frames_verified',any(x.get('codec_type')=='video' and x.get('width')==160 and x.get('height')==284 and x.get('nb_frames')=='12' for x in streams))
