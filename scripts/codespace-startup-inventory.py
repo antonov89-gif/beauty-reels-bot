@@ -20,3 +20,17 @@ try:
    cwd=os.readlink(p/'cwd');out('server_process_found',True);out('server_cwd_home',cwd==str(H));out('server_cwd_workspace',cwd==str(Path('/workspaces/codespaces-blank')));out('server_executable_present',os.path.exists('/proc/'+p.name+'/exe'))
   except OSError:pass
 except OSError:out('proc_unreadable',True)
+try:
+ r=subprocess.run(['systemctl','--user','show','opencode-guardian.service','--property=LoadState,ActiveState,SubState,UnitFileState,FragmentPath'],capture_output=True,text=True,timeout=5)
+ for line in r.stdout.splitlines():
+  k,_,v=line.partition('=')
+  if k in {'LoadState','ActiveState','SubState','UnitFileState'} and v.isalnum():out('unit_'+k.lower(),v)
+  if k=='FragmentPath':out('unit_fragment_expected',v==str(H/'.config/systemd/user/opencode-guardian.service'))
+except Exception:out('unit_query_failed',True)
+try:
+ r=subprocess.run(['loginctl','show-user',str(os.getuid()),'--property=Linger','--value'],capture_output=True,text=True,timeout=5);out('user_linger_enabled',r.stdout.strip()=='yes')
+except Exception:out('user_linger_query_failed',True)
+for label,path in {'env':H/'.config/opencode-server.env','service':H/'.config/systemd/user/opencode-guardian.service','guardian':H/'.local/bin/opencode-guardian.sh'}.items():
+ try:
+  out(label+'_owner_is_user',path.stat().st_uid==os.getuid());out(label+'_symlink',path.is_symlink());out(label+'_mode_private',(path.stat().st_mode & 0o077)==0)
+ except OSError:pass
