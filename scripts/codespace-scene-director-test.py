@@ -25,6 +25,12 @@ with tempfile.TemporaryDirectory(prefix='v94-scenedirector-') as d:
  p=Path(d);job=p/'job';env={'HOME':d,'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'};factory=['python3',str(root/'updates/v9_4_integration/factory.py')]
  def run(args,timeout=240):return subprocess.run(factory+args,env=env,capture_output=True,text=True,timeout=timeout)
  try:
+  # The existing checkout may contain a private .env. Clone its Git objects to a
+  # separate temporary checkout; never read or copy that file into the test.
+  clean=p/'openmontage';clone=subprocess.run(['git','clone','--quiet','--no-local','--depth','1','file://'+str(found[0]),str(clean)],env=env,capture_output=True,timeout=90)
+  emit('isolated_original_checkout',clone.returncode==0)
+  if clone.returncode:raise ValueError('clean_checkout')
+  subprocess.run(['git','-C',str(clean),'remote','set-url','origin','https://github.com/OpenMontageInc/OpenMontage'],env=env,check=True,capture_output=True,timeout=10)
   r=run(['init','--job',str(job),'--topic','Synthetic scene director test']);emit('init_ok',r.returncode==0)
   if r.returncode:raise ValueError('init')
   spec={'schema':'v94-scenes/1','fps':12,'width':160,'height':284,'scenes':[{'id':'character','kind':'character','start_frame':0,'end_frame':12,'preset':'stylized_character'},{'id':'graphic','kind':'motion_graphics','start_frame':12,'end_frame':24}]};sp=p/'spec.json';sp.write_text(json.dumps(spec));r=run(['scene-director','--job',str(job),'--spec',str(sp)]);emit('director_created',r.returncode==0)
@@ -35,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix='v94-scenedirector-') as d:
   if r.returncode:raise ValueError('fixture')
   def h(f):return hashlib.sha256(f.read_bytes()).hexdigest()
   clip=job/'blender_scene/scene.mp4';other=job/'synthetic.mp4';manifest=p/'clips.json';manifest.write_text(json.dumps({'clips':[{'id':'character','path':'blender_scene/scene.mp4','sha256':h(clip)},{'id':'graphic','path':'synthetic.mp4','sha256':h(other)}]}))
-  args=['scene-assemble','--job',str(job),'--clips',str(manifest),'--openmontage',str(found[0]),'--ffmpeg',bins[1],'--ffprobe',bins[2]];r=run(args,180);emit('assemble_exit',r.returncode)
+  args=['scene-assemble','--job',str(job),'--clips',str(manifest),'--openmontage',str(clean),'--ffmpeg',bins[1],'--ffprobe',bins[2]];r=run(args,180);emit('assemble_exit',r.returncode)
   if r.returncode:
    try:reason=json.loads(r.stderr).get('reason','unknown')
    except ValueError:reason='unknown'
