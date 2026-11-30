@@ -18,6 +18,15 @@ class DirectorTests(unittest.TestCase):
  def test_other_engines_and_audio_not_claimed(self):
   p=d.compile_plan(dict(spec(scene('a','programmatic_3d',0,30,preset='v92_primitive'),scene('b','typography',30,60)),voice={'ref':'narration'},subtitles={'ref':'captions'}))
   self.assertEqual([x['selected_engine'] for x in p['scenes']],['threejs','remotion']);self.assertEqual(len(p['audio_blockers']),2);self.assertTrue(all(x['status']=='BLOCKED' for x in p['scenes']))
+ def test_unsupported_transition_cannot_be_silently_cut(self):
+  import sequence_assembly as a
+  with tempfile.TemporaryDirectory() as td:
+   job=Path(td);p=job/'scene_plan.json'
+   plan=d.compile_plan(spec(scene('a','character',0,10,transition={'type':'crossfade'}),scene('b','typography',10,20)))
+   p.write_text(json.dumps(plan));state={'stages':{'scene_plan':{'sha256':a.sha(p)}}}
+   manifest=job/'clips.json';manifest.write_text(json.dumps({'clips':[{},{}]}))
+   with self.assertRaisesRegex(ValueError,'only cut transitions'):a.run(job,state,lambda:None,manifest,'/tmp','/bin/true','/bin/true')
+   self.assertFalse((job/'scene_sequence.mp4').exists())
  def test_actual_controller_checkpoint_and_conflict(self):
   with tempfile.TemporaryDirectory() as td:
    job=Path(td)/'job';file=Path(td)/'spec.json';cmd=[sys.executable,str(root/'factory.py')]
