@@ -33,3 +33,13 @@ import re
 v=out.decode(errors='replace').strip()
 emit('existing_home_version_valid',bool(re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.]+)?',v)))
 if re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.]+)?',v):emit('existing_home_version',v)
+# Only expose predetermined flag presence from help, not command output or credential metadata.
+with tempfile.TemporaryDirectory(prefix='agy-options-',dir='/tmp') as home:
+ env={'HOME':home,'PATH':'/usr/local/bin:/usr/bin:/bin','LANG':'C.UTF-8','TERM':'dumb','CI':'true'}
+ p=subprocess.Popen([binary,'--help'],cwd=home,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True)
+ try:
+  out,err=p.communicate(timeout=12);text=(out+err).decode(errors='replace')
+  for key,flag in [('model','--model'),('list_models','--list-models'),('auth_status','--auth-status'),('login','--login'),('no_browser','--no-browser'),('output_format','--output-format')]:emit('help_has_'+key,flag in text)
+  emit('help_has_acp',bool(re.search(r'\bacp\b',text)))
+ except subprocess.TimeoutExpired:
+  os.killpg(p.pid,signal.SIGKILL);p.communicate();emit('options_timeout',True)
