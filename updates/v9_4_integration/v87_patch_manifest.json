@@ -1,7 +1,7 @@
 {
   "schema": "v95-additive-overlay/1",
   "files": {
-    "updates/v9_4_integration/factory.py": "fb23c031b4cbc9639fbc1d39a6511e556ec59c457a8625b4048a4ab5fc96161e",
+    "updates/v9_4_integration/factory.py": "a151015562210f842f839742935d4d6633d064d0cbc2828b00d62aa268943f8b",
     "updates/v9_4_integration/speech_stage.py": "2f7284855402d5e503c1f31651d75414268e14a880af4e3d894b7b1069aef4aa",
     "updates/v9_4_integration/COMPONENTS.json": "949a52ac451a960d1a032cbbf7ee7512bf5bedb2e58a18719a488be9b4f5ca56",
     "updates/v9_2_engine/audio.py": "a716fa8adaae9582df0d890c89bdedfdb32eba0ce3c9ce1f4b90c31943448f1f",
@@ -16,13 +16,16 @@
     "updates/v9_4_integration/blender_asset_scene.py": "dabd22895a4906472f8dea4ef5485ed0938955499bc5a5f132ba09fd0d3d2618",
     "updates/v9_4_integration/blender_asset_stage.py": "3dcd57a6aaf425a1917697f99ba7a0535ba8bfe05db27067d75a3f7f89cb21e5",
     "updates/v9_4_integration/scene_audio.py": "afe7069d60474ad8305287fdc9c5808210694747a6526c1ca26905517c5e23ff",
-    "updates/v9_4_integration/scene_fork.py": "7d3beb05d31b9e4f8fc187c28b344842a3094a0b89f926fc991dcf92edab271b",
+    "updates/v9_4_integration/scene_fork.py": "dee61961ca25527f04b05d4634e0df78e21a382e70f9ec8a4fc1f788aaa6fdb6",
     "updates/v9_4_integration/caption_design.py": "8c1ba91e938bde8f3ceeb173cf7a18e06d6cdb963356d5c7d7be0c86315e12b1",
     "updates/v9_4_integration/editorial_check.py": "6f43659d9ce5dd51e38952e6edf71472d01a1956293b40beb860e67dcb5f678f",
     "updates/v9_4_integration/final_video_qc.py": "3fca84b113ed71fde5f003db5ccd820e5306b9c59503703031ae7d44d1532685",
     "updates/v9_4_integration/final_qc_stage.py": "614a5a62a0d7042f1da776e88928a30b371053158fb9424c2e58a4cfdf769772",
     "updates/v9_4_integration/blender_forest_stage.py": "8b9722e0a172f7117c19537179e314868a536bc9e3771ca39d1fa77fa9165129",
-    "updates/v9_4_integration/blender_forest_scene.py": "88a16bbfdc87ba1dc35845a695140dd80baa22e9ea36136884b0ec23516c2ccd"
+    "updates/v9_4_integration/blender_forest_scene.py": "eddf12d00e72289d1a26f87270e5faee913ea304f073d3abfd470709b545f25b",
+    "updates/v9_4_integration/blender_forest_resume.py": "1189b16c7fe15e6f68ab45089cc4926c8db517ff3523fc6e56356d0bca4bf659",
+    "updates/v9_4_integration/frame_checkpoint.py": "389b6f5ca826e070256e80ba05b5fd437f6dfb2544d1c40547ecbc5e812d9f47",
+    "updates/v9_4_integration/scene_draft.py": "3ea502b22b6ed48956e546c8187bf0a1e0869f402c9cdb84f406596c72abc138"
   },
   "status": "V8.7 compatibility NOT VERIFIED; verify HEAD and preserve existing files",
   "note": "If the existing task-classifier is unavailable, routing safely falls back to unclassified agent handoff; no model call or paid fallback."

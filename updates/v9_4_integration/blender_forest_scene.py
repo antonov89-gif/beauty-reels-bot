@@ -6,11 +6,22 @@ this preset is not a general Blender scene editor or a lip-sync implementation.
 import bpy,json,math,random,sys
 from mathutils import Vector
 
-out,asset,shot,actions_json=sys.argv[sys.argv.index('--')+1:][:4]
-width,height,fps,count=map(int,sys.argv[sys.argv.index('--')+5:sys.argv.index('--')+9])
+args=sys.argv[sys.argv.index('--')+1:]
+out,asset,shot,actions_json=args[:4]
+width,height,fps,count=map(int,args[4:8])
+resume=len(args)>8
+if resume:
+ if len(args)!=12 or args[8] not in ('cycles','eevee'):raise RuntimeError('invalid resumable render options')
+ engine=args[8];first_frame,last_frame=map(int,args[9:11]);identity=args[11]
+ if not 1<=first_frame<=last_frame<=count:raise RuntimeError('invalid frame range')
 actions=json.loads(actions_json)
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=4
+s=bpy.context.scene
+if resume and engine=='eevee':
+ s.render.engine='BLENDER_EEVEE_NEXT' if bpy.app.version >= (4,2,0) else 'BLENDER_EEVEE'
+ if hasattr(s,'eevee'):s.eevee.taa_render_samples=16
+else:
+ s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=4
 s.render.resolution_x=width;s.render.resolution_y=height;s.render.resolution_percentage=100;s.render.fps=fps;s.frame_start=1;s.frame_end=count
 s.render.image_settings.file_format='PNG';s.render.filepath=out+'/frame_'
 s.world.use_nodes=True
@@ -97,5 +108,31 @@ changed=[]
 for rigs in rigsets:
  first=pose(rigs,1);middle=pose(rigs,max(2,count//2));changed.append(bool(first) and len(first)==len(middle) and any(abs(a-b)>1e-5 for a,b in zip(first,middle)))
 s.frame_set(1)
-with open(out+'/import_report.json','w') as f:json.dump({'meshes':mesh_count,'characters':len(actors),'armatures':sum(map(len,rigsets)),'actions':actions,'pose_changed':changed,'shot':shot,'prop':'staged_lantern'},f)
-bpy.ops.render.render(animation=True)
+report={'meshes':mesh_count,'characters':len(actors),'armatures':sum(map(len,rigsets)),'actions':actions,'pose_changed':changed,'shot':shot,'prop':'staged_lantern'}
+if resume:
+ import os,sys,tempfile
+ from pathlib import Path
+ sys.path.insert(0,str(Path(__file__).resolve().parent))
+ import frame_checkpoint as checkpoints
+ target=Path(out);record=target/'import_report.json'
+ if record.is_symlink():raise RuntimeError('unsafe import report')
+ if record.exists():
+  if json.loads(record.read_text())!=report:raise RuntimeError('import report changed')
+ else:
+  with record.open('x') as f:json.dump(report,f)
+ frames=target/'frames';contract=checkpoints.initialize(frames,identity,width,height,count)
+ s.render.use_file_extension=False
+ for number in range(first_frame,last_frame+1):
+  if checkpoints.verify(frames,number,contract):continue
+  fd,name=tempfile.mkstemp(prefix='pending_',suffix='.png',dir=frames)
+  os.close(fd)
+  # tempfile random suffix is not necessarily hexadecimal; claim a controlled
+  # unique name without overwriting anything before Blender writes the file.
+  import uuid
+  pending=frames/('pending_'+uuid.uuid4().hex+'.png')
+  os.link(name,pending);os.unlink(name)
+  s.frame_set(number);s.render.filepath=str(pending);bpy.ops.render.render(write_still=True)
+  checkpoints.register(frames,number,contract,pending)
+else:
+ with open(out+'/import_report.json','w') as f:json.dump(report,f)
+ bpy.ops.render.render(animation=True)

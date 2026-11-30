@@ -8,7 +8,7 @@ from pathlib import Path
 from scene_director import load
 from sequence_assembly import inside,sha
 
-def fork(source,target,spec):
+def fork(source,target,spec,expected_source_plan=None):
  source=Path(source).absolute();target=Path(target).absolute()
  if source.is_symlink() or not source.is_dir() or target.exists() or target.is_symlink() or target.parent.is_symlink() or not target.parent.is_dir():raise ValueError('unsafe source or target')
  if source.resolve() in target.parent.resolve().parents or source.resolve()==target.parent.resolve():raise ValueError('target must be outside source')
@@ -20,6 +20,7 @@ def fork(source,target,spec):
   fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
   state=json.loads(statefile.read_text());stages=state.get('stages',{});prev=stages.get('scene_plan')
   if state.get('schema')!='v94-factory/1' or not isinstance(prev,dict):raise ValueError('source plan missing')
+  if expected_source_plan is not None and prev.get('sha256')!=expected_source_plan:raise ValueError('source plan changed during revision')
   oldpath=inside(source,prev['artifact'])
   if sha(oldpath)!=prev['sha256']:raise ValueError('source plan changed')
   oldplan=json.loads(oldpath.read_text());oldscenes={x['id']:x for x in oldplan['scenes']}

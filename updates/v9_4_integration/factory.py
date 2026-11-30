@@ -54,7 +54,9 @@ def main():
     director=sub.add_parser('scene-director');director.add_argument('--job',required=True);director.add_argument('--spec',required=True)
     editorial=sub.add_parser('editorial-check');editorial.add_argument('--job',required=True);editorial.add_argument('--plan',required=True)
     revision=sub.add_parser('scene-fork');revision.add_argument('--job',required=True);revision.add_argument('--source',required=True);revision.add_argument('--spec',required=True)
+    draft=sub.add_parser('scene-draft');draft.add_argument('--job',required=True);draft.add_argument('--source',required=True)
     render_scene=sub.add_parser('scene-render');render_scene.add_argument('--job',required=True);render_scene.add_argument('--scene',required=True);render_scene.add_argument('--blender',required=True);render_scene.add_argument('--ffmpeg',required=True);render_scene.add_argument('--ffprobe',required=True)
+    resume_scene=sub.add_parser('scene-render-resume');resume_scene.add_argument('--job',required=True);resume_scene.add_argument('--scene',required=True);resume_scene.add_argument('--blender',required=True);resume_scene.add_argument('--ffmpeg',required=True);resume_scene.add_argument('--ffprobe',required=True);resume_scene.add_argument('--engine',choices=('cycles','eevee'),required=True);resume_scene.add_argument('--max-frames',type=int,default=20)
     run_scenes=sub.add_parser('scene-run');run_scenes.add_argument('--job',required=True);run_scenes.add_argument('--blender',required=True);run_scenes.add_argument('--openmontage',required=True);run_scenes.add_argument('--ffmpeg',required=True);run_scenes.add_argument('--ffprobe',required=True);run_scenes.add_argument('--animated-subtitles',action='store_true')
     assemble=sub.add_parser('scene-assemble');assemble.add_argument('--job',required=True);assemble.add_argument('--clips',required=True);assemble.add_argument('--openmontage',required=True);assemble.add_argument('--ffmpeg',required=True);assemble.add_argument('--ffprobe',required=True)
     mux=sub.add_parser('scene-audio');mux.add_argument('--job',required=True);mux.add_argument('--ffmpeg',required=True);mux.add_argument('--ffprobe',required=True);mux.add_argument('--animated-subtitles',action='store_true')
@@ -68,6 +70,9 @@ def main():
         if args.command=='scene-fork':
             from scene_fork import fork
             print(json.dumps(fork(args.source,job,args.spec),indent=2));return 0
+        if args.command=='scene-draft':
+            from scene_draft import create
+            print(json.dumps(create(args.source,job),indent=2));return 0
         if args.command=='init':
             if not args.topic and not args.reference:raise ValueError('topic or reference required')
             if job.exists() or job.is_symlink():raise ValueError('job must be a new directory')
@@ -192,6 +197,10 @@ def main():
                     from scene_audio import run as mux_scene_audio
                     audio=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe,animated=args.animated_subtitles)
                 print(json.dumps({'status':'PARTIAL','rendered':created,'reused':reused,'assembly':result,'audio':audio,'note':'trusted GLB Blender scenes only; no final quality approval'},indent=2));return 0
+            if args.command=='scene-render-resume':
+                from blender_forest_resume import run as resume_forest
+                result=resume_forest(job,state,lambda:put(job/'state.json',state),args.scene,args.blender,args.ffmpeg,args.ffprobe,args.engine,args.max_frames)
+                print(json.dumps(result,indent=2));return 0
             if args.command=='scene-render':
                 planpath=job/'scene_plan.json';planrec=state['stages'].get('scene_plan')
                 if not planrec or planpath.is_symlink() or not planpath.is_file() or digest(planpath)!=planrec.get('sha256'):raise ValueError('verified scene plan required')
