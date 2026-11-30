@@ -68,6 +68,7 @@ on:
           - inspect-local-commit
           - local-checkpoint
           - private-video
+          - export-safe-report
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -545,6 +546,16 @@ jobs:
           bash scripts/codespace-control.sh port-wait 38765
           test "$(bash scripts/codespace-control.sh port-status 38765)" = 'PRESENT private' || { echo '::error::Review port not confirmed private'; exit 1; }
           echo "::notice title=Private video review::unauthenticated_denied=True%0Aauthenticated_range_works=True%0Aprivate_port_confirmed=True%0Alifetime_minutes=60"
+
+      - name: Export only schema-validated local benchmark metadata
+        if: ${{ env.ACTION == 'export-safe-report' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-export-report.py)"
+          [[ "$output" =~ ^validated_report_base64=[A-Za-z0-9+/=]+$ ]] || { echo '::error::Report did not pass strict validation'; exit 1; }
+          echo "::notice title=Validated local report::$output"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
