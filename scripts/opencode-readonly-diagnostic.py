@@ -79,6 +79,11 @@ try:
         emit('target_config_has_no_api_key','apiKey' not in cprovider.get('options',{}))
         emit('target_exact_model_list',set(cprovider.get('models',{}))=={'nvidia/nemotron-3.5-super-vl:free'})
         emit('configured_plugin_count',len(cfg.get('plugin',[])) if isinstance(cfg.get('plugin',[]),list) else 'unknown')
+        configured_model=cfg.get('model','')
+        emit('default_model_is_lightning',isinstance(configured_model,str) and configured_model.endswith('/nvidia/nemotron-3.5-lightning:free'))
+        emit('default_model_is_supervl',isinstance(configured_model,str) and configured_model.endswith('/nvidia/nemotron-3.5-super-vl:free'))
+        emit('default_model_is_kilo_anonymous',isinstance(configured_model,str) and configured_model.startswith('kilo-anon-nvidia/'))
+
         pspec=' '.join(x.lower() for x in cfg.get('plugin',[]) if isinstance(x,str)) if isinstance(cfg.get('plugin',[]),list) else ''
         for label in ('antigravity','auth','kilo','kimi','freellm','oh-my-opencode','dcp','superpowers','plugin'):
             emit('plugin_mentions_'+label.replace('-','_'),label in pspec)

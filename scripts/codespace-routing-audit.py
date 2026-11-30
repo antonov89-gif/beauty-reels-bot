@@ -45,3 +45,13 @@ try:
  for part in run('git','-C',str(T),'diff','--name-only').stdout.splitlines():
   if re.fullmatch(r'[A-Za-z0-9_./-]{1,120}',part) and not re.search(r'(?i)(secret|token|credential|password|private|\.env)',part):emit('changed_tracked_path',part.replace('/','_'))
 except Exception:pass
+try:
+ patch=run('git','-C',str(T),'diff','--','server/src/routes/proxy.ts').stdout
+ added='\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+') and not line.startswith('+++')).lower()
+ emit('patch_added_lines',len(added.splitlines()))
+ for word in ('kimi','allowlist','whitelist','free','fallback','nvidia','api_key','process.env','provider'):
+  emit('proxy_patch_adds_'+word.replace('.','_'),word in added)
+ dist=(T/'server/dist/routes/proxy.js').read_text(errors='replace').lower()
+ for word in ('kilo-anon-nvidia','nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3.5-super-vl:free'):
+  emit('dist_proxy_contains_'+('provider_marker' if word=='kilo-anon-nvidia' else 'lightning' if 'lightning' in word else 'supervl'),word in dist)
+except Exception:emit('patch_inspection_error',True)
