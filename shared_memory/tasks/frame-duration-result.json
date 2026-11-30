@@ -1,0 +1,11 @@
+{
+  "id": "verify-shorts-frame-duration-2026-11-30",
+  "status": "completed",
+  "duration_seconds": 5,
+  "final_frame": 119,
+  "evidence": {
+    "source": "isolated OpenCode using public synthetic task",
+    "actions_run": 46499768039,
+    "validation": "exact schema and values; read and write tools completed"
+  }
+}

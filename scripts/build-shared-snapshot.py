@@ -3,7 +3,7 @@
 import hashlib,json,os,subprocess,sys,tarfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-EXACT=['AGENTS.md','GLOBAL_MEMORY.md','SESSION_STATE.json','AGENT_REGISTRY.json','MCP_REGISTRY.json','GLOBAL_SKILL_REGISTRY.json','TOOL_REGISTRY.json','SKILL_UNION.json','docs/opencode-independent-audit-2026-11-30.md','docs/freeapi-recovery-2026-11-30.md','docs/continuation-checkpoint-2026-11-30.md','docs/integration-checkpoint-2026-11-30.md','shared_memory/contract.json','shared_memory/README.md','shared_memory/tasks/frame-duration.json']
+EXACT=['AGENTS.md','GLOBAL_MEMORY.md','SESSION_STATE.json','AGENT_REGISTRY.json','MCP_REGISTRY.json','GLOBAL_SKILL_REGISTRY.json','TOOL_REGISTRY.json','SKILL_UNION.json','docs/opencode-independent-audit-2026-11-30.md','docs/freeapi-recovery-2026-11-30.md','docs/continuation-checkpoint-2026-11-30.md','docs/integration-checkpoint-2026-11-30.md','shared_memory/contract.json','shared_memory/README.md','shared_memory/tasks/frame-duration.json','shared_memory/tasks/frame-duration-result.json']
 PREFIX=('memory/global/','.agents/skills/','.claude/agents/')
 def main(out):
  tracked=subprocess.run(['git','-C',str(ROOT),'ls-files','-z'],capture_output=True,check=True).stdout.decode().split('\0')
