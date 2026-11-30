@@ -69,6 +69,7 @@ on:
           - shared-task-roundtrip
           - guard-risky-providers
           - verify-risk-guard
+          - freeapi-negative-copy
           - agy-help
           - agy-acp-probe
           - agy-quota-settings
@@ -792,6 +793,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Real DB deny test::$report"
+
+      - name: Test narrow FreeLLMAPI denies on an isolated database copy
+        if: ${{ env.ACTION == 'freeapi-negative-copy' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/freellmapi-negative-copy.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Isolated FreeLLMAPI negative tests::$report"
 
       - name: Check existing Antigravity CLI help without auth or inference
         if: ${{ env.ACTION == 'agy-help' }}
