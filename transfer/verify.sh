@@ -22,6 +22,8 @@ chk "tool integration registry"   "python3 -c \"import json;d=json.load(open('TO
 chk "integration check runs"      "python3 scripts/studio/integration.py --only code-mode,spec-kit"
 chk "openmontage adapter honest"  "python3 scripts/studio/openmontage.py status"
 chk "system check semantics"      "python3 -c \"import sys;sys.path.insert(0,'scripts/studio');import system_check as sc;sys.exit(0 if sc.stage('x',lambda:{'a':1})['verdict']=='UNKNOWN' else 1)\""
+chk "ignore rules complete"       "python3 scripts/studio/ignore_rules.py --check"
+chk "AGPL upstream tree ignored"  "test ! -d vendor/openmontage || git check-ignore -q vendor/openmontage/Makefile"
 chk "no deletions vs HEAD"        "test \"$(git status --porcelain | grep -c '^ D')\" = 0"
 echo; echo "verify: $P PASS / $F FAIL"
 [ "$F" = "0" ] || exit 1

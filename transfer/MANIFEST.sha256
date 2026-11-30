@@ -1,6 +1,6 @@
 bd6545a7dc829c7c9803eb4937ccdbc7153fe59ce4ad87ee6b530d493fbcfcc1  ./README.md
-fab2fc242f490403a047f8bbe8b5d03893bb371196baacf1d4745418c6580168  ./apply.sh
-7beefc59856b3de31271cf857e97b5fccd2d9dd6d2738df6a65b181d3c3ec2c2  ./arena-additive.patch
+867935df6bd327a8329e8353eb5ec5bffa16b2d9b9fc875dabb9e7dca40b1d54  ./apply.sh
+9ed241d97d592c17caad44688d6482216757f6a051709a8ca6903e925dd5df4d  ./arena-additive.patch
 dd0c3353ef07a5a668219f92f06e6596157274e466771bb7111f24051a7cda3d  ./bootstrap-in-factory.sh
 82ad660e57b5cde3e11f1db98a38e9fb3932045a98d6da9b109c8b7f96a40ca9  ./king-export/.claude/agents/character-card-specialist.md
 325e43d15659a753f69323c038f17f8ecb72e5644cb49055b8665247f6d9a2fb  ./king-export/.claude/agents/clip-inspector.md
@@ -48,4 +48,4 @@ db34eba8d82bd6fefa50e887325d96efb982e3097f0215ff28f6e0e90651929e  ./shared-merge
 2109cebb3ed48b9a08b56390797d46e6ec6352f70b59338c16d3923e09b691f8  ./shared-merge/mcp.arena.json
 96b7bc91eccb005b2d4b9a4f90b4d82c944094f5dbf3355cfc296dba8bae4247  ./shared-merge/skill-registry.arena.json
 db455cdcc21be24cd5a8edd696dd61eacb0a91b48861bcfbd3b5e279513a4e65  ./shared-merge/tool-status.arena.json
-a300ac30ce68c038671efd0135cc014386cf42b4aead701f7d030884888d50c2  ./verify.sh
+e8f40147cbed00d4a18dbcc7a5989ebbe9e521428aa75a0da9250a918d963372  ./verify.sh

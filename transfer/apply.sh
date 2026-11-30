@@ -33,6 +33,10 @@ tar -czf ".arena-backup/pre-apply-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" \
   --exclude=.git --exclude=node_modules --exclude=__pycache__ . 2>/dev/null || echo "backup tar warning (continuing)"
 echo "backup written to .arena-backup/"
 
+say "1b. Ignore rules (append-only, idempotent) — keeps the AGPL upstream tree, backups, media and secrets out of git"
+python3 scripts/studio/ignore_rules.py 2>/dev/null || python3 "$HERE/../scripts/studio/ignore_rules.py" || \
+  echo "WARN: ignore guard unavailable at this step (it runs again after the patch is applied)"
+
 say "2. Apply additive patch (Arena V6/V7/V8 studio layer)"
 PATCH="$HERE/arena-additive.patch"
 [ -f "$PATCH" ] || fail "missing $PATCH"
@@ -49,6 +53,9 @@ else
     fail "patch check failed and no existing paths detected — inspect manually"
   fi
 fi
+
+python3 scripts/studio/ignore_rules.py || fail "ignore guard failed"
+python3 scripts/studio/ignore_rules.py --check || fail "ignore rules incomplete"
 
 say "2b. Install king project's original 33 skills + 6 agents + preflight hook (copy-if-absent, never overwrite)"
 KX="$HERE/king-export/.claude"

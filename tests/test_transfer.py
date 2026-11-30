@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "studio"))
-import merge_json, merge_settings, autoactivate, skill_union, recover, memory_unified
+import merge_json, merge_settings, autoactivate, skill_union, recover, memory_unified, ignore_rules
 
 def run(cmd, cwd=None, timeout=300):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd or str(ROOT))
@@ -119,6 +119,44 @@ class BaseToleranceTests(unittest.TestCase):
                 self.assertEqual([a["path"] for a in v["assets"] if a["status"] == "MISMATCH"], ["stable.py"])
             finally:
                 memory_unified.ASSETS, memory_unified.ROOT = old_a, old_r
+
+
+class IgnoreGuardTests(unittest.TestCase):
+    """The AGPL upstream tree, backups, media and secrets must never reach a commit on any base."""
+
+    def test_append_only_and_idempotent_on_foreign_base(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d) / ".gitignore"
+            t.write_text("# KIMI factory ignores\npipeline/\n*.log\n", encoding="utf-8")
+            r = ignore_rules.ensure(t)
+            self.assertTrue(r["changed"])
+            kept = t.read_text(encoding="utf-8")
+            self.assertTrue(kept.startswith("# KIMI factory ignores"))   # foreign content preserved
+            self.assertIn("pipeline/", kept)
+            self.assertIn("vendor/openmontage/", kept)
+            self.assertFalse(ignore_rules.ensure(t)["changed"])           # idempotent
+            self.assertEqual(ignore_rules.check(t)["verdict"], "PASS")
+            self.assertTrue(list(Path(d).glob(".gitignore.bak-*")))
+
+    def test_comment_lines_count_as_present(self):
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d) / ".gitignore"
+            t.write_text("vendor/openmontage/  # AGPL tree\n.env  # secrets\n", encoding="utf-8")
+            self.assertEqual(ignore_rules._rule_token("vendor/openmontage/  # AGPL tree"), "vendor/openmontage/")
+            miss = [r for r, _ in ignore_rules.missing_rules(t.read_text())]
+            self.assertNotIn("vendor/openmontage/", miss)
+            self.assertNotIn(".env", miss)
+
+    def test_repo_rules_complete_and_tracked_files_safe(self):
+        self.assertEqual(ignore_rules.check(ROOT / ".gitignore")["verdict"], "PASS")
+        for f in ["vendor/fetch-openmontage.sh",
+                  ".agents/skills/reverse-video/vendor/simcraft/scripts/analyze.py",
+                  "transfer/king-export/.claude/skills/idea-refine/SKILL.md"]:
+            rc = run(["git", "check-ignore", "-q", f])
+            self.assertNotEqual(rc.returncode, 0, f"{f} must stay tracked")
+        if (ROOT / "vendor" / "openmontage").exists():
+            rc = run(["git", "check-ignore", "-q", "vendor/openmontage/Makefile"])
+            self.assertEqual(rc.returncode, 0, "AGPL upstream tree must be ignored")
 
 
 class PatchIntegrityTests(unittest.TestCase):
