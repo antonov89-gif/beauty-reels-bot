@@ -71,6 +71,7 @@ on:
           - lantern-resume-benchmark
           - lantern-benchmark-images
           - lantern-eevee-info
+          - lantern-draft-batches
           - codespaces-billing-check
           - graphify-e2e
           - openmontage-e2e
@@ -571,6 +572,24 @@ jobs:
                       vals.append(k+'='+str(v))
               print('::notice title=Codespaces usage '+str(i)+'::'+'%0A'.join(vals))
           PY
+
+      - name: Render bounded November draft frame batches
+        if: ${{ env.ACTION == 'lantern-draft-batches' }}
+        timeout-minutes: 22
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          set +e
+          output="$(tar -cf - scripts/codespace-lantern-draft-batches.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/sequence_assembly.py updates/v9_4_integration/blender_asset_stage.py updates/v9_4_integration/blender_forest_resume.py updates/v9_4_integration/blender_forest_scene.py updates/v9_4_integration/frame_checkpoint.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py | timeout 1250 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-lantern-batches.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-lantern-draft-batches.py"')"
+          result=$?
+          set -e
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Bounded draft progress::$report"
+          [ "$result" -eq 0 ] || { echo '::error::Draft batch stopped; private checkpoints retained'; exit 1; }
 
       - name: Inspect Blender EEVEE capabilities without rendering
         if: ${{ env.ACTION == 'lantern-eevee-info' }}
