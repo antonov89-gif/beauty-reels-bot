@@ -109,7 +109,10 @@ if len(free_trees)==1:
               'enabled_model_count':'SELECT count(*) FROM models WHERE enabled=1',
               'enabled_key_count':'SELECT count(*) FROM api_keys WHERE enabled=1',
               'enabled_kimi_count':"SELECT count(*) FROM models WHERE enabled=1 AND lower(model_id) LIKE '%kimi%'",
-              'enabled_fallback_count':'SELECT count(*) FROM fallback_config WHERE enabled=1'
+              'enabled_fallback_count':'SELECT count(*) FROM fallback_config WHERE enabled=1',
+              'enabled_openrouter_keys':"SELECT count(*) FROM api_keys WHERE enabled=1 AND platform='openrouter'",
+              'enabled_openrouter_free_models':"SELECT count(*) FROM models WHERE enabled=1 AND platform='openrouter' AND model_id LIKE '%:free' AND lower(model_id) NOT LIKE '%kimi%'",
+              'available_openrouter_free_models':"SELECT count(*) FROM models WHERE platform='openrouter' AND model_id LIKE '%:free' AND lower(model_id) NOT LIKE '%kimi%'"
             }.items():
                 try:print('freeapi_'+label+'='+str(db.execute(query).fetchone()[0]))
                 except sqlite3.Error:print('freeapi_'+label+'=Unknown')
@@ -121,3 +124,16 @@ try:
     for name in ('google','antigravity'):
         print('opencode_auth_'+name+'_entry='+str(isinstance(auth,dict) and any(name in k.lower() for k in auth)))
 except (OSError,ValueError):print('opencode_auth_file_readable=False')
+
+if len(free_trees)==1:
+    p=free_trees[0]
+    for label,path in {'root_env':p/'.env','server_env':p/'server'/'.env','encryption_key':p/'server'/'data'/'.encryption-key'}.items():
+        print('freeapi_'+label+'_exists='+str(os.path.isfile(path)))
+    for name in ('FREEAPI_DB_PATH','FREEAPI_ENV_PATH','FREEAPI_CONFIG_PATH','FREEAPI_CONFIG_JSON'):
+        present=bool(os.environ.get(name))
+        for path in (p/'.env',p/'server'/'.env'):
+            try:
+                with open(path,encoding='utf8',errors='replace') as f:
+                    present=present or any(re.match(r'^\s*(?:export\s+)?'+name+r'\s*=',line) for line in f)
+            except OSError:pass
+        print('freeapi_'+name.lower()+'_set='+str(present))

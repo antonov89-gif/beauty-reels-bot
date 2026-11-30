@@ -45,6 +45,8 @@ def main():
     os.chmod(dst,0o600)
     files={
       'freeapi.env':tree/'.env',
+      'freeapi-server.env':tree/'server'/'.env',
+      'freeapi-encryption-key':data/'.encryption-key',
       'freeapi-config.json':tree/'config.json',
       'freeapi-config.yaml':tree/'config.yaml',
       'freeapi-server-config.json':tree/'server'/'config.json',
