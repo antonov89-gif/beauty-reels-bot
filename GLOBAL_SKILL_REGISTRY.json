@@ -1,0 +1,296 @@
+{
+  "version": "8.2.0",
+  "updated": "2026-12-01",
+  "canonical_dir": ".agents/skills",
+  "claude_dir": ".claude/skills",
+  "note": "Canonical skills live in .agents/skills. .claude/skills holds thin adapters only (no content duplication). King-branch skills (33, incl. authenticity-check, youtube-cinematic-dna, video-dna-analyzer) are referenced, not copied. Agent Reach king-export is historical; current canonical entry is .agents/skills/agent-reach. Runtime not verified.",
+  "skills": [
+    {
+      "name": "master-orchestrator",
+      "path": ".agents/skills/master-orchestrator/SKILL.md",
+      "domain": "orchestration",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "skill-router",
+      "path": ".agents/skills/skill-router/SKILL.md",
+      "domain": "routing",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "context-engineering",
+      "path": ".agents/skills/context-engineering/SKILL.md",
+      "domain": "context",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "graphify-memory",
+      "path": ".agents/skills/graphify-memory/SKILL.md",
+      "domain": "memory",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "token-economy",
+      "path": ".agents/skills/token-economy/SKILL.md",
+      "domain": "economy",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "youtube-growth",
+      "path": ".agents/skills/youtube-growth/SKILL.md",
+      "domain": "analytics",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "script-director",
+      "path": ".agents/skills/script-director/SKILL.md",
+      "domain": "script",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "image-video-generation",
+      "path": ".agents/skills/image-video-generation/SKILL.md",
+      "domain": "generation",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "studio-3d",
+      "path": ".agents/skills/studio-3d/SKILL.md",
+      "domain": "3d",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "studio-2d",
+      "path": ".agents/skills/studio-2d/SKILL.md",
+      "domain": "2d",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "voice-lipsync",
+      "path": ".agents/skills/voice-lipsync/SKILL.md",
+      "domain": "audio",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "color-grading",
+      "path": ".agents/skills/color-grading/SKILL.md",
+      "domain": "color",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "editing-sound",
+      "path": ".agents/skills/editing-sound/SKILL.md",
+      "domain": "edit",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "self-improvement",
+      "path": ".agents/skills/self-improvement/SKILL.md",
+      "domain": "quality",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "pipeline-gate",
+      "path": ".agents/skills/pipeline-gate/SKILL.md",
+      "domain": "pipeline",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "authenticity-check",
+      "path": ".claude/skills/authenticity-check/SKILL.md",
+      "domain": "quality",
+      "status": "existing-on-king-branch",
+      "lazy": true
+    },
+    {
+      "name": "model-routing",
+      "path": ".agents/skills/model-routing/SKILL.md",
+      "domain": "routing",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "code-mode",
+      "path": ".agents/skills/code-mode/SKILL.md",
+      "domain": "execution",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "reverse-video",
+      "path": ".agents/skills/reverse-video/SKILL.md",
+      "domain": "video",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "unified-memory",
+      "path": ".agents/skills/unified-memory/SKILL.md",
+      "domain": "memory",
+      "status": "implemented",
+      "lazy": true
+    },
+    {
+      "name": "find-skills",
+      "path": ".agents/skills/find-skills/SKILL.md",
+      "domain": "discovery",
+      "status": "configured-only",
+      "lazy": true
+    },
+    {
+      "name": "ponytail",
+      "path": ".agents/skills/ponytail/SKILL.md",
+      "domain": "engineering",
+      "status": "configured-only",
+      "lazy": true
+    },
+    {
+      "name": "unslop",
+      "path": ".agents/skills/unslop/SKILL.md",
+      "domain": "ui-design",
+      "status": "configured-only",
+      "lazy": true
+    },
+    {
+      "name": "agent-reach",
+      "path": ".agents/skills/agent-reach/SKILL.md",
+      "domain": "research",
+      "status": "configured-only",
+      "lazy": true
+    }
+  ],
+  "existing_on_king_branch": [
+    "agent-reach",
+    "api-and-interface-design",
+    "authenticity-check",
+    "browser-testing-with-devtools",
+    "channel-style-dna",
+    "ci-cd-and-automation",
+    "cinematic-youtube",
+    "claude-automation-recommender",
+    "claude-youtube",
+    "code-review-and-quality",
+    "code-simplification",
+    "constraint-driven-development",
+    "context-engineering",
+    "debugging-and-error-recovery",
+    "deprecation-and-migration",
+    "documentation-and-adrs",
+    "doubt-driven-development",
+    "frontend-ui-engineering",
+    "git-workflow-and-versioning",
+    "idea-refine",
+    "incremental-implementation",
+    "observability-and-instrumentation",
+    "performance-optimization",
+    "planning-and-task-breakdown",
+    "security-and-hardening",
+    "shipping-and-launch",
+    "source-driven-development",
+    "spec-driven-development",
+    "test-driven-development",
+    "using-agent-skills",
+    "video-dna-analyzer",
+    "youtube-cinematic-dna",
+    "youtube-growth-engine"
+  ],
+  "existing_agents_on_king_branch": [
+    "character-card-specialist",
+    "clip-inspector",
+    "model-economist",
+    "pregen-reviewer",
+    "reference-comparator",
+    "viewer"
+  ],
+  "external_sources_checked": [
+    {
+      "repo": "Graphify-Labs/graphify",
+      "license": "Apache-2.0",
+      "stars": 155004,
+      "pushed": "2026-11-28",
+      "use": "graphify-memory skill + scripts/studio/graph.py (stdlib reimplementation, no install)"
+    },
+    {
+      "repo": "rtk-ai/rtk",
+      "license": "Apache-2.0",
+      "stars": 88221,
+      "pushed": "2026-11-29",
+      "use": "token-economy: documented, NOT installed (Rust binary, out of scope for Arena sandbox)"
+    },
+    {
+      "repo": "mksglu/context-mode",
+      "license": "NOASSERTION",
+      "stars": 34604,
+      "pushed": "2026-11-29",
+      "use": "context-engineering: documented, NOT installed (license unclear)"
+    },
+    {
+      "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "license": "MIT",
+      "stars": 18450,
+      "pushed": "2026-11-27",
+      "use": "context-engineering skill adapted (MIT)"
+    },
+    {
+      "repo": "github/spec-kit",
+      "license": "MIT",
+      "stars": 152916,
+      "pushed": "2026-11-26",
+      "use": "pipeline-gate: SDD-style gates adapted (MIT), spec-kit CLI NOT installed"
+    },
+    {
+      "repo": "vercel-labs/skills",
+      "license": "MIT",
+      "revision": "281623211e5a315d8c60dc08bf5cd911c1d8fd46",
+      "use": "Original Find Skills instructions with mandatory local safety policy; CLI and live agent execution not verified."
+    },
+    {
+      "repo": "DietrichGebert/ponytail",
+      "license": "MIT",
+      "revision": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "use": "Pinned original skill plus local mandatory policy; live execution not verified."
+    },
+    {
+      "repo": "heydamir/unslop",
+      "license": "CC-BY-4.0",
+      "revision": "620163eedb3529d9cd23a3994ed8d287d06f760d",
+      "use": "Pinned original skill plus local mandatory policy; live execution not verified."
+    },
+    {
+      "repo": "Panniantong/Agent-Reach",
+      "license": "MIT",
+      "revision": "8d9ecc1f5521fe7d223cde782aaa4005695e2671",
+      "use": "Pinned original skill plus local mandatory policy; live execution not verified."
+    }
+  ],
+  "kimi_factory": {
+    "repo": "antonov89-gif/youtube-content-factory",
+    "branch": "main",
+    "checkpoint": "af27ac48e46dc90b98291a89ff76b347b4df0346",
+    "role": "MAIN STUDIO BASE (owner decision)",
+    "arena_access": "403 read+write blocked",
+    "delivery": "transfer/ package (arena-additive.patch 135 files + apply.sh + verify.sh + king-export)",
+    "tested": "simulated Kimi base: apply rc=0, 37 tests OK, verify 15/15, idempotent, no deletions"
+  },
+  "union": "SKILL_UNION.json (14 domains, 51 unique skills)",
+  "autoactivation": "AUTOACTIVATE.json + SESSION_START.md + .claude/hooks/session_start.py",
+  "recovery": "COMPONENT_MANIFEST.json + scripts/studio/recover.py (no full reinstall)",
+  "tool_integration": "TOOL_INTEGRATION.json + scripts/studio/integration.py (six tools + Kimi components, 0 reinstalls)",
+  "production_engine": "OpenMontage AGPL-3.0 pinned 2e003e6 in vendor/openmontage (gitignored) via scripts/studio/openmontage.py",
+  "joint_check": "scripts/studio/system_check.py (12-stage end-to-end on real media + token economy)"
+}
