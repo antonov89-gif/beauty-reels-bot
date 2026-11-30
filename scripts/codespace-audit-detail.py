@@ -112,3 +112,23 @@ try:
    text_files+=1;sensitive+=sum(1 for pat in patterns if re.search(pat,data))
  emit('commit_nonmedia_text_files_scanned',text_files);emit('commit_media_files',media);emit('commit_common_credential_pattern_matches',sensitive);emit('commit_total_bytes',total)
 except Exception:emit('commit_scan_error',True)
+try:
+ files=[x.decode('utf8') for x in git('ls-tree','-r','--name-only','-z','HEAD').stdout.split(b'\0') if x]
+ for i,name in enumerate(files):
+  if re.fullmatch(r'[A-Za-z0-9_./-]{1,120}',name) and not re.search(r'(?i)(secret|token|credential|password|private|\.env)',name):emit('commit_file_'+str(i),name.replace('/','_'))
+ a=F/'state/project_state.json';b=R/'state/project_state.json'
+ emit('factory_repo_state_both_exist',a.is_file() and b.is_file())
+ if a.is_file() and b.is_file():emit('factory_repo_state_byte_equal',a.read_bytes()==b.read_bytes());emit('factory_repo_state_json_equal',json.loads(a.read_text())==json.loads(b.read_text()));emit('repo_state_symlink',b.is_symlink())
+except Exception:emit('state_compare_error',True)
+for p in Path('/proc').iterdir():
+ if not p.name.isdigit():continue
+ try:
+  if not any(os.readlink(f).startswith('socket:[') and os.readlink(f)[8:-1] in inodes for f in (p/'fd').iterdir()):continue
+  args=(p/'cmdline').read_bytes().split(b'\0');cwd=Path(os.readlink(p/'cwd'))
+  for a in args[1:]:
+   x=a.decode(errors='replace');path=Path(x) if os.path.isabs(x) else cwd/x
+   if x.endswith(('.py','.js','.mjs','.cjs','.ts')) and path.is_file():
+    rel=str(path.resolve().relative_to(F))
+    if re.fullmatch(r'[A-Za-z0-9_./-]{1,120}',rel) and not re.search(r'(?i)(secret|token|credential|password|private|\.env)',rel):emit('listener_source_relative',rel.replace('/','_'))
+    break
+ except Exception:pass
