@@ -78,8 +78,8 @@
     },
     {
       "path": "scripts/studio/model_router.py",
-      "sha256": "baa7d616d3fff56fd7168b4f353cb8a5318c5912fba7b1e75d715da366779d09",
-      "bytes": 4587
+      "sha256": "2a305574981f55b98ed1ccb0066459da011db425777532ad6f36c1fa53e2da95",
+      "bytes": 8667
     },
     {
       "path": "scripts/studio/opencode_skills.py",
