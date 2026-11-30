@@ -1,6 +1,6 @@
 {
   "version": "8.2.0",
-  "updated": "2026-11-30",
+  "updated": "2026-12-01",
   "canonical_dir": ".agents/skills",
   "claude_dir": ".claude/skills",
   "note": "Canonical skills live in .agents/skills. .claude/skills holds thin adapters only (no content duplication). King-branch skills (33, incl. authenticity-check, youtube-cinematic-dna, video-dna-analyzer) are referenced, not copied.",
@@ -144,6 +144,13 @@
       "domain": "memory",
       "status": "implemented",
       "lazy": true
+    },
+    {
+      "name": "find-skills",
+      "path": ".agents/skills/find-skills/SKILL.md",
+      "domain": "discovery",
+      "status": "configured-only",
+      "lazy": true
     }
   ],
   "existing_on_king_branch": [
@@ -224,6 +231,12 @@
       "stars": 152916,
       "pushed": "2026-11-26",
       "use": "pipeline-gate: SDD-style gates adapted (MIT), spec-kit CLI NOT installed"
+    },
+    {
+      "repo": "vercel-labs/skills",
+      "license": "MIT",
+      "revision": "281623211e5a315d8c60dc08bf5cd911c1d8fd46",
+      "use": "Original Find Skills instructions with mandatory local safety policy; CLI and live agent execution not verified."
     }
   ],
   "kimi_factory": {
