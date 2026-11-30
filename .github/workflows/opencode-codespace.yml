@@ -544,15 +544,15 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/voice-key" "$RUNNER_TEMP/voice-pub.pem" "$RUNNER_TEMP/voice.enc" "$RUNNER_TEMP/voice-key.enc"' EXIT
           openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/voice-pub.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/voice-key" -out "$RUNNER_TEMP/voice-key.enc"
           code="$(base64 -w0 scripts/codespace-voice-source-stream.py)"
-          timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))'" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/voice-key" -out "$RUNNER_TEMP/voice.enc"
-          [ "$(wc -c < "$RUNNER_TEMP/voice.enc")" -le 45000 ] || { echo '::error::Encrypted review output exceeds safe limit'; exit 1; }
+          timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))'" | gzip -9 | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/voice-key" -out "$RUNNER_TEMP/voice.enc"
+          [ "$(wc -c < "$RUNNER_TEMP/voice.enc")" -le 26000 ] || { echo '::error::Encrypted review output exceeds annotation limit'; exit 1; }
           echo "::notice title=Voice review encrypted key::$(base64 -w0 "$RUNNER_TEMP/voice-key.enc")"
           index=0
           while IFS= read -r part || [ -n "$part" ]; do
             printf -v label 'Voice review part %03d' "$index"
             echo "::notice title=$label::$part"
             index=$((index+1))
-          done < <(base64 -w0 "$RUNNER_TEMP/voice.enc" | fold -w 3000)
+          done < <(base64 -w0 "$RUNNER_TEMP/voice.enc" | fold -w 4000)
           echo "::notice title=Voice review size::$(wc -c < "$RUNNER_TEMP/voice.enc")"
 
       - name: Inspect Voice Director interface without execution
