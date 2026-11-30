@@ -3563,7 +3563,7 @@ index 0000000..c8e7855
 +}
 diff --git a/ASSETS.arena.json b/ASSETS.arena.json
 new file mode 100644
-index 0000000..fc76a3c
+index 0000000..67731c8
 --- /dev/null
 +++ b/ASSETS.arena.json
 @@ -0,0 +1,203 @@
@@ -3597,8 +3597,8 @@ index 0000000..fc76a3c
 +    },
 +    {
 +      "path": "scripts/studio/freellmapi_ctl.py",
-+      "sha256": "f9486e39b5b26a934d66154247811318a753422fb82741f2e33565dec840234d",
-+      "bytes": 13595
++      "sha256": "98d95cfb360ea590b6038f2328a745d6e8d926752a1120eadb4e74d0263d5803",
++      "bytes": 14615
 +    },
 +    {
 +      "path": "scripts/studio/graph.py",
@@ -3772,7 +3772,7 @@ index 0000000..fc76a3c
 +}
 diff --git a/ASSETS.json b/ASSETS.json
 new file mode 100644
-index 0000000..5a69193
+index 0000000..fc871d2
 --- /dev/null
 +++ b/ASSETS.json
 @@ -0,0 +1,202 @@
@@ -3806,8 +3806,8 @@ index 0000000..5a69193
 +    },
 +    {
 +      "path": "scripts/studio/freellmapi_ctl.py",
-+      "sha256": "f9486e39b5b26a934d66154247811318a753422fb82741f2e33565dec840234d",
-+      "bytes": 13595
++      "sha256": "98d95cfb360ea590b6038f2328a745d6e8d926752a1120eadb4e74d0263d5803",
++      "bytes": 14615
 +    },
 +    {
 +      "path": "scripts/studio/graph.py",
@@ -6091,29 +6091,29 @@ index 0000000..cda2786
 +}
 diff --git a/SYSTEM_CHECK.json b/SYSTEM_CHECK.json
 new file mode 100644
-index 0000000..3437c64
+index 0000000..76763aa
 --- /dev/null
 +++ b/SYSTEM_CHECK.json
 @@ -0,0 +1,766 @@
 +{
 + "version": "8.2.0",
-+ "workdir": "/tmp/syscheck8",
++ "workdir": "/tmp/syscheck9",
 + "stages": [
 +  {
 +   "verdict": "PASS",
 +   "cmd_rc": 0,
 +   "stderr": "",
 +   "stage": "1_make_clip",
-+   "elapsed_s": 0.16
++   "elapsed_s": 0.17
 +  },
 +  {
 +   "verdict": "PASS",
-+   "path": "/tmp/syscheck8/clip.mp4",
++   "path": "/tmp/syscheck9/clip.mp4",
 +   "duration_sec": 4.0,
 +   "has_video": true,
 +   "has_audio": true,
 +   "raw": [
-+    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck8/clip.mp4':",
++    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck9/clip.mp4':",
 +    "  Metadata:",
 +    "    major_brand     : isom",
 +    "    minor_version   : 512",
@@ -6127,8 +6127,8 @@ index 0000000..3437c64
 +  },
 +  {
 +   "verdict": "PASS",
-+   "breakdown_json": "/tmp/syscheck8/breakdown/breakdown.json",
-+   "breakdown_md": "/tmp/syscheck8/breakdown/breakdown.md",
++   "breakdown_json": "/tmp/syscheck9/breakdown/breakdown.json",
++   "breakdown_md": "/tmp/syscheck9/breakdown/breakdown.md",
 +   "shots": 1,
 +   "pacing": {
 +    "shots": 1,
@@ -6151,13 +6151,13 @@ index 0000000..3437c64
 +   },
 +   "note": "integrate with Video DNA / Cinematic DNA / Channel Style DNA / Reference Comparator",
 +   "stage": "3_reverse_engineer",
-+   "elapsed_s": 0.47
++   "elapsed_s": 0.45
 +  },
 +  {
 +   "stage": "4_color_check",
 +   "frames": [
 +    {
-+     "file": "/tmp/syscheck8/frames/frame_001.png",
++     "file": "/tmp/syscheck9/frames/frame_001.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7111,
@@ -6202,7 +6202,7 @@ index 0000000..3437c64
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck8/frames/frame_002.png",
++     "file": "/tmp/syscheck9/frames/frame_002.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7135,
@@ -6247,7 +6247,7 @@ index 0000000..3437c64
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck8/frames/frame_003.png",
++     "file": "/tmp/syscheck9/frames/frame_003.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7116,
@@ -6292,7 +6292,7 @@ index 0000000..3437c64
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck8/frames/frame_004.png",
++     "file": "/tmp/syscheck9/frames/frame_004.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7129,
@@ -6337,7 +6337,7 @@ index 0000000..3437c64
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck8/frames/frame_005.png",
++     "file": "/tmp/syscheck9/frames/frame_005.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7137,
@@ -6382,7 +6382,7 @@ index 0000000..3437c64
 +     }
 +    },
 +    {
-+     "file": "/tmp/syscheck8/frames/frame_006.png",
++     "file": "/tmp/syscheck9/frames/frame_006.png",
 +     "size": "320x240",
 +     "waveform": {
 +      "mean": 0.7168,
@@ -6448,7 +6448,7 @@ index 0000000..3437c64
 +   "stage": "6_self_improve",
 +   "verdict": "PASS",
 +   "cycles": 1,
-+   "final": "/tmp/syscheck8/fixed.mp4",
++   "final": "/tmp/syscheck9/fixed.mp4",
 +   "improved": true,
 +   "learned": "cleared in 1 cycle(s)",
 +   "scores": [
@@ -6483,12 +6483,12 @@ index 0000000..3437c64
 +    "note": "subtitle validity only — NOT lip-sync"
 +   },
 +   "probe": {
-+    "path": "/tmp/syscheck8/clip.mp4",
++    "path": "/tmp/syscheck9/clip.mp4",
 +    "duration_sec": 4.0,
 +    "has_video": true,
 +    "has_audio": true,
 +    "raw": [
-+     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck8/clip.mp4':",
++     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck9/clip.mp4':",
 +     "  Metadata:",
 +     "    major_brand     : isom",
 +     "    minor_version   : 512",
@@ -6540,7 +6540,7 @@ index 0000000..3437c64
 +   "paid_calls": 0,
 +   "note": "availability is decided by env keys; no key was set and none is needed to discover",
 +   "stage": "8_openmontage_preflight",
-+   "elapsed_s": 0.55
++   "elapsed_s": 0.61
 +  },
 +  {
 +   "verdict": "PASS",
@@ -17223,10 +17223,10 @@ index 0000000..44e458c
 +    sys.exit(1 if d["missing_on_disk"] else 0)
 diff --git a/scripts/studio/freellmapi_ctl.py b/scripts/studio/freellmapi_ctl.py
 new file mode 100644
-index 0000000..9c8f282
+index 0000000..4dd30bd
 --- /dev/null
 +++ b/scripts/studio/freellmapi_ctl.py
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,255 @@
 +#!/usr/bin/env python3
 +"""FreeLLMAPI controller — inspects and prepares the ORIGINAL upstream server (MIT).
 +
@@ -17374,7 +17374,19 @@ index 0000000..9c8f282
 +    """Why the server does or does not start here — with the exact upstream-observed cause."""
 +    st = status()
 +    if st["verdict"] == "NOT INSTALLED":
-+        return {"verdict": "NOT INSTALLED", **{k: st[k] for k in ("install", "pinned_commit")}}
++        # Stable schema: every doctor() answer carries the same keys, so callers never KeyError.
++        return {"verdict": "NOT INSTALLED",
++                "checks": {"tree_present": False, "deps_installed": False, "env_with_key": False,
++                           "native_sqlite_functional": False, "node_engine_ok": False,
++                           "server_reachable": False},
++                "blockers": [{"what": "the ORIGINAL upstream tree is absent (nothing was reimplemented instead)",
++                              "observed": f"no package.json under {st.get('tree', 'vendor/freellmapi')}",
++                              "effect": "no server, no upstream code to run",
++                              "recovery": st.get("install", "bash vendor/fetch-freellmapi.sh")}],
++                "probes": {"node_sqlite_adapter": {"ran": False, "state": "NOT PRESENT", "detail": "tree absent"},
++                           "native_sqlite": None, "installed_packages": 0},
++                "what_works_here": ["nothing to report: the tree must be fetched first"],
++                "pinned_commit": st.get("pinned_commit")}
 +    checks = {"tree_present": True, "deps_installed": bool(st["deps_installed"]),
 +              "env_with_key": bool(st["env_file"]["encryption_key_present"]),
 +              "native_sqlite_functional": st["native_sqlite"] == "OK",
@@ -19812,10 +19824,10 @@ index 0000000..e8da842
 +    sys.exit(main())
 diff --git a/tests/test_integration.py b/tests/test_integration.py
 new file mode 100644
-index 0000000..c6fbc00
+index 0000000..64533ad
 --- /dev/null
 +++ b/tests/test_integration.py
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,385 @@
 +"""V8.2 integration tests — six requested tools + Kimi components, provenance, no-reinstall policy,
 +OpenMontage adapter against the ORIGINAL upstream tree, joint system check semantics."""
 +import json, subprocess, sys, tempfile, unittest
@@ -20185,6 +20197,22 @@ index 0000000..c6fbc00
 +            self.assertIn("workspace dependencies", doc["blockers"][0]["what"])
 +            self.assertIn("fetch-freellmapi.sh", doc["blockers"][0]["recovery"])
 +            self.assertNotIn("prebuild", json.dumps(doc["blockers"][0]))
++
++    def test_doctor_schema_is_stable_when_the_tree_is_absent(self):
++        """Callers must never KeyError: every doctor() branch returns the same keys."""
++        import freellmapi_ctl as fc
++        with tempfile.TemporaryDirectory() as d:
++            old = fc.TREE
++            try:
++                fc.TREE = Path(d) / "does-not-exist"
++                doc = fc.doctor()
++            finally:
++                fc.TREE = old
++        self.assertEqual(doc["verdict"], "NOT INSTALLED")
++        for key in ("checks", "blockers", "probes", "what_works_here"):
++            self.assertIn(key, doc)
++        self.assertIn("fetch-freellmapi.sh", doc["blockers"][0]["recovery"])
++        self.assertFalse(doc["checks"]["tree_present"])
 diff --git a/tests/test_negative.py b/tests/test_negative.py
 new file mode 100644
 index 0000000..9d1727c

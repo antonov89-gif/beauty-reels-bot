@@ -1,22 +1,22 @@
 {
  "version": "8.2.0",
- "workdir": "/tmp/syscheck8",
+ "workdir": "/tmp/syscheck9",
  "stages": [
   {
    "verdict": "PASS",
    "cmd_rc": 0,
    "stderr": "",
    "stage": "1_make_clip",
-   "elapsed_s": 0.16
+   "elapsed_s": 0.17
   },
   {
    "verdict": "PASS",
-   "path": "/tmp/syscheck8/clip.mp4",
+   "path": "/tmp/syscheck9/clip.mp4",
    "duration_sec": 4.0,
    "has_video": true,
    "has_audio": true,
    "raw": [
-    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck8/clip.mp4':",
+    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck9/clip.mp4':",
     "  Metadata:",
     "    major_brand     : isom",
     "    minor_version   : 512",
@@ -30,8 +30,8 @@
   },
   {
    "verdict": "PASS",
-   "breakdown_json": "/tmp/syscheck8/breakdown/breakdown.json",
-   "breakdown_md": "/tmp/syscheck8/breakdown/breakdown.md",
+   "breakdown_json": "/tmp/syscheck9/breakdown/breakdown.json",
+   "breakdown_md": "/tmp/syscheck9/breakdown/breakdown.md",
    "shots": 1,
    "pacing": {
     "shots": 1,
@@ -54,13 +54,13 @@
    },
    "note": "integrate with Video DNA / Cinematic DNA / Channel Style DNA / Reference Comparator",
    "stage": "3_reverse_engineer",
-   "elapsed_s": 0.47
+   "elapsed_s": 0.45
   },
   {
    "stage": "4_color_check",
    "frames": [
     {
-     "file": "/tmp/syscheck8/frames/frame_001.png",
+     "file": "/tmp/syscheck9/frames/frame_001.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7111,
@@ -105,7 +105,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck8/frames/frame_002.png",
+     "file": "/tmp/syscheck9/frames/frame_002.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7135,
@@ -150,7 +150,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck8/frames/frame_003.png",
+     "file": "/tmp/syscheck9/frames/frame_003.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7116,
@@ -195,7 +195,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck8/frames/frame_004.png",
+     "file": "/tmp/syscheck9/frames/frame_004.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7129,
@@ -240,7 +240,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck8/frames/frame_005.png",
+     "file": "/tmp/syscheck9/frames/frame_005.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7137,
@@ -285,7 +285,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck8/frames/frame_006.png",
+     "file": "/tmp/syscheck9/frames/frame_006.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7168,
@@ -351,7 +351,7 @@
    "stage": "6_self_improve",
    "verdict": "PASS",
    "cycles": 1,
-   "final": "/tmp/syscheck8/fixed.mp4",
+   "final": "/tmp/syscheck9/fixed.mp4",
    "improved": true,
    "learned": "cleared in 1 cycle(s)",
    "scores": [
@@ -386,12 +386,12 @@
     "note": "subtitle validity only — NOT lip-sync"
    },
    "probe": {
-    "path": "/tmp/syscheck8/clip.mp4",
+    "path": "/tmp/syscheck9/clip.mp4",
     "duration_sec": 4.0,
     "has_video": true,
     "has_audio": true,
     "raw": [
-     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck8/clip.mp4':",
+     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck9/clip.mp4':",
      "  Metadata:",
      "    major_brand     : isom",
      "    minor_version   : 512",
@@ -443,7 +443,7 @@
    "paid_calls": 0,
    "note": "availability is decided by env keys; no key was set and none is needed to discover",
    "stage": "8_openmontage_preflight",
-   "elapsed_s": 0.55
+   "elapsed_s": 0.61
   },
   {
    "verdict": "PASS",

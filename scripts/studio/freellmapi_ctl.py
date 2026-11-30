@@ -145,7 +145,19 @@ def doctor() -> dict:
     """Why the server does or does not start here — with the exact upstream-observed cause."""
     st = status()
     if st["verdict"] == "NOT INSTALLED":
-        return {"verdict": "NOT INSTALLED", **{k: st[k] for k in ("install", "pinned_commit")}}
+        # Stable schema: every doctor() answer carries the same keys, so callers never KeyError.
+        return {"verdict": "NOT INSTALLED",
+                "checks": {"tree_present": False, "deps_installed": False, "env_with_key": False,
+                           "native_sqlite_functional": False, "node_engine_ok": False,
+                           "server_reachable": False},
+                "blockers": [{"what": "the ORIGINAL upstream tree is absent (nothing was reimplemented instead)",
+                              "observed": f"no package.json under {st.get('tree', 'vendor/freellmapi')}",
+                              "effect": "no server, no upstream code to run",
+                              "recovery": st.get("install", "bash vendor/fetch-freellmapi.sh")}],
+                "probes": {"node_sqlite_adapter": {"ran": False, "state": "NOT PRESENT", "detail": "tree absent"},
+                           "native_sqlite": None, "installed_packages": 0},
+                "what_works_here": ["nothing to report: the tree must be fetched first"],
+                "pinned_commit": st.get("pinned_commit")}
     checks = {"tree_present": True, "deps_installed": bool(st["deps_installed"]),
               "env_with_key": bool(st["env_file"]["encryption_key_present"]),
               "native_sqlite_functional": st["native_sqlite"] == "OK",

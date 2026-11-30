@@ -367,3 +367,19 @@ class RecoveryRouteTests(unittest.TestCase):
             self.assertIn("workspace dependencies", doc["blockers"][0]["what"])
             self.assertIn("fetch-freellmapi.sh", doc["blockers"][0]["recovery"])
             self.assertNotIn("prebuild", json.dumps(doc["blockers"][0]))
+
+    def test_doctor_schema_is_stable_when_the_tree_is_absent(self):
+        """Callers must never KeyError: every doctor() branch returns the same keys."""
+        import freellmapi_ctl as fc
+        with tempfile.TemporaryDirectory() as d:
+            old = fc.TREE
+            try:
+                fc.TREE = Path(d) / "does-not-exist"
+                doc = fc.doctor()
+            finally:
+                fc.TREE = old
+        self.assertEqual(doc["verdict"], "NOT INSTALLED")
+        for key in ("checks", "blockers", "probes", "what_works_here"):
+            self.assertIn(key, doc)
+        self.assertIn("fetch-freellmapi.sh", doc["blockers"][0]["recovery"])
+        self.assertFalse(doc["checks"]["tree_present"])
