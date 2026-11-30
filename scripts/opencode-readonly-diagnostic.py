@@ -66,6 +66,15 @@ try:
     try:
         h=json.loads(b); v=h.get('version',''); emit('server_version',v if isinstance(v,str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.]+)?',v) else 'unknown')
     except Exception:emit('server_version','unknown')
+    for name in ('opencode.json','opencode.jsonc','config.json'):
+        emit('global_'+name.replace('.','_')+'_exists',os.path.exists(os.path.expanduser('~/.config/opencode/'+name)))
+    s,ct,cd,b=req(4096,'/config');emit('config_status',s)
+    try:
+        cfg=json.loads(b); enabled=cfg.get('enabled_providers'); disabled=cfg.get('disabled_providers')
+        emit('provider_allowlist_present',isinstance(enabled,list));emit('provider_allowlist_includes_target',isinstance(enabled,list) and 'kilo-anon-nvidia' in enabled)
+        emit('provider_denylist_includes_target',isinstance(disabled,list) and 'kilo-anon-nvidia' in disabled)
+        emit('target_provider_exists',isinstance(cfg.get('provider'),dict) and 'kilo-anon-nvidia' in cfg['provider'])
+    except (ValueError,AttributeError):emit('config_parse','unavailable')
     s,ct,cd,b=req(4096,'/session');emit('session_list_status',s);emit('session_content_type',ct.split(';')[0])
     try:
         sessions=json.loads(b);emit('session_count',len(sessions) if isinstance(sessions,list) else 'unknown')
