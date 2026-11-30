@@ -27,6 +27,14 @@ class DirectorTests(unittest.TestCase):
    manifest=job/'clips.json';manifest.write_text(json.dumps({'clips':[{},{}]}))
    with self.assertRaisesRegex(ValueError,'only cut transitions'):a.run(job,state,lambda:None,manifest,'/tmp','/bin/true','/bin/true')
    self.assertFalse((job/'scene_sequence.mp4').exists())
+ def test_scene_run_blocks_unsupported_before_render(self):
+  with tempfile.TemporaryDirectory() as td:
+   job=Path(td)/'job';file=Path(td)/'spec.json';cmd=[sys.executable,str(root/'factory.py')]
+   subprocess.run(cmd+['init','--job',str(job),'--topic','fixture'],check=True,capture_output=True)
+   file.write_text(json.dumps(spec(scene('a','character',0,12,preset='stylized_character'),scene('b','motion_graphics',12,24))))
+   subprocess.run(cmd+['scene-director','--job',str(job),'--spec',str(file)],check=True,capture_output=True)
+   r=subprocess.run(cmd+['scene-run','--job',str(job),'--blender','/bin/true','--ffmpeg','/bin/true','--ffprobe','/bin/true','--openmontage','/tmp'],capture_output=True,text=True)
+   self.assertEqual(r.returncode,2);self.assertFalse((job/'director_scenes').exists())
  def test_actual_controller_checkpoint_and_conflict(self):
   with tempfile.TemporaryDirectory() as td:
    job=Path(td)/'job';file=Path(td)/'spec.json';cmd=[sys.executable,str(root/'factory.py')]
