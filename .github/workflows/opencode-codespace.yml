@@ -45,6 +45,7 @@ on:
           - status
           - diagnose
           - backup
+          - disable-unverified
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -126,6 +127,24 @@ jobs:
           done <<< "$output"
           echo "::notice title=Private backup::$report"
 
+      - name: Disable unverified routes with transactional snapshot
+        if: ${{ env.ACTION == 'disable-unverified' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
+          for port in 4096 3001; do
+            P="$(bash scripts/codespace-control.sh port-status "$port")"
+            case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port not confirmed private'; exit 1;; esac
+          done
+          output="$(tar -cf - -C scripts --transform='s/codespace-safe-backup.py/codespace_safe_backup.py/' codespace-safe-backup.py codespace-disable-unverified.py | timeout 150 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/freeapi-disable.XXXXXX); trap "rm -f $d/codespace_safe_backup.py $d/codespace-disable-unverified.py; rm -rf $d/__pycache__; rmdir $d" EXIT; tar -xf - -C "$d"; python3 "$d/codespace-disable-unverified.py"')"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9_-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=FreeLLMAPI fail closed::$report"
+
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
         timeout-minutes: 3
@@ -171,15 +190,15 @@ jobs:
           echo "::notice title=Unauthenticated external forwarding::$result"
 
       - name: Готовность Codespace (запуск и ожидание Available)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh ensure-available
 
       - name: Готовность SSH/туннеля Codespace
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh ssh-ready
 
       - name: Диагностика порта 4096 (чтение)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
           RESULT="$(bash scripts/codespace-control.sh port-status "$OPENCODE_PORT")"
@@ -187,11 +206,11 @@ jobs:
           echo "PORT_BEFORE=$RESULT" >> "$GITHUB_ENV"
 
       - name: Порт 4096 → private (принудительно, до смены пароля)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private
 
       - name: Доставка скриптов и пароля в Codespace
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         env:
           OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
         run: |
@@ -208,29 +227,29 @@ jobs:
           echo "OK: скрипты и пароль переданы во временный каталог."
 
       - name: Восстановление OpenCode (перезапуск сервера только при необходимости)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- \
             "bash '$REMOTE_DIR/scripts/codespace-apply.sh' --password-file '$REMOTE_DIR/pw'"
 
       - name: Проверка авторизации локально (локально, без и с паролем)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- \
             "set -a; . \"\$HOME/.config/opencode-server.env\"; set +a; CHECK_ATTEMPTS=3 CHECK_DELAY=3 bash '$REMOTE_DIR/scripts/check-api.sh' http://127.0.0.1:$OPENCODE_PORT local"
 
       - name: Ожидание регистрации порта 4096 в туннеле
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh port-wait "$OPENCODE_PORT"
 
       - name: Порт 4096 → private (окончательная проверка)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private --require
 
       - name: Подтверждение приватного порта
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'stop' }}
+        if: ${{ env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' && env.ACTION != 'stop' }}
         run: |
           set -euo pipefail
           test "$(bash scripts/codespace-control.sh port-status "$OPENCODE_PORT")" = "PRESENT private"
@@ -262,7 +281,7 @@ jobs:
           fi
 
       - name: Итог для телефона (без секретов)
-        if: ${{ always() && env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' }}
+        if: ${{ always() && env.ACTION != 'status' && env.ACTION != 'diagnose' && env.ACTION != 'backup' && env.ACTION != 'disable-unverified' }}
         run: |
           set -uo pipefail
           # Состояние — только для отображения; ошибка запроса здесь не меняет результат шагов
