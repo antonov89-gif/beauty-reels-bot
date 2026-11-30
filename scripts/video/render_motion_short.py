@@ -34,7 +34,7 @@ for i in range(16):
   if i<15:tri.append((b,d,c))
 v=np.array(vertices);tri=np.array(tri)
 light=np.array([-0.5,0.7,-1.0]);light/=np.linalg.norm(light)
-subs=[(0.0,2.5,'BEYOND THE HORIZON,','AN IDEA TAKES SHAPE.'),(2.5,5.0,'LIGHT BECOMES MOTION,','AND MOTION BECOMES A STORY.'),(5.0,8.1,'IN EVERY FRAME,','TECHNOLOGY AND IMAGINATION'),(8.1,10.2,'WORK TOGETHER TO TURN','A SPARK OF CURIOSITY'),(10.2,13.2,'INTO SOMETHING','WORTH SHARING.')]
+subs=[(0.0,2.61,'BEYOND THE HORIZON,','AN IDEA TAKES SHAPE.'),(2.99,5.86,'LIGHT BECOMES MOTION,','AND MOTION BECOMES A STORY.'),(6.29,8.70,'IN EVERY FRAME,','TECHNOLOGY AND IMAGINATION'),(8.70,10.65,'WORK TOGETHER TO TURN','A SPARK OF CURIOSITY'),(10.65,12.70,'INTO SOMETHING','WORTH SHARING.')]
 def stamp(t):
  ms=round(t*1000);return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}'
 (OUT/'shorts-captions.srt').write_text('\n\n'.join(f'{i}\n{stamp(a)} --> {stamp(b)}\n{x}\n{y}' for i,(a,b,x,y) in enumerate(subs,1))+'\n')
