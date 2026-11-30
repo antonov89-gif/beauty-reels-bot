@@ -456,6 +456,9 @@ jobs:
             if (( ${#report} > 2200 )); then echo "::notice title=Recovery diagnostic::$report"; report=""; fi
           done <<< "$output"
           [ -z "$report" ] || echo "::notice title=Recovery diagnostic::$report"
+          if [ "$port" = 'PRESENT private' ]; then tunnel=PRIVATE_REGISTERED; else tunnel=ABSENT; fi
+          if [ "$result" -eq 0 ]; then api=PASS; else api=FAILED_OR_UNREACHABLE; fi
+          echo "::notice title=Diagnostic layers::tunnel_registration=$tunnel%0Alocal_api_sessions_sse=$api%0Allm_provider=NOT_TESTED%0Aautomatic_restart=NOT_ATTEMPTED"
           [ "$result" -eq 0 ] || { echo '::error::API or diagnostics failed; server left unchanged'; exit 1; }
 
       - name: Test real OpenCode crash recovery in isolated PID namespace

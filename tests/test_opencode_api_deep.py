@@ -11,6 +11,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
   elif path=='/event':ct='text/event-stream';data=b'data: {"type":"server.connected"}\n\n'
   elif path=='/session' and method=='POST':type(self).created+=1;data=b'{"id":"ses_test123"}'
   elif path=='/session':data=b'[]'
+  elif path=='/session/status':data=b'{}'
   elif path=='/session/ses_test123':data=b'{"id":"ses_test123"}'
   elif path.endswith('/session/ses_test123'):ct='text/html';data=b'<html></html>'
   else:status=404;data=b'{}'

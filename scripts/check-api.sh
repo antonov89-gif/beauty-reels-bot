@@ -97,6 +97,7 @@ def require(ok,reason):
  if not ok:raise RuntimeError(reason)
 try:
  status,ct,cd,data=request('/session'+query);require(status==200 and ct=='application/json' and isinstance(json.loads(data),list),'session_list_failed');emit('session_list','PASS')
+ status,ct,cd,data=request('/session/status'+query);require(status==200 and ct=='application/json','session_status_failed');statuses=json.loads(data);require(isinstance(statuses,dict),'session_status_invalid');emit('session_non_idle',sum(1 for v in statuses.values() if isinstance(v,dict) and v.get('type')!='idle'));emit('session_status_scope','TEST_DIRECTORY_ONLY')
  status,ct,cd,data=request('/event'+query,stream=True);require(status==200 and ct=='text/event-stream','sse_headers_failed');require(bool(data),'sse_empty');emit('sse','PASS')
  body=json.dumps({'title':'Arena connectivity check no model call'}).encode();status,ct,cd,data=request('/session'+query,'POST',body);require(status in (200,201) and ct=='application/json','test_session_create_failed');obj=json.loads(data);sid=obj.get('id','');require(isinstance(sid,str) and re.fullmatch(r'ses_[A-Za-z0-9_-]+',sid),'test_session_id_invalid');emit('test_session_create','PASS')
  status,ct,cd,data=request('/session/'+sid+query);require(status==200 and ct=='application/json' and json.loads(data).get('id')==sid,'test_session_read_failed');emit('test_session_read','PASS');emit('api_session_content_type',ct);emit('api_session_disposition',cd or 'none')
