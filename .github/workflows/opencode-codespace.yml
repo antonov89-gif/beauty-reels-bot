@@ -62,6 +62,7 @@ on:
           - audit-detail
           - password-match
           - export-video
+          - routing-audit
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -444,6 +445,20 @@ jobs:
           path: ${{ runner.temp }}/encrypted-video/
           retention-days: 1
           if-no-files-found: error
+
+      - name: Audit running FreeLLMAPI source and enabled routes without calls
+        if: ${{ env.ACTION == 'routing-audit' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-routing-audit.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Live routing audit::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}

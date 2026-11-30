@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Non-invasive inspection of live FreeLLMAPI implementation and routing database."""
+import os,re,sqlite3,subprocess
+from pathlib import Path
+T=Path('/home/codespace/youtube-factory/vendor/freellmapi');D=T/'server/data/freeapi.db'
+def emit(k,v):print(k+'='+str(v),flush=True)
+def run(*a):return subprocess.run(a,capture_output=True,text=True,timeout=12)
+emit('tree_exists',T.is_dir());emit('db_exists',D.is_file());emit('source_entry_exists',(T/'server/src/index.ts').is_file());emit('compiled_entry_exists',(T/'server/dist/index.js').is_file())
+try:
+ h=run('git','-C',str(T),'rev-parse','HEAD');sha=h.stdout.strip();emit('git_sha',sha if re.fullmatch('[a-f0-9]{40}',sha) else 'unknown')
+ o=run('git','-C',str(T),'config','--get','remote.origin.url');emit('original_remote_matches',bool(re.search(r'github\.com[:/]tashfeenahmed/freellmapi(?:\.git)?\s*$',o.stdout,re.I)))
+ for mode in ([],['--cached']):
+  r=run('git','-C',str(T),'diff',*mode,'--name-only');emit('git_'+('staged' if mode else 'unstaged')+'_tracked_files',len(r.stdout.splitlines()))
+ r=run('git','-C',str(T),'status','--porcelain=v1','--untracked-files=all');emit('tree_status_entries',len(r.stdout.splitlines()))
+except Exception:emit('git_error',True)
+for name,path in {'source_index':T/'server/src/index.ts','dist_index':T/'server/dist/index.js','source_proxy':T/'server/src/routes/proxy.ts','source_models':T/'server/src/routes/models.ts','source_app':T/'server/src/app.ts'}.items():
+ try:
+  text=path.read_text(errors='replace').lower()
+  for word in ('allowlist','whitelist','fallback','kimi','starthealthchecker','startcatalogsync','startcustommodelsync','startbuiltinmodeldiscovery','startcooldownprobe','startmodelprobe','checkallkeys','freemodel','keyless','nvidia/nemotron','kilogateway','free-only'):
+   emit(name+'_mentions_'+word.replace('-','_').replace('/','_'),word in text)
+ except OSError:emit(name+'_readable',False)
+if D.is_file() and not D.is_symlink():
+ try:
+  c=sqlite3.connect('file:'+str(D)+'?mode=ro',uri=True,timeout=5);c.execute('PRAGMA query_only=ON')
+  for table in ('models','api_keys','fallback_config'):
+   try:
+    columns={x[1] for x in c.execute('PRAGMA table_info('+table+')')};emit('db_'+table+'_exists',bool(columns))
+    for col in ('enabled','model_id','platform','input_price','output_price','price_input','price_output','cost_per_1m_input','cost_per_1m_output'):emit('db_'+table+'_has_'+col,col in columns)
+    if 'enabled' in columns:emit('db_'+table+'_enabled',c.execute('select count(*) from '+table+' where enabled=1').fetchone()[0])
+   except sqlite3.Error:emit('db_'+table+'_error',True)
+  for n,q in {
+   'models_kimi':"select count(*) from models where enabled=1 and lower(model_id) like '%kimi%'",
+   'models_free_suffix':"select count(*) from models where enabled=1 and lower(model_id) like '%:free'",
+   'models_not_free_suffix':"select count(*) from models where enabled=1 and lower(model_id) not like '%:free'",
+   'models_kilo':"select count(*) from models where enabled=1 and platform='kilo'",
+   'keys_kilo':"select count(*) from api_keys where enabled=1 and platform='kilo'",
+   'keys_not_kilo':"select count(*) from api_keys where enabled=1 and platform!='kilo'",
+  }.items():
+   try:emit('db_'+n,c.execute(q).fetchone()[0])
+   except sqlite3.Error:emit('db_'+n,'Unknown')
+  c.close()
+ except Exception:emit('db_read_error',True)
