@@ -69,6 +69,7 @@ on:
           - local-checkpoint
           - private-video
           - export-safe-report
+          - tools-provenance
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -559,6 +560,20 @@ jobs:
           fi
           [[ "$output" =~ ^validated_report_base64=[A-Za-z0-9+/=]+$ ]] || { echo '::error::Report did not pass strict validation'; exit 1; }
           echo "::notice title=Validated local report::$output"
+
+      - name: Inspect tool provenance and Gemini auth modes without credentials
+        if: ${{ env.ACTION == 'tools-provenance' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 140 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-tools-provenance.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Tool provenance::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
