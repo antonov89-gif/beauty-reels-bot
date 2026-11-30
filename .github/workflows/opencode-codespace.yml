@@ -66,6 +66,7 @@ on:
           - objective-benchmark
           - factory-functional-audit
           - inspect-local-commit
+          - local-checkpoint
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -508,6 +509,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Local commit content classification::$report"
+
+      - name: Preserve local commit, both state files and online database privately
+        if: ${{ env.ACTION == 'local-checkpoint' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-preserve-local.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Private local checkpoint::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
