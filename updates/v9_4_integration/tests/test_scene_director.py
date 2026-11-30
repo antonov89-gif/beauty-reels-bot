@@ -8,7 +8,7 @@ class DirectorTests(unittest.TestCase):
  def test_selection_and_explicit_blockers(self):
   p=d.compile_plan(spec(scene('a','character',0,90,preset='stylized_character'),scene('b','motion_graphics',90,150,text=[{'value':'hello'}])))
   self.assertEqual(p['scenes'][0]['selected_engine'],'blender');self.assertEqual(p['scenes'][0]['status'],'ADAPTER_AVAILABLE')
-  self.assertEqual(p['scenes'][1]['selected_engine'],'hyperframes');self.assertEqual(p['scenes'][1]['status'],'BLOCKED');self.assertEqual(p['assembly'],'NOT_CONNECTED')
+  self.assertEqual(p['scenes'][1]['selected_engine'],'hyperframes');self.assertEqual(p['scenes'][1]['status'],'BLOCKED');self.assertEqual(p['assembly'],'EXTERNAL_CLIPS_ONLY');self.assertEqual(p['scenes'][1]['specification']['text'][0]['value'],'hello')
  def test_rich_scene_does_not_claim_unsupported_import(self):
   s=scene('a','character',0,30,preset='stylized_character',assets=[{'format':'glb','sha256':'a'*64,'reference':'private-asset'}],animation=[{'rig':'walk'}],camera={'move':'dolly'},lighting=[{'type':'area'}])
   x=d.compile_plan(spec(s))['scenes'][0];self.assertIn('asset_import_not_implemented',x['blockers']);self.assertIn('animation_not_mapped_to_renderer',x['blockers'])

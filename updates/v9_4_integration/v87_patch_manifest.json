@@ -11,8 +11,8 @@
     "updates/v9_4_integration/OVERLAY_README.md": "1d970ba10d8be8c0c1477afafe84f410061469d0bc7b5abbc7f3e9955eea3733",
     "updates/v9_4_integration/blender_stage.py": "2eda5bda7736185b275aebbacd3344918b680648eb6877e99f54552a18e7e483",
     "updates/v9_4_integration/blender_scene.py": "5b5a6d48716a17b6e9e1a75cdc1e156baba9e780a3ff358bd06f177292ee9238",
-    "updates/v9_4_integration/scene_director.py": "f846ba248cc0a517deb99121c72cd58b2743ea42695f205da0ac12f077b426df",
-    "updates/v9_4_integration/sequence_assembly.py": "37190cec7ece6d20f90c54b041a6a178894888b3c753514bd9278e378c77ea57"
+    "updates/v9_4_integration/scene_director.py": "c83cce7b222e171c262ac222506c309511fc4752aa08cbb2e19316ee78cafb72",
+    "updates/v9_4_integration/sequence_assembly.py": "16844147bd83c56eec9d2f0004cffe48991ef9c87d2ea1b3bd4e9a170d3ee5ab"
   },
   "status": "V8.7 compatibility NOT VERIFIED; verify HEAD and preserve existing files",
   "note": "If the existing task-classifier is unavailable, routing safely falls back to unclassified agent handoff; no model call or paid fallback."

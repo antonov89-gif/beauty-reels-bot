@@ -25,6 +25,7 @@ def run(job,state,save,manifest_path,repo,ffmpeg,ffprobe):
  if m.is_symlink() or not m.is_file() or m.stat().st_size>1000000:raise ValueError('unsafe clip manifest')
  data=json.loads(m.read_text());rows=data.get('clips') if isinstance(data,dict) else None;scenes=plan.get('scenes',[])
  if not isinstance(rows,list) or len(rows)!=len(scenes) or len(rows)<2:raise ValueError('one clip per scene, minimum two, required')
+ if any('transition_not_implemented' in scene.get('blockers',[]) for scene in scenes):raise ValueError('only cut transitions are supported')
  for e in (ffmpeg,ffprobe):
   if not Path(e).is_absolute() or not Path(e).is_file() or not os.access(e,os.X_OK):raise ValueError('trusted executables required')
  repo=Path(repo)

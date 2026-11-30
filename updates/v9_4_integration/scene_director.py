@@ -45,11 +45,11 @@ def compile_plan(spec):
    if scene.get(field):blockers.append(field+'_not_mapped_to_renderer')
   transition=scene.get('transition',{})
   if transition and transition.get('type')!='cut':blockers.append('transition_not_implemented')
-  outputs.append({'id':sid,'selected_engine':selected,'alternatives':pref[1:],'start_frame':start,'end_frame':end,'preset':preset,'status':'BLOCKED' if blockers else 'ADAPTER_AVAILABLE','blockers':blockers})
+  outputs.append({'id':sid,'selected_engine':selected,'alternatives':[x for x in pref if x!=selected],'start_frame':start,'end_frame':end,'preset':preset,'status':'BLOCKED' if blockers else 'ADAPTER_AVAILABLE','blockers':blockers,'specification':scene})
  audio_blockers=[]
  for key in ('voice','subtitles','soundtrack'):
   if spec.get(key):audio_blockers.append(key+'_not_mapped_to_sequence')
- return {'schema':'v94-scene-plan/1','status':'PARTIAL','fps':fps,'width':w,'height':h,'total_frames':previous,'scenes':outputs,'audio_blockers':audio_blockers,'assembly':'NOT_CONNECTED','note':'selection is planning, not proof of renderer integration or professional output'}
+ return {'schema':'v94-scene-plan/1','status':'PARTIAL','fps':fps,'width':w,'height':h,'total_frames':previous,'scenes':outputs,'audio_requirements':{key:spec.get(key) for key in ('voice','subtitles','soundtrack') if key in spec},'audio_blockers':audio_blockers,'assembly':'EXTERNAL_CLIPS_ONLY','note':'selection is planning; assembly accepts separately rendered clips only, not automatic dispatch or professional output'}
 
 def load(path):
  p=Path(path)
