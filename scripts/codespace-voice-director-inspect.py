@@ -19,6 +19,18 @@ for x in ast.walk(tree):
   for a in x.args:
    if isinstance(a,ast.Constant) and isinstance(a.value,str) and re.fullmatch('--[a-z0-9][a-z0-9-]{0,45}',a.value):flags.append(a.value[2:].replace('-','_'))
 for i,x in enumerate(dict.fromkeys(flags)):emit('flag_'+str(i),x)
+for f in functions:
+ if f.name in ('kokoro_synthesize','piper_synthesize','synthesize','transcribe','srt_to_scene_timings'):
+  calls=[]
+  for x in ast.walk(f):
+   if isinstance(x,ast.Call):
+    name=x.func.id if isinstance(x.func,ast.Name) else x.func.attr if isinstance(x.func,ast.Attribute) else ''
+    if re.fullmatch('[A-Za-z_][A-Za-z0-9_]{0,40}',name) and name not in calls:calls.append(name)
+  emit('calls_'+f.name,'_'.join(calls)[:350] or 'none')
+  defaults=[]
+  for a in f.args.defaults+f.args.kw_defaults:
+   if isinstance(a,ast.Constant) and (a.value is None or isinstance(a.value,(bool,int,float)) or a.value in ('kokoro','piper','auto','af_heart','en','en-us')):defaults.append(str(a.value).replace('-','_'))
+  emit('defaults_'+f.name,'_'.join(defaults) or 'none')
 for name in ('kokoro','piper','elevenlabs','whisper','argparse','requests','subprocess'):
  emit('source_mentions_'+name,name in raw.decode('utf8','replace').lower())
 if doc.is_file() and not doc.is_symlink():
