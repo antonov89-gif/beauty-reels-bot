@@ -34,6 +34,38 @@ def port_free():
  except OSError:return False
  finally:s.close()
 
+def competing_work():
+ # Fail closed if a renderer or another OpenCode process is active. The API
+ # cannot prove the absence of work when the server is unreachable.
+ for p in Path('/proc').iterdir():
+  if not p.name.isdigit() or int(p.name)==os.getpid():continue
+  try:
+   args=(p/'cmdline').read_bytes().split(b'\0');exe=os.path.basename(args[0]).lower()
+   if b'blender' in exe or b'ffmpeg' in exe or exe in (b'opencode',b'opencode-linux-x64',b'opencode-linux-x64-baseline'):return True
+  except (OSError,IndexError):continue
+ return False
+
+def record_start_attempt():
+ # Called only under the shared guardian lock. Persist a small rolling limit;
+ # never erase user state or kill a process after an unsuccessful start.
+ directory=H/'.local/state/opencode-guardian';directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+ if directory.is_symlink() or directory.stat().st_uid!=os.getuid():raise RuntimeError('unsafe_attempt_directory')
+ path=directory/'start-attempts.json'
+ if path.is_symlink():raise RuntimeError('unsafe_attempt_file')
+ now=time.time();history=[]
+ if path.exists():
+  obj=json.loads(path.read_text())
+  if not isinstance(obj,list) or any(not isinstance(x,(int,float)) or x>now+60 for x in obj):raise RuntimeError('invalid_attempt_history')
+  history=[x for x in obj if now-x<900]
+ if len(history)>=3:raise RuntimeError('restart_rate_limited')
+ tmp=directory/('attempts-'+os.urandom(12).hex()+'.tmp')
+ fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+ try:
+  with os.fdopen(fd,'w') as f:json.dump(history+[now],f);f.flush();os.fsync(f.fileno())
+  os.replace(tmp,path)
+ finally:
+  if tmp.exists():tmp.unlink()
+
 def tick(check_only=False):
  v=read_env();pw=v['OPENCODE_SERVER_PASSWORD']
  if health(pw):
@@ -42,6 +74,12 @@ def tick(check_only=False):
   return
  if check_only:raise RuntimeError('healthy_server_not_confirmed')
  if not port_free():raise RuntimeError('port_busy_refusing_restart')
+ time.sleep(1)
+ if health(pw):
+  if not health(pw,False):raise RuntimeError('existing_auth_not_enforced')
+  emit('healthy_existing_server_preserved');return
+ if not port_free():raise RuntimeError('port_busy_refusing_restart')
+ if competing_work():raise RuntimeError('active_work_refusing_start')
  path=v.get('OPENCODE_PROJECT_DIR','')
  # Preserve the exact current server's verified HOME cwd when the legacy factory path is absent.
  if path=='/workspaces/youtube-content-factory' and not os.path.isdir(path):path=str(H)
@@ -51,6 +89,7 @@ def tick(check_only=False):
   for p in (H/'.opencode/bin/opencode',H/'.local/bin/opencode',H/'.npm-global/bin/opencode',H/'node_modules/.bin/opencode'):
    if p.is_file() and os.access(p,os.X_OK):binary=str(p);break
  if not binary:raise RuntimeError('binary_missing')
+ record_start_attempt()
  env=os.environ.copy();env['OPENCODE_SERVER_PASSWORD']=pw
  with (H/'.opencode-serve.log').open('ab') as log:
   subprocess.Popen([binary,'serve','--hostname','0.0.0.0','--port',str(PORT)],cwd=path,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,close_fds=True)

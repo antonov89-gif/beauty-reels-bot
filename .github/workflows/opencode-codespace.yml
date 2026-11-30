@@ -42,10 +42,11 @@ on:
           - startup-inventory
           - guardian-check
           - opencode-recovery-diagnostic
+          - opencode-port-recover
+          - disable-login-watchdog
           - isolated-recovery-test
           - stage-ultra
           - install-safe-guardian
-          - install-watchdog
           - user-report-audit
           - audit-detail
           - password-match
@@ -375,6 +376,31 @@ jobs:
           output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 - --check' < scripts/opencode-guardian-safe.py)"
           [[ "$output" = 'healthy_existing_server_preserved' ]] || { echo '::error::Guardian check failed'; exit 1; }
           echo "::notice title=Non-destructive guardian check::$output"
+
+      - name: Disable only the existing continuous login watchdog with backup
+        if: ${{ env.ACTION == 'disable-login-watchdog' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(timeout 90 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/disable-opencode-login-watchdog.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || exit 1
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Login watchdog disable::$report"
+
+      - name: Recover private OpenCode tunnel without touching server
+        if: ${{ env.ACTION == 'opencode-port-recover' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace is not running'; exit 1; }
+          bash scripts/codespace-control.sh port-recover-private 4096
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          echo '::notice title=OpenCode port recovery::private_registration=PASS%0Aserver_restart=NOT_ATTEMPTED'
 
       - name: Diagnose resources and test local authenticated OpenCode without LLM
         if: ${{ env.ACTION == 'opencode-recovery-diagnostic' }}

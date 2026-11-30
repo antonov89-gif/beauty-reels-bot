@@ -153,7 +153,40 @@ if ! OPENCODE_CHECK_PORT="$PORT" python3 -c 'import os,socket; s=socket.socket()
   echo "ERROR: port is occupied or cannot be checked; refusing restart" >&2
   exit 1
 fi
-save_env
+# A free port is required but not sufficient: do not disrupt concurrent work.
+# Count starts across both guardian implementations, under the shared lock.
+if ! python3 - <<'PY'
+import json,os,sys,time
+from pathlib import Path
+for p in Path('/proc').iterdir():
+ if not p.name.isdigit() or int(p.name)==os.getpid():continue
+ try:
+  args=(p/'cmdline').read_bytes().split(b'\0');exe=os.path.basename(args[0]).lower()
+  if b'blender' in exe or b'ffmpeg' in exe or exe in (b'opencode',b'opencode-linux-x64',b'opencode-linux-x64-baseline'):
+   print('active_work_refusing_start',file=sys.stderr);sys.exit(1)
+ except (OSError,IndexError):pass
+root=Path.home()/'.local/state/opencode-guardian';root.mkdir(mode=0o700,parents=True,exist_ok=True)
+if root.is_symlink() or root.stat().st_uid!=os.getuid():sys.exit(1)
+p=root/'start-attempts.json';now=time.time();history=[]
+if p.is_symlink():sys.exit(1)
+if p.exists():
+ try:
+  obj=json.loads(p.read_text())
+  if not isinstance(obj,list) or any(not isinstance(x,(int,float)) or x>now+60 for x in obj):sys.exit(1)
+  history=[x for x in obj if now-x<900]
+ except (OSError,ValueError):sys.exit(1)
+if len(history)>=3:print('restart_rate_limited',file=sys.stderr);sys.exit(1)
+tmp=root/('attempts-'+os.urandom(12).hex()+'.tmp');fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+try:
+ with os.fdopen(fd,'w') as f:json.dump(history+[now],f);f.flush();os.fsync(f.fileno())
+ os.replace(tmp,p)
+finally:
+ if tmp.exists():tmp.unlink()
+PY
+then
+  echo 'ERROR: active work or restart limit; no server started' >&2
+  exit 1
+fi
 
 echo "Запуск: $BIN serve --hostname $HOST --port $PORT (каталог: $PWD)"
 # Пароль уходит в окружение процесса, а не в его командную строку

@@ -17,6 +17,16 @@ class GuardianTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'port_busy'): g.tick()
             spawn.assert_not_called()
 
+    def test_active_render_blocks_start(self):
+        with patch.object(g,'read_env',return_value={'OPENCODE_SERVER_PASSWORD':'p'}), patch.object(g,'health',return_value=False), patch.object(g,'port_free',return_value=True), patch.object(g,'competing_work',return_value=True), patch.object(g.time,'sleep'), patch.object(g.subprocess,'Popen') as spawn:
+            with self.assertRaisesRegex(RuntimeError,'active_work'):g.tick()
+            spawn.assert_not_called()
+
+    def test_start_attempt_rate_limit(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(g,'H',Path(d)), patch.object(g.time,'time',return_value=10000):
+            for _ in range(3):g.record_start_attempt()
+            with self.assertRaisesRegex(RuntimeError,'rate_limited'):g.record_start_attempt()
+
     def test_authless_server_refused(self):
         with patch.object(g, 'read_env', return_value={'OPENCODE_SERVER_PASSWORD':'p'}), patch.object(g, 'health', side_effect=[True,False]), patch.object(g.subprocess, 'Popen') as spawn:
             with self.assertRaisesRegex(RuntimeError, 'auth_not_enforced'): g.tick()
