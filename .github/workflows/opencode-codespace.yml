@@ -71,6 +71,7 @@ on:
           - verify-risk-guard
           - agy-help
           - agy-acp-probe
+          - agy-quota-settings
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
@@ -818,6 +819,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Antigravity ACP no-prompt probe::$report"
+
+      - name: Classify local Antigravity overage settings without credentials
+        if: ${{ env.ACTION == 'agy-quota-settings' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-agy-quota-settings.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Local Antigravity quota metadata::$report"
 
       - name: List explicit zero-priced anonymous model candidates
         if: ${{ env.ACTION == 'free-catalog' }}
