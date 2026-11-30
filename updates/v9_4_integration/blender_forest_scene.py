@@ -1,0 +1,97 @@
+"""Fixed, local storybook forest scene for a trusted rigged GLB, Blender only.
+
+No user-authored code or external resources are loaded. Shot timing is provisional;
+this preset is not a general Blender scene editor or a lip-sync implementation.
+"""
+import bpy,json,math,random,sys
+from mathutils import Vector
+
+out,asset,shot,actions_json=sys.argv[sys.argv.index('--')+1:][:4]
+width,height,fps,count=map(int,sys.argv[sys.argv.index('--')+5:sys.argv.index('--')+9])
+actions=json.loads(actions_json)
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=4
+s.render.resolution_x=width;s.render.resolution_y=height;s.render.resolution_percentage=100;s.render.fps=fps;s.frame_start=1;s.frame_end=count
+s.render.image_settings.file_format='PNG';s.render.filepath=out+'/frame_'
+s.world.color=(.035,.045,.09)
+
+def material(name,color,metallic=0,roughness=.65,emission=None):
+ m=bpy.data.materials.new(name);m.use_nodes=True;p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*color,1);p.inputs['Metallic'].default_value=metallic;p.inputs['Roughness'].default_value=roughness
+ if emission:
+  key='Emission Color' if 'Emission Color' in p.inputs else 'Emission';p.inputs[key].default_value=(*color,1);p.inputs['Emission Strength'].default_value=emission
+ return m
+
+def mat(obj,m):obj.data.materials.append(m);return obj
+
+def cube(name,loc,scale,material):
+ bpy.ops.mesh.primitive_cube_add(size=1,location=loc);o=bpy.context.object;o.name=name;o.scale=scale;mat(o,material);return o
+
+def cone(name,loc,radius,depth,material):
+ bpy.ops.mesh.primitive_cone_add(vertices=8,radius1=radius,radius2=.05,depth=depth,location=loc);o=bpy.context.object;o.name=name;mat(o,material);return o
+
+def area(loc,energy,size,color,target=(0,0,1)):
+ bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.data.energy=energy;o.data.size=size;o.data.color=color;o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
+
+floor=material('Forest floor',(.045,.105,.09));wood=material('Tree bark',(.12,.071,.045));leaves=material('Pine needles',(.025,.15,.11));leaves2=material('Pine blue',(.035,.12,.18));stone=material('Stones',(.15,.20,.23));water=material('River reflections',(.035,.16,.21),.65,.16);metal=material('Lantern metal',(.22,.15,.06),.75,.28);glow=material('Lantern light',(.95,.48,.08),0,.35,1.5)
+cube('Ground',(0,0,-.13),(32,32,.2),floor)
+random.seed(53)
+for i in range(28):
+ x=random.uniform(-10,10);y=random.uniform(-4,13)
+ if abs(x)<2.4 and -2<y<6:continue
+ z=random.uniform(3.4,5.5);h=random.uniform(2.8,4.0)
+ cone('Trunk',(x,y,h*.3),.23,h*.6,wood)
+ cone('Pine lower',(x,y,h*.7),random.uniform(.8,1.2),h*.9,leaves if i%2 else leaves2)
+ cone('Pine upper',(x,y,h*1.05),random.uniform(.6,.9),h*.75,leaves if i%2 else leaves2)
+if shot=='river':
+ cube('River',(0,0,-.005),(32,3,.04),water)
+ for i in range(8):
+  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=.45,location=(-2+i*.65,(i%2-.5)*.7,.08));o=bpy.context.object;o.scale=(1.1,.8,.3);mat(o,stone)
+area((2,-5,7),550,5,(.48,.67,1));area((-5,1,6),440,5,(.25,.44,1));area((1,6,5),850,4,(1,.5,.22))
+
+actors=[];rigsets=[];mesh_count=0
+for idx,action in enumerate(actions):
+ before=set(bpy.context.scene.objects);bpy.ops.import_scene.gltf(filepath=asset)
+ imported=set(bpy.context.scene.objects)-before;meshes=[o for o in imported if o.type=='MESH'];rigs=[o for o in imported if o.type=='ARMATURE']
+ if not meshes or not rigs:raise RuntimeError('asset needs a mesh and rig')
+ matches=[a for a in bpy.data.actions if a.name==action or a.name.startswith(action+'.')]
+ if not matches:raise RuntimeError('action not found')
+ for rig in rigs:rig.animation_data_create();rig.animation_data.action=matches[0]
+ bpy.context.view_layer.update();pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+ lo=Vector(tuple(min(v[i] for v in pts) for i in range(3)));hi=Vector(tuple(max(v[i] for v in pts) for i in range(3)));scale=2.0/max((hi-lo).length,.01)
+ ctrl=bpy.data.objects.new('Character_'+str(idx+1),None);s.collection.objects.link(ctrl)
+ for o in imported:
+  if o.parent not in imported:o.parent=ctrl
+ ctrl.scale=(scale,)*3;ctrl.location=(-.75 if idx==0 else 1.0,0,-lo.z*scale)
+ if shot in ('walk','river','home'):
+  ctrl.location.y=-.45;ctrl.keyframe_insert(data_path='location',frame=1)
+  ctrl.location.y=1.15;ctrl.keyframe_insert(data_path='location',frame=count)
+ else:
+  ctrl.keyframe_insert(data_path='location',frame=1)
+  if shot=='offer' and idx==0:
+   ctrl.location.x=-.35;ctrl.keyframe_insert(data_path='location',frame=count)
+ actors.append(ctrl);rigsets.append(rigs);mesh_count+=len(meshes)
+
+# A deliberately simple prop follows the hero on journeys. In the offer beat it
+# moves between characters; this is staged interaction, not hand-contact proof.
+lantern=cube('Lantern body',(-.35,-.65,1.1),(.42,.35,.55),metal)
+lantern_light=cube('Lantern glass',(-.35,-.66,1.1),(.30,.36,.38),glow)
+lantern_light.parent=lantern;lantern_light.matrix_parent_inverse=lantern.matrix_world.inverted()
+if shot in ('walk','river','home'):
+ lantern.location.y=-.65;lantern.keyframe_insert(data_path='location',frame=1);lantern.location.y=.95;lantern.keyframe_insert(data_path='location',frame=count)
+elif shot=='offer':
+ lantern.location.x=-.35;lantern.keyframe_insert(data_path='location',frame=1);lantern.location.x=.45;lantern.keyframe_insert(data_path='location',frame=count)
+if shot in ('offer','home'):
+ bpy.ops.object.light_add(type='POINT',location=(0,-.7,1.35));warm=bpy.context.object;warm.data.energy=110;warm.data.color=(1,.43,.10)
+
+bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=40;cam.data.dof.use_dof=True;cam.data.dof.focus_distance=7.0;cam.data.dof.aperture_fstop=6.3
+views={'hook':((2.6,-6.2,3.0),(1.8,-5.2,2.6)), 'walk':((4.5,-5.5,2.6),(3.1,-4.7,2.4)), 'river':((5.2,-4.4,3.0),(4.2,-3.7,2.8)), 'pause':((3,-6.5,3.2),(2,-5.7,2.8)), 'meeting':((3.4,-7,3),(2.5,-6.2,2.7)), 'offer':((3,-6.5,2.9),(2.2,-5.8,2.5)), 'home':((2,-6,3),(3.8,-8.0,4.4))}
+for frame,pos in ((1,views[shot][0]),(count,views[shot][1])):
+ cam.location=pos;cam.rotation_euler=(Vector((0,.3,1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.keyframe_insert(data_path='location',frame=frame);cam.keyframe_insert(data_path='rotation_euler',frame=frame)
+def pose(rigs,frame):
+ s.frame_set(frame);bpy.context.view_layer.update();return [float(v) for r in rigs for bone in r.pose.bones for row in bone.matrix for v in row]
+changed=[]
+for rigs in rigsets:
+ first=pose(rigs,1);middle=pose(rigs,max(2,count//2));changed.append(bool(first) and len(first)==len(middle) and any(abs(a-b)>1e-5 for a,b in zip(first,middle)))
+s.frame_set(1)
+with open(out+'/import_report.json','w') as f:json.dump({'meshes':mesh_count,'characters':len(actors),'armatures':sum(map(len,rigsets)),'actions':actions,'pose_changed':changed,'shot':shot,'prop':'staged_lantern'},f)
+bpy.ops.render.render(animation=True)

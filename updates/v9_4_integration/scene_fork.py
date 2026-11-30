@@ -15,7 +15,7 @@ def fork(source,target,spec):
  lock=source/'.lock';statefile=source/'state.json'
  if lock.is_symlink() or not lock.is_file() or statefile.is_symlink() or not statefile.is_file():raise ValueError('unsafe source state')
  newplan=load(spec)
- if any(s.get('blockers') or s.get('preset')!='trusted_glb' for s in newplan['scenes']):raise ValueError('unsupported scene revision')
+ if any(s.get('blockers') or s.get('selected_engine')!='blender' or s.get('preset') not in ('trusted_glb','lantern_forest') for s in newplan['scenes']):raise ValueError('unsupported scene revision')
  with lock.open('r+') as f:
   fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
   state=json.loads(statefile.read_text());stages=state.get('stages',{});prev=stages.get('scene_plan')

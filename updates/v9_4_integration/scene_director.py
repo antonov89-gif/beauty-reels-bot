@@ -7,7 +7,7 @@ PREFERENCE={'character':['blender','threejs'],'environment':['blender','threejs'
             'programmatic_3d':['threejs','blender'],'motion_graphics':['hyperframes','remotion'],
             'typography':['remotion','hyperframes']}
 # Actual current implementations, not the native feature sets of the tools.
-IMPLEMENTED={'blender':{'stylized_character','trusted_glb'},'threejs':{'v92_primitive'},'hyperframes':set(),'remotion':set()}
+IMPLEMENTED={'blender':{'stylized_character','trusted_glb','lantern_forest'},'threejs':{'v92_primitive'},'hyperframes':set(),'remotion':set()}
 FIELDS={'id','kind','start_frame','end_frame','characters','environment','materials','lighting','camera','animation','transition','sound','text','assets','preset'}
 def _finite_frame(value):return type(value) is int and 0<=value<=108000
 def _check_json(x):
@@ -45,9 +45,16 @@ def compile_plan(spec):
    assets=scene.get('assets',[]);animations=scene.get('animation',[])
    if len(assets)!=1 or assets[0].get('format')!='glb':blockers.append('one_trusted_glb_required')
    if animations and (len(animations)!=1 or not isinstance(animations[0],dict) or set(animations[0])!={'action'} or not isinstance(animations[0]['action'],str) or not animations[0]['action'] or len(animations[0]['action'])>80):blockers.append('animation_format_not_supported')
+  elif selected=='blender' and preset=='lantern_forest':
+   assets=scene.get('assets',[]);characters=scene.get('characters',[]);env=scene.get('environment',{})
+   if len(assets)!=1 or assets[0].get('format')!='glb':blockers.append('one_trusted_glb_required')
+   if not 1<=len(characters)<=2 or any(not isinstance(c,dict) or set(c)!={'action'} or not isinstance(c['action'],str) or not re.fullmatch('[A-Za-z0-9 _.-]{1,80}',c['action']) for c in characters):blockers.append('characters_format_not_supported')
+   if set(env)!={'shot'} or env.get('shot') not in ('hook','walk','river','pause','meeting','offer','home'):blockers.append('forest_shot_not_supported')
+   if env.get('shot') in ('meeting','offer','home') and len(characters)!=2:blockers.append('forest_shot_requires_two_characters')
   elif scene.get('assets'):blockers.append('asset_import_not_implemented')
+  is_forest=selected=='blender' and preset=='lantern_forest'
   for field in ('characters','environment','materials','lighting','camera','animation','sound','text'):
-   if scene.get(field) and not (field=='animation' and is_glb):blockers.append(field+'_not_mapped_to_renderer')
+   if scene.get(field) and not (field=='animation' and is_glb) and not (field in ('characters','environment') and is_forest):blockers.append(field+'_not_mapped_to_renderer')
   transition=scene.get('transition',{})
   if transition and transition.get('type')!='cut':blockers.append('transition_not_implemented')
   outputs.append({'id':sid,'selected_engine':selected,'alternatives':[x for x in pref if x!=selected],'start_frame':start,'end_frame':end,'preset':preset,'status':'BLOCKED' if blockers else 'ADAPTER_AVAILABLE','blockers':blockers,'specification':scene})

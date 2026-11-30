@@ -169,13 +169,17 @@ def main():
                 plan_path=job/'scene_plan.json';plan_record=state['stages'].get('scene_plan')
                 if not plan_record or plan_path.is_symlink() or not plan_path.is_file() or digest(plan_path)!=plan_record['sha256']:raise ValueError('verified scene plan required')
                 scene_plan=json.loads(plan_path.read_text());scenes=scene_plan['scenes']
-                if len(scenes)<2 or scene_plan.get('audio_blockers') or any(s.get('blockers') or s.get('selected_engine')!='blender' or s.get('preset')!='trusted_glb' for s in scenes):raise ValueError('scene plan requires unsupported engines, audio or other features')
+                if len(scenes)<2 or scene_plan.get('audio_blockers') or any(s.get('blockers') or s.get('selected_engine')!='blender' or s.get('preset') not in ('trusted_glb','lantern_forest') for s in scenes):raise ValueError('scene plan requires unsupported engines, audio or other features')
                 if scene_plan.get('audio_requirements'):
                     from scene_audio import preflight as audio_preflight
                     audio_preflight(job,state,scene_plan)
                 clips=[];created=0;reused=0
                 for scene in scenes:
-                    rendered=render_trusted_asset(job,state,lambda:put(job/'state.json',state),scene['id'],args.blender,args.ffmpeg,args.ffprobe)
+                    if scene['preset']=='lantern_forest':
+                        from blender_forest_stage import run as render_forest
+                        renderer=render_forest
+                    else:renderer=render_trusted_asset
+                    rendered=renderer(job,state,lambda:put(job/'state.json',state),scene['id'],args.blender,args.ffmpeg,args.ffprobe)
                     created+=rendered['scene']=='CREATED';reused+=rendered['scene']=='REUSED'
                     item=state['stages']['director_scene_'+scene['id']];clips.append({'id':scene['id'],'path':item['artifact'],'sha256':item['sha256']})
                 manifest=job/'director_clips.json';contents={'clips':clips}
@@ -189,8 +193,14 @@ def main():
                     audio=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe,animated=args.animated_subtitles)
                 print(json.dumps({'status':'PARTIAL','rendered':created,'reused':reused,'assembly':result,'audio':audio,'note':'trusted GLB Blender scenes only; no final quality approval'},indent=2));return 0
             if args.command=='scene-render':
-                from blender_asset_stage import run as render_trusted_asset
-                result=render_trusted_asset(job,state,lambda:put(job/'state.json',state),args.scene,args.blender,args.ffmpeg,args.ffprobe)
+                planpath=job/'scene_plan.json';planrec=state['stages'].get('scene_plan')
+                if not planrec or planpath.is_symlink() or not planpath.is_file() or digest(planpath)!=planrec.get('sha256'):raise ValueError('verified scene plan required')
+                plan=json.loads(planpath.read_text());scene=next((x for x in plan['scenes'] if x['id']==args.scene),None)
+                if scene and scene.get('preset')=='lantern_forest':
+                    from blender_forest_stage import run as render_scene
+                else:
+                    from blender_asset_stage import run as render_scene
+                result=render_scene(job,state,lambda:put(job/'state.json',state),args.scene,args.blender,args.ffmpeg,args.ffprobe)
                 print(json.dumps(result,indent=2));return 0
             if args.command=='final-qc':
                 from final_qc_stage import run as check_final

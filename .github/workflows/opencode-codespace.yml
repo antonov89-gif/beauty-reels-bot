@@ -57,6 +57,7 @@ on:
           - v94-scene-director
           - v94-director-glb
           - v94-director-run
+          - v94-director-forest
           - v94-scene-audio
           - production-readiness
           - voice-director-inspect
@@ -597,6 +598,24 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=V9.4 timed audio mux test::$report"
+
+      - name: Test two-character forest scenes and selective revision
+        if: ${{ env.ACTION == 'v94-director-forest' }}
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          gh api repos/KhronosGroup/glTF-Sample-Assets/contents/Models/Fox/glTF-Binary/Fox.glb --jq .content | base64 -d > "$fixture/Fox.glb"
+          echo 'd97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7  '"$fixture/Fox.glb" | sha256sum -c >/dev/null
+          output="$(tar -cf - scripts/codespace-director-forest-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/scene_fork.py updates/v9_4_integration/sequence_assembly.py updates/v9_4_integration/blender_asset_stage.py updates/v9_4_integration/blender_forest_stage.py updates/v9_4_integration/blender_forest_scene.py updates/v9_4_integration/blender_asset_scene.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py -C "$fixture" Fox.glb | timeout 1000 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-forest.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-director-forest-test.py"')"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=V9.4 forest scene test::$report"
 
       - name: Test automatic V9.4 GLB scene execution and assembly
         if: ${{ env.ACTION == 'v94-director-run' }}
