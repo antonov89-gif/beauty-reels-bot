@@ -1,23 +1,109 @@
 {
-  "version": "6.0.0",
+  "version": "7.0.0",
   "updated": "2026-11-30",
   "policy": "Only stdlib Python + already-available tools. No heavy installs in Arena sandbox. Paid/GPU tools are documented as gated, never auto-run.",
   "tools": [
-    {"name": "python3-stdlib", "kind": "runtime", "available": true, "version": "3.11.2", "use": "all scripts/studio/*.py"},
-    {"name": "node", "kind": "runtime", "available": true, "version": "22.22.3", "use": "MCP servers via npx (playwright, context7)"},
-    {"name": "git+gh", "kind": "vcs", "available": true, "use": "audit, commit, push (current branch only)"},
-    {"name": "ffmpeg/ffprobe", "kind": "media", "available": false, "use": "editing-sound, voice-lipsync — NOT VERIFIED in Arena; scripts degrade to SRT/JSON checks"},
-    {"name": "pytest", "kind": "test", "available": false, "use": "tests use unittest instead (stdlib) to avoid installs"},
-    {"name": "PIL/cv2", "kind": "media", "available": false, "use": "color-grading — PPM-only check implemented; JPEG checks NOT VERIFIED"},
-    {"name": "graphify", "kind": "memory", "available": false, "use": "reimplemented as scripts/studio/graph.py (stdlib, deterministic, no vector store)"},
-    {"name": "rtk", "kind": "tokens", "available": false, "use": "documented in token-economy; binary NOT installed"},
-    {"name": "context-mode", "kind": "context", "available": false, "use": "documented; NOT installed (license NOASSERTION)"},
-    {"name": "spec-kit", "kind": "process", "available": false, "use": "SDD gates adapted in pipeline-gate; CLI NOT installed"},
-    {"name": "seedance/kling/comfy/higgsfield/nano-banana/flux/apipod", "kind": "paid-generation", "available": "gated", "use": "image-video-generation: ask owner + name price before ANY call; never auto-run"},
-    {"name": "elevenlabs/lumean", "kind": "paid-voice", "available": "gated", "use": "voice-lipsync: locked voice only; ask before TTS"},
-    {"name": "three.js/r3f/drei/blender/tripo/rapier/gsap", "kind": "3d", "available": false, "use": "studio-3d: documented; no GPU in Arena; software-render fallback only"},
-    {"name": "hyperframes/remotion", "kind": "2d", "available": false, "use": "studio-2d: documented; NOT installed"},
-    {"name": "whisper/whisperx/syncnet", "kind": "audio-ai", "available": false, "use": "voice-lipsync: documented; SRT-based timing check implemented instead"},
-    {"name": "zernio/metricool/youtube-api/vidiq/nexlev/firecrawl", "kind": "publish/analytics", "available": "auth-gated", "use": "youtube-growth: never publish without permission; firecrawl via MCP needs API key"}
+    {
+      "name": "python3-stdlib",
+      "kind": "runtime",
+      "available": true,
+      "version": "3.11.2",
+      "use": "all scripts/studio/*.py"
+    },
+    {
+      "name": "node",
+      "kind": "runtime",
+      "available": true,
+      "version": "22.22.3",
+      "use": "MCP servers via npx (playwright, context7)"
+    },
+    {
+      "name": "git+gh",
+      "kind": "vcs",
+      "available": true,
+      "use": "audit, commit, push (current branch only)"
+    },
+    {
+      "name": "ffmpeg/ffprobe",
+      "kind": "media",
+      "available": "partial",
+      "use": "media.py probe/frames/audio REAL; system ffprobe NOT INSTALLED",
+      "version": "7.0.2 via imageio-ffmpeg 0.6.0"
+    },
+    {
+      "name": "pytest",
+      "kind": "test",
+      "available": false,
+      "use": "unittest (26 tests PASS); pytest NOT INSTALLED"
+    },
+    {
+      "name": "PIL/cv2",
+      "kind": "media",
+      "available": true,
+      "use": "color_check REAL (waveform/vectorscope/parade)",
+      "version": "Pillow 11.3.0, numpy 2.2.6, cv2 4.11.0"
+    },
+    {
+      "name": "graphify",
+      "kind": "memory",
+      "available": true,
+      "use": "INSTALLED AND TESTED (help); studio graph.py adapter",
+      "version": "graphifyy 0.9.112 CLI"
+    },
+    {
+      "name": "rtk",
+      "kind": "tokens",
+      "available": false,
+      "use": "BLOCKED in Arena (redirect+cargo); install_tools.sh for Codex/Kimi"
+    },
+    {
+      "name": "context-mode",
+      "kind": "context",
+      "available": true,
+      "use": "INSTALLED AND TESTED (CLI --version/doctor)",
+      "version": "2.2.4 npm"
+    },
+    {
+      "name": "spec-kit",
+      "kind": "process",
+      "available": false,
+      "use": "SDD gates adapted in pipeline-gate; CLI NOT installed"
+    },
+    {
+      "name": "seedance/kling/comfy/higgsfield/nano-banana/flux/apipod",
+      "kind": "paid-generation",
+      "available": "gated",
+      "use": "image-video-generation: ask owner + name price before ANY call; never auto-run"
+    },
+    {
+      "name": "elevenlabs/lumean",
+      "kind": "paid-voice",
+      "available": "gated",
+      "use": "voice-lipsync: locked voice only; ask before TTS"
+    },
+    {
+      "name": "three.js/r3f/drei/blender/tripo/rapier/gsap",
+      "kind": "3d",
+      "available": false,
+      "use": "studio-3d: documented; no GPU in Arena; software-render fallback only"
+    },
+    {
+      "name": "hyperframes/remotion",
+      "kind": "2d",
+      "available": false,
+      "use": "studio-2d: documented; NOT installed"
+    },
+    {
+      "name": "whisper/whisperx/syncnet",
+      "kind": "audio-ai",
+      "available": false,
+      "use": "voice-lipsync: documented; SRT-based timing check implemented instead"
+    },
+    {
+      "name": "zernio/metricool/youtube-api/vidiq/nexlev/firecrawl",
+      "kind": "publish/analytics",
+      "available": "auth-gated",
+      "use": "youtube-growth: never publish without permission; firecrawl via MCP needs API key"
+    }
   ]
 }

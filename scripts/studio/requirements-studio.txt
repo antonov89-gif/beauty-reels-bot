@@ -1,0 +1,11 @@
+# MASTER STUDIO V7.0 — pinned dependencies (reproducible)
+# Python >=3.11.5 recommended for graphifyy>=0.9.113; Arena has 3.11.2 → graphifyy==0.9.112
+Pillow==11.3.0
+numpy==2.2.6
+imageio-ffmpeg==0.6.0
+opencv-python-headless==4.11.0.86
+faster-whisper==1.2.1
+graphifyy==0.9.112
+# Node (npm): context-mode@2.2.4, @playwright/mcp, @upstash/context7-mcp, firecrawl-mcp
+# System: ffmpeg 7.x (via imageio-ffmpeg in Arena; apt ffmpeg on Codex/Kimi hosts)
+# BLOCKED in Arena: RTK binary (release redirect blocked, no cargo), Whisper models (HF blocked), SyncNet (torch+model)

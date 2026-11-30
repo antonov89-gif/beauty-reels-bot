@@ -10,3 +10,10 @@ description: Creative Director + Scriptwriter + Historical Research + Fact Check
   self-praise once per video, facts need two sources, legends only as denied rumours.
 - Check REFERENCE_RULES.md + louis_series_bible.md (king branch) before writing.
 - Retention check before storyboard (pipeline gate 6).
+
+## V7.0 real implementation
+- Implementation: king-branch REFERENCE_RULES.md + louis_series_bible.md (referenced)
+- Launch: `n/a (needs owner brief)`
+- Practical test: NOT VERIFIED without brief
+- Auto-activation: manual: on script tasks
+- Status: see TOOL_STATUS.json (honest: INSTALLED AND TESTED / CONFIGURED ONLY / BLOCKED / NOT INSTALLED)

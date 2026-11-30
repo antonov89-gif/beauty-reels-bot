@@ -11,3 +11,10 @@ description: Seedance/Kling/Comfy/Nano Banana/FLUX/APIPod generation + consisten
 - King branch agents already cover: character-card-specialist, clip-inspector,
   model-economist, pregen-reviewer, reference-comparator — reuse them.
 - One yes = one call. No auto-chains. Show refs + full prompt (RU) before submit.
+
+## V7.0 real implementation
+- Implementation: king-branch agents (character-card-specialist etc.) + paid APIs (gated)
+- Launch: `n/a (paid, needs owner yes)`
+- Practical test: NOT VERIFIED (0 spend)
+- Auto-activation: manual: gated by owner yes
+- Status: see TOOL_STATUS.json (honest: INSTALLED AND TESTED / CONFIGURED ONLY / BLOCKED / NOT INSTALLED)

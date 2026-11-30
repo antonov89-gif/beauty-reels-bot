@@ -1,0 +1,26 @@
+{
+  "version": "7.0.0",
+  "updated": "2026-11-30",
+  "note": "Honest acceptance matrix. INSTALLED AND TESTED = real binary ran in Arena. BLOCKED = cannot install/run here (reason given). Never claim PASS without evidence.",
+  "components": [
+    {"name": "ffmpeg 7.0.2 (imageio-ffmpeg 0.6.0)", "status": "INSTALLED AND TESTED", "evidence": "probe/extract on generated mp4: 4.0s, video+audio true; frames extracted"},
+    {"name": "ffprobe (system binary)", "status": "NOT INSTALLED", "evidence": "emulated via ffmpeg -i in media.py; install apt ffmpeg on Codex/Kimi"},
+    {"name": "Pillow 11.3.0 + numpy 2.2.6", "status": "INSTALLED AND TESTED", "evidence": "color_check: gray PASS, white FAIL 100% highlights"},
+    {"name": "opencv-python-headless 4.11.0.86", "status": "INSTALLED AND TESTED", "evidence": "import cv2 OK (used for future motion checks)"},
+    {"name": "faster-whisper 1.2.1 (code)", "status": "INSTALLED AND TESTED", "evidence": "import OK; transcription NOT VERIFIED (HF blocked)"},
+    {"name": "Whisper models (tiny/base)", "status": "BLOCKED", "evidence": "huggingface.co unreachable in Arena (TLS EOF); run install_tools.sh on Codex/Kimi"},
+    {"name": "WhisperX / SyncNet", "status": "BLOCKED", "evidence": "needs torch + model download; documented, never faked"},
+    {"name": "graphify CLI 0.9.112 (graphifyy, Apache-2.0)", "status": "INSTALLED AND TESTED", "evidence": "graphify --help exit 0; full extraction needs Python>=3.11.5 host for 0.9.123"},
+    {"name": "studio graph.py (adapter)", "status": "INSTALLED AND TESTED", "evidence": "graph.json 39 nodes, secret-exclusion tested"},
+    {"name": "context-mode 2.2.4 (npm, Elastic-2.0)", "status": "INSTALLED AND TESTED", "evidence": "context-mode --version 2.2.4; doctor runs (no agents in sandbox)"},
+    {"name": "RTK (rtk-ai/rtk, Apache-2.0)", "status": "BLOCKED", "evidence": "release download redirect blocked (curl 35), no cargo in Arena; install_tools.sh for Codex/Kimi"},
+    {"name": "spec-kit (MIT)", "status": "CONFIGURED ONLY", "evidence": "SDD gates adapted in pipeline.py; CLI not installed"},
+    {"name": "Three.js/Blender/HyperFrames/Remotion", "status": "NOT INSTALLED", "evidence": "documented in studio-3d/studio-2d; no GPU in Arena"},
+    {"name": "Seedance/Kling/ElevenLabs/APIPod (paid)", "status": "CONFIGURED ONLY", "evidence": "gated by owner yes; 0 spend; never auto-run"},
+    {"name": "MCP playwright/context7/firecrawl", "status": "CONFIGURED ONLY", "evidence": ".mcp.json merged, placeholder keys; not launched in Arena"},
+    {"name": "self_improve engine", "status": "INSTALLED AND TESTED", "evidence": "gray PASS, overexposed FAIL (critical blocks PASS), fix+rollback paths real"},
+    {"name": "lipsync_check (Whisper-based)", "status": "INSTALLED AND TESTED", "evidence": "returns NOT VERIFIED honestly when model blocked; offset logic tested via align()"},
+    {"name": "subtitle_check (SRT)", "status": "INSTALLED AND TESTED", "evidence": "empty/beyond-duration/overlap all FAIL correctly"},
+    {"name": "color_check (waveform/vectorscope/parade)", "status": "INSTALLED AND TESTED", "evidence": "real Pillow+numpy stats; overexposure/cast/drift detected"}
+  ]
+}
