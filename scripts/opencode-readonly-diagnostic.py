@@ -33,10 +33,12 @@ for pid in os.listdir('/proc'):
 emit('gemini_secret_present', bool(os.environ.get('GEMINI_API_KEY','').strip()))
 password=os.environ.get('OPENCODE_SERVER_PASSWORD','')
 auth='Basic '+base64.b64encode(('opencode:'+password).encode()).decode() if password else ''
-def req(port,path,authorized=True):
+def req(port,path,authorized=True,method='GET',body=None):
     c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
     try:
-        c.request('GET',path,headers={'Authorization':auth} if authorized and auth else {})
+        headers={'Authorization':auth} if authorized and auth else {}
+        if body is not None: headers['Content-Type']='application/json'
+        c.request(method,path,body=body,headers=headers)
         r=c.getresponse();data=r.read(2_000_001);return r.status,r.getheader('Content-Type',''),r.getheader('Content-Disposition',''),data[:2_000_000]
     finally:c.close()
 class Scripts(HTMLParser):
@@ -66,7 +68,9 @@ try:
     try:
         sessions=json.loads(b);emit('session_count',len(sessions) if isinstance(sessions,list) else 'unknown')
         if isinstance(sessions,list) and sessions and re.fullmatch(r'[A-Za-z0-9_-]+',sessions[0].get('id','')):
-            ss,_,_,_=req(4096,'/session/'+sessions[0]['id']);emit('existing_session_get_status',ss)
+            ss,sct,scd,_=req(4096,'/session/'+sessions[0]['id']);emit('existing_session_get_status',ss);emit('existing_session_content_type',sct.split(';')[0]);emit('existing_session_disposition',scd.split(';')[0] or 'none')
+            directory=sessions[0].get('directory','');emit('session_directory_exists',bool(directory) and os.path.isdir(directory));emit('session_directory_is_home',directory == os.path.expanduser('~'));emit('session_directory_is_workspace',directory.startswith('/workspaces/'))
+            ms,_,_,_=req(4096,'/session/'+sessions[0]['id']+'/prompt_async',method='POST',body=b'{');emit('invalid_prompt_route_status',ms)
     except Exception:emit('session_parse','unavailable')
     for path in ['/doc','/openapi.json']:
         s,ct,cd,b=req(4096,path)
