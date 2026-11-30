@@ -59,6 +59,7 @@ on:
           - v94-director-run
           - v94-scene-audio
           - production-readiness
+          - voice-director-inspect
           - graphify-e2e
           - openmontage-e2e
           - remotion-e2e
@@ -527,6 +528,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective free-model benchmark::$report"
+
+      - name: Inspect Voice Director interface without execution
+        if: ${{ env.ACTION == 'voice-director-inspect' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace is not available'; exit 1; }
+          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-voice-director-inspect.py)" || { echo '::error::Static inspection failed'; exit 1; }
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Voice Director static interface::$report"
 
       - name: Read-only production readiness inventory
         if: ${{ env.ACTION == 'production-readiness' }}
