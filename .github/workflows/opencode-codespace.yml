@@ -74,6 +74,7 @@ on:
           - shared-memory-install
           - shared-memory-verify
           - guard-risky-providers
+          - verify-risk-guard
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -647,6 +648,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Narrow risk mitigation::$report"
+
+      - name: Verify actual deny trigger with rolled-back local database update
+        if: ${{ env.ACTION == 'verify-risk-guard' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/freellmapi-risk-verify.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Real DB deny test::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
