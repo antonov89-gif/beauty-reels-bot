@@ -1,0 +1,203 @@
+{
+  "version": "8.2.0",
+  "assets": [
+    {
+      "path": "scripts/studio/autoactivate.py",
+      "sha256": "e59229a6c1441885faf90b3af2e777f21c88c10c095738abd6a21e37967bc17d",
+      "bytes": 10150
+    },
+    {
+      "path": "scripts/studio/bootstrap.py",
+      "sha256": "0c1defa6bde8345481c9495c1bd081d4f44199ac28ea3372847957953e1c3a29",
+      "bytes": 2265
+    },
+    {
+      "path": "scripts/studio/code_mode.py",
+      "sha256": "6d11ed2166852e555dc286a89b58c40d33e5196b1490908f6594bb8c94f51c73",
+      "bytes": 11057
+    },
+    {
+      "path": "scripts/studio/color_check.py",
+      "sha256": "fb90ecc6e742657bee5ba2667bf27c5bfecc6ef2f2c77bf1580969fb95ef40d2",
+      "bytes": 3727
+    },
+    {
+      "path": "scripts/studio/discover.py",
+      "sha256": "6e097eeb7f309edf25d7d908fd47d0170ad066c62cfe1acdfcd773c74bc2f01e",
+      "bytes": 1222
+    },
+    {
+      "path": "scripts/studio/freellmapi_ctl.py",
+      "sha256": "98d95cfb360ea590b6038f2328a745d6e8d926752a1120eadb4e74d0263d5803",
+      "bytes": 14615
+    },
+    {
+      "path": "scripts/studio/graph.py",
+      "sha256": "3d66b5ee4c817886eeffbde7aa4cbd0145876ef94d10c1adb8c9fdfdf6e9f1a5",
+      "bytes": 3734
+    },
+    {
+      "path": "scripts/studio/ignore_rules.py",
+      "sha256": "5cf835bceb7a2df1fe95f55a630b172de5312edb17c55b22d4ba302520b6829c",
+      "bytes": 5378
+    },
+    {
+      "path": "scripts/studio/integration.py",
+      "sha256": "e460269f3a3aa6e91e044a960892cab67190db0fd67b383ef4bd8f35440eab67",
+      "bytes": 16782
+    },
+    {
+      "path": "scripts/studio/lipsync_check.py",
+      "sha256": "4c1dad512103ad59816b494117ab55d865ec0a84e492cdc88ae50a23b45cba8e",
+      "bytes": 3554
+    },
+    {
+      "path": "scripts/studio/media.py",
+      "sha256": "5f60063f388fe9c1be66f0426a7d2fb7339c855a168645e21edd3ae806db7021",
+      "bytes": 3569
+    },
+    {
+      "path": "scripts/studio/memory.py",
+      "sha256": "c336f46461ed58bbf1bbffb0ed4f47b04c29ae865344f6652b72c66518dac9ee",
+      "bytes": 1211
+    },
+    {
+      "path": "scripts/studio/memory_unified.py",
+      "sha256": "bb360152888170ee4f417dea5232c63be59710dbb9c9656a0cf0abb48e6f1639",
+      "bytes": 7730
+    },
+    {
+      "path": "scripts/studio/merge_json.py",
+      "sha256": "306ad71f2abf4cafe6f6b2b936b5a6f143fd7803e7187523e56cadd7a0c7d1f6",
+      "bytes": 2593
+    },
+    {
+      "path": "scripts/studio/merge_settings.py",
+      "sha256": "9d8265e105ed3cce07bf759837dcf261636a5c695ddadbd5c9bdca0172e51d1f",
+      "bytes": 2299
+    },
+    {
+      "path": "scripts/studio/model_router.py",
+      "sha256": "baa7d616d3fff56fd7168b4f353cb8a5318c5912fba7b1e75d715da366779d09",
+      "bytes": 4587
+    },
+    {
+      "path": "scripts/studio/opencode_skills.py",
+      "sha256": "45c2147de9231546e7c8ba761a58ec842cdb68819d3ee792bdebf47ea3f0e1b0",
+      "bytes": 5206
+    },
+    {
+      "path": "scripts/studio/openmontage.py",
+      "sha256": "2078d12298053a4785143b77f0cf30baad4e1a6c52d467ecd9126ae278b2d3d7",
+      "bytes": 10535
+    },
+    {
+      "path": "scripts/studio/pipeline.py",
+      "sha256": "f6e72b633f998b084a781067026d300dc48bba634a0dfd80f41c01ce5241610f",
+      "bytes": 1503
+    },
+    {
+      "path": "scripts/studio/recover.py",
+      "sha256": "5321c22f8a4b73d8943e0b96a5b82d92043d269daf17ccada489c2687eba2e0d",
+      "bytes": 9864
+    },
+    {
+      "path": "scripts/studio/reverse_video.py",
+      "sha256": "3ac7a3b420be76bc073f54b70f2475610a02a0639fc7cd4a125fa02a07881d92",
+      "bytes": 2264
+    },
+    {
+      "path": "scripts/studio/router.py",
+      "sha256": "0f484e710c2a5cba9da54f9a9394edcab7be54c7e558780e41d9d32d21400cdf",
+      "bytes": 1762
+    },
+    {
+      "path": "scripts/studio/self_improve.py",
+      "sha256": "1826948d17b6c35a5f0ae8ad88d4c2803df11647c8647c5d995414fd1373c49c",
+      "bytes": 8011
+    },
+    {
+      "path": "scripts/studio/skill_union.py",
+      "sha256": "db2a5c53cac3bcb2ec2f60b43fa72d9a6bb172f286f2904c8807a3b422e890c2",
+      "bytes": 7581
+    },
+    {
+      "path": "scripts/studio/spec_kit.py",
+      "sha256": "8460679d3fd958763469697dc286f399fbb38fd061f3c76cb82878debc057be7",
+      "bytes": 1723
+    },
+    {
+      "path": "scripts/studio/subtitle_check.py",
+      "sha256": "becf8d88d8421ca8fce0ff8883f69a89e47a586115e19efcbe15df6bf45919fb",
+      "bytes": 2027
+    },
+    {
+      "path": "scripts/studio/system_check.py",
+      "sha256": "193016b1d184c97808066770b594c4f6ef72f7defe26f25207058c6e12902ee2",
+      "bytes": 11763
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "7b435edc97be1fef82d3f814d2a00b49f8315792d8357cea73dc553e190e7f3a",
+      "bytes": 8730
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "32b4261d1997cfb25144cf394b27d4247253d3cd853964196d5e3d7970951e87",
+      "bytes": 768
+    },
+    {
+      "path": "COMPONENT_MANIFEST.json",
+      "sha256": "77b30f7071fcb0c48891999c8d4e41160a0e421792343709e4cc60f8e1f62245",
+      "bytes": 10246
+    },
+    {
+      "path": "TOOL_INTEGRATION.json",
+      "sha256": "5602ee4efbb4b5731728f95f1bd950082d67db0b886a7d905b58dc6db090ce12",
+      "bytes": 19252
+    },
+    {
+      "path": "SKILL_UNION.json",
+      "sha256": "5712df4b5707131442b3661106cad2c58838ad647747f3294e51dfbbc9dfc361",
+      "bytes": 17198,
+      "volatile": true
+    },
+    {
+      "path": "AUTOACTIVATE.json",
+      "sha256": "a2b4bd18f442c9e96d5c435fdc592c59ecb34c8c11c8048edf5da8d2e74ea3e4",
+      "bytes": 11745,
+      "volatile": true
+    },
+    {
+      "path": "transfer/apply.sh",
+      "sha256": "867935df6bd327a8329e8353eb5ec5bffa16b2d9b9fc875dabb9e7dca40b1d54",
+      "bytes": 6452
+    },
+    {
+      "path": "transfer/verify.sh",
+      "sha256": "a66dd053c791dde685b0343d3375b91c40c767327e07bbc985fdddc12e3b4702",
+      "bytes": 4380
+    },
+    {
+      "path": "transfer/bootstrap-in-factory.sh",
+      "sha256": "dd0c3353ef07a5a668219f92f06e6596157274e466771bb7111f24051a7cda3d",
+      "bytes": 1030
+    },
+    {
+      "path": "vendor/fetch-openmontage.sh",
+      "sha256": "0f9e4c84618323e239dc6c6fdeb8e19cbb96343518dd995bb6b7eb2d7ac19eac",
+      "bytes": 987
+    },
+    {
+      "path": "vendor/fetch-freellmapi.sh",
+      "sha256": "57ebf7ef9ef30b1b5cc44f9cf41d27afa826ba5952da0d633f26659ab24d5a83",
+      "bytes": 2148
+    },
+    {
+      "path": "vendor/fetch-rtk.sh",
+      "sha256": "06e1a9359a3468211ba26c346ae1d8cbdaa7b25c10bc240c2529afc39b77659b",
+      "bytes": 2124
+    }
+  ],
+  "selection": "derived: all scripts/studio/*.py + registries"
+}

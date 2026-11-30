@@ -116,3 +116,9 @@ publish without explicit per-call approval. These instructions do not prove a cl
 
 V9.1 also provides `updates/v9_1_demo/run_demo.py`, a local Three.js/eSpeak demonstration.
 It is a partial prototype, not an automatic replacement for existing project tools or memory.
+
+## V9.3 continuation (additive)
+For the experimental local science Shorts and current blockers, read
+`updates/v9_3_production/SESSION_MEMORY.md` and `QUALITY_REPORT.md` after the existing
+startup instructions. Preserve V9.2 and existing registries. V9.3 is PARTIAL, not
+production ready; a supported client actually loading this file has not been verified.
