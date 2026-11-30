@@ -121,30 +121,30 @@ cmd_port_status() {
 
 cmd_port_set() {
   local p="$1" vis="$2" require="${3:-}" obj cur new
-  case "$vis" in private|public|org) ;; *) log "неверная видимость: $vis"; exit 2 ;; esac
-  obj="$(port_json "$p")" || exit 2
+  case "$vis" in private|public|org) ;; *) log "неверная видимость: $vis"; return 2 ;; esac
+  obj="$(port_json "$p")" || return 2
   if [ -z "$obj" ]; then
     if [ "$require" = "--require" ]; then
       log "ОШИБКА: порт $p не зарегистрирован в туннеле (OpenCode ещё не слушает порт)"
-      exit 5
+      return 5
     fi
     log "порт $p не зарегистрирован — менять видимость нечего (наружу он не открыт)"
-    exit 0
+    return 0
   fi
   cur="$(printf '%s' "$obj" | jq -r .visibility)"
   if [ "$cur" = "$vis" ]; then
     log "порт $p уже $vis"
-    exit 0
+    return 0
   fi
   if ! retry gh codespace ports visibility "$p:$vis" -c "$CS"; then
     log "ОШИБКА: не удалось установить видимость $vis для порта $p"
-    exit 6
+    return 6
   fi
-  obj="$(port_json "$p")" || exit 2
+  obj="$(port_json "$p")" || return 2
   new="$(printf '%s' "$obj" | jq -r .visibility 2>/dev/null || true)"
   if [ "$new" != "$vis" ]; then
     log "ОШИБКА: после смены видимость порта $p = '${new:-нет данных}', ожидалось '$vis'"
-    exit 6
+    return 6
   fi
   log "порт $p: видимость $vis (проверено)"
 }

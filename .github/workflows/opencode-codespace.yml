@@ -46,6 +46,7 @@ on:
           - opencode-forwarded-api-test
           - disable-login-watchdog
           - isolated-recovery-test
+          - isolated-recovery-ns
           - stage-ultra
           - install-safe-guardian
           - user-report-audit
@@ -456,6 +457,28 @@ jobs:
           done <<< "$output"
           [ -z "$report" ] || echo "::notice title=Recovery diagnostic::$report"
           [ "$result" -eq 0 ] || { echo '::error::API or diagnostics failed; server left unchanged'; exit 1; }
+
+      - name: Test real OpenCode crash recovery in isolated PID namespace
+        if: ${{ env.ACTION == 'isolated-recovery-ns' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          code="$(base64 -w0 scripts/codespace-isolated-recovery-test.py)"
+          guardian="$(base64 -w0 scripts/opencode-guardian-safe.py)"
+          gate="$(base64 -w0 scripts/opencode-render-gate.py)"
+          set +e
+          output="$(timeout 180 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$gate\"))' && unshare -Urpf --mount-proc python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))' '$guardian'")"
+          result=$?
+          set -e
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Isolated namespace recovery::$report"
+          [ "$result" -eq 0 ] && [[ "$output" == *'isolated_initial_start_verified=True'* ]] && [[ "$output" == *'isolated_healthy_not_restarted=True'* ]] && [[ "$output" == *'isolated_crash_recovery_verified=True'* ]] && [[ "$output" == *'loopback_only=True'* ]] || { echo '::error::Isolated recovery not verified'; exit 1; }
 
       - name: Test guardian crash recovery on isolated loopback OpenCode
         if: ${{ env.ACTION == 'isolated-recovery-test' }}
