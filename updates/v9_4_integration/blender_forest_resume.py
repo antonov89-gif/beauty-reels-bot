@@ -43,7 +43,10 @@ def run(job,state,save,scene_id,blender,ffmpeg,ffprobe,engine='cycles',max_frame
  env={'PATH':'/usr/bin:/bin','HOME':str(dest),'BLENDER_USER_CONFIG':str(dest),'OMP_NUM_THREADS':'2','LANG':'C.UTF-8'}
  def execute(cmd,timeout):
   r=subprocess.run(cmd,cwd=dest,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=timeout)
-  if r.returncode:raise ValueError('bounded render failed; completed frames retained')
+  if r.returncode:
+   log=dest/('render_error_'+uuid.uuid4().hex+'.log')
+   with log.open('xb') as f:f.write(r.stdout[-20000:]+b'\n'+r.stderr[-20000:])
+   raise ValueError('bounded render failed; completed frames and private diagnostics retained')
   return r
  if missing:
   start=missing[0];end=min(frames,start+max_frames-1)

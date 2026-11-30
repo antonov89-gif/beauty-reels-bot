@@ -23,7 +23,7 @@
     "updates/v9_4_integration/final_qc_stage.py": "614a5a62a0d7042f1da776e88928a30b371053158fb9424c2e58a4cfdf769772",
     "updates/v9_4_integration/blender_forest_stage.py": "8b9722e0a172f7117c19537179e314868a536bc9e3771ca39d1fa77fa9165129",
     "updates/v9_4_integration/blender_forest_scene.py": "eddf12d00e72289d1a26f87270e5faee913ea304f073d3abfd470709b545f25b",
-    "updates/v9_4_integration/blender_forest_resume.py": "1189b16c7fe15e6f68ab45089cc4926c8db517ff3523fc6e56356d0bca4bf659",
+    "updates/v9_4_integration/blender_forest_resume.py": "bfbc430187594b6131387c380ebba8d2a858a4a407cf538d359208ef5f721172",
     "updates/v9_4_integration/frame_checkpoint.py": "389b6f5ca826e070256e80ba05b5fd437f6dfb2544d1c40547ecbc5e812d9f47",
     "updates/v9_4_integration/scene_draft.py": "3ea502b22b6ed48956e546c8187bf0a1e0869f402c9cdb84f406596c72abc138"
   },

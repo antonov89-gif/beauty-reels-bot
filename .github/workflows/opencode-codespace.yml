@@ -68,6 +68,7 @@ on:
           - lantern-private-inbox
           - lantern-voice
           - lantern-prepare
+          - lantern-resume-benchmark
           - codespaces-billing-check
           - graphify-e2e
           - openmontage-e2e
@@ -568,6 +569,24 @@ jobs:
                       vals.append(k+'='+str(v))
               print('::notice title=Codespaces usage '+str(i)+'::'+'%0A'.join(vals))
           PY
+
+      - name: Bounded private November EEVEE checkpoint benchmark
+        if: ${{ env.ACTION == 'lantern-resume-benchmark' }}
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || { echo '::error::Codespace not running; no start attempted'; exit 1; }
+          set +e
+          output="$(tar -cf - scripts/codespace-lantern-resume-benchmark.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/scene_fork.py updates/v9_4_integration/scene_draft.py updates/v9_4_integration/sequence_assembly.py updates/v9_4_integration/blender_asset_stage.py updates/v9_4_integration/blender_forest_resume.py updates/v9_4_integration/blender_forest_scene.py updates/v9_4_integration/frame_checkpoint.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py | timeout 840 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-lantern-resume.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-lantern-resume-benchmark.py"')"
+          result=$?
+          set -e
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Private EEVEE checkpoint benchmark::$report"
+          [ "$result" -eq 0 ] || { echo '::error::Benchmark stopped; private diagnostics retained'; exit 1; }
 
       - name: Prepare private seven-scene film job
         if: ${{ env.ACTION == 'lantern-prepare' }}
