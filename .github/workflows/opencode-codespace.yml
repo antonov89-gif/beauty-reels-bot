@@ -58,6 +58,7 @@ on:
           - v94-director-glb
           - v94-director-run
           - v94-scene-audio
+          - production-readiness
           - graphify-e2e
           - openmontage-e2e
           - remotion-e2e
@@ -526,6 +527,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective free-model benchmark::$report"
+
+      - name: Read-only production readiness inventory
+        if: ${{ env.ACTION == 'production-readiness' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 120 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-production-readiness.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Read-only production readiness::$report"
 
       - name: Verify V9.4 timed audio and subtitle mux
         if: ${{ env.ACTION == 'v94-scene-audio' }}
