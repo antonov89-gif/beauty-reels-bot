@@ -19,6 +19,13 @@ OUT = ROOT / "INTEGRATION_REPORT.json"
 sys.path.insert(0, str(ROOT / "scripts" / "studio"))
 
 
+ACTION_NONE = "NONE (present — not reinstalled)"
+ACTION_UPGRADE = "UPGRADE OPTIONAL"
+ACTION_INSTALL = "INSTALL REQUIRED"
+ACTION_SOURCE_BLOCKED = "SOURCE INSTALLED — SERVICE BLOCKED (native dep; see blockers)"
+ALL_ACTIONS = (ACTION_NONE, ACTION_UPGRADE, ACTION_INSTALL, ACTION_SOURCE_BLOCKED)
+
+
 def _run(cmd, cwd=None, timeout=180):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd or str(ROOT))
@@ -91,16 +98,23 @@ def check_tool(tid: str) -> dict:
                 "evidence": f"search() {len(api['api'])} tools in ~{api['tokens_est']} tokens; rm blocked={r['verdict']}; "
                             f"truncation keeps JSON valid={isinstance(out, list)}"}
     if tid == "freellmapi":
+        import freellmapi_ctl as fc
         import model_router as mr
-        h = mr.health(timeout=3)
-        node = shutil.which("node")
-        rc, nv = _run(["node", "--version"], timeout=15) if node else (127, "node absent")
-        return {"present": h["available"], "server": "127.0.0.1:3001/v1", "license": "MIT",
-                "upstream_head": "6a5705a844", "node": nv.strip() if rc == 0 else "?",
-                "node_engine_ok": (nv.strip().lstrip("v").split(".")[0] or "0") >= "20" if rc == 0 else False,
+        st, doc, h = fc.status(), fc.doctor(), mr.health(timeout=3)
+        return {"present": bool(h.get("available")), "server": "127.0.0.1:3001/v1", "license": "MIT",
+                "upstream_head": st.get("head"), "pinned_commit": st.get("pinned_commit"),
+                "source_installed": st.get("verdict") != "NOT INSTALLED",
+                "server_package": st.get("server_package"), "deps_installed": st.get("deps_installed"),
+                "node": st.get("node_local"), "engines_required": st.get("engines_required"),
+                "env_key_present": st.get("env_file", {}).get("encryption_key_present"),
+                "env_value_printed": False, "native_sqlite": st.get("native_sqlite"),
+                "doctor": doc.get("verdict"), "blockers": [b["what"] for b in doc.get("blockers", [])],
                 "wrapper_tested": True, "reinstall_needed": False,
-                "start_hint": "factory host: bin/start-freellmapi.sh (or docker compose up upstream)",
-                "evidence": f"health available={h['available']} ({h.get('reason', 'server responded')}); wrapper honest when down"}
+                "fetch": "bash vendor/fetch-freellmapi.sh",
+                "start_hint": "cd vendor/freellmapi && npm run dev -w server   (or docker compose up -d upstream)",
+                "evidence": f"source {st.get('verdict')} (HEAD {st.get('head')}, {st.get('server_package')}, deps={st.get('deps_installed')}); "
+                            f"doctor {doc.get('verdict')} native_sqlite={st.get('native_sqlite')}; "
+                            f"server health available={h.get('available')} -> NOT VERIFIED, never assumed"}
     return {"present": False, "evidence": f"no verification implemented for {tid}"}
 
 
@@ -108,8 +122,29 @@ def check_kimi(cid: str) -> dict:
     """Kimi-owned components: verify-only. Never reinstalled, never imitated."""
     if cid == "rtk":
         have = bool(shutil.which("rtk"))
-        return {"present": have, "owner": "kimi", "policy": "verify-only",
-                "evidence": "rtk binary present" if have else "absent here (Arena release download blocked, no cargo); restore on the factory host"}
+        # upstream INSTALL.md: the identity check is `rtk gain`, NOT `rtk --version`
+        # (the same-named Rust Type Kit on crates.io/PyPI answers --version).
+        rc, out = _run(["rtk", "gain"], timeout=60) if have else (127, "rtk not on PATH")
+        correct = have and rc == 0
+        src = ROOT / "vendor" / "rtk" / "Cargo.toml"
+        ver = lic = rustv = None
+        if src.exists():
+            import re as _re
+            txt = src.read_text(encoding="utf-8", errors="replace")
+            g = lambda k: (_re.search(rf'^{k}\s*=\s*"?([^"\n]+)"?', txt, _re.M) or [None, None])[1]
+            ver, lic, rustv = g("version"), g("license"), g("rust-version")
+        return {"present": correct, "owner": "kimi", "policy": "verify-only, never reinstalled",
+                "identity_check": "rtk gain", "on_path": have, "gain_rc": rc,
+                "source_cloned": bool(src), "source_version": ver, "source_license": lic,
+                "source_rust_version": rustv, "install_docs_saved": (ROOT / "vendor" / "RTK_UPSTREAM_INSTALL.md").exists(),
+                "fetch": "bash vendor/fetch-rtk.sh",
+                "install": "install.sh (release asset) | cargo install --git https://github.com/rtk-ai/rtk rtk | winget install rtk-ai.rtk",
+                "blocker": (None if correct else
+                            "release assets download from github.com/<repo>/releases/download/... -> redirects to "
+                            "release-assets.githubusercontent.com (not permitted here); source route needs cargo/rustc (absent)"),
+                "evidence": (f"rtk gain exit {rc} -> {'correct RTK' if correct else 'NOT VERIFIED'}; "
+                             f"source cloned={bool(src)} (rtk {ver}, {lic}, rust-version {rustv}); "
+                             f"install docs saved={ (ROOT / 'vendor' / 'RTK_UPSTREAM_INSTALL.md').exists() }")}
     if cid == "context-mode":
         have = bool(shutil.which("context-mode"))
         rc, out = _run(["context-mode", "--version"], timeout=30) if have else (127, "absent")
@@ -140,6 +175,20 @@ def check_kimi(cid: str) -> dict:
         return {"present": bool(base), "owner": "kimi", "policy": "verify-only, preserved",
                 "skills_in_tree": len(base), "foreign_preserved": union.get("foreign_base_skills", []),
                 "evidence": f"{len(base)} skill dirs in tree; foreign base skills preserved={union.get('foreign_base_skills', [])}"}
+    if cid == "opencode":
+        import opencode_skills as oc
+        st = oc.status()
+        dr = oc.drift() if st.get("vendored_simcraft") else {"verdict": "NOT VERIFIED"}
+        return {"present": st["verdict"] == "PASS", "owner": "requested (V8.1)", "license": "MIT",
+                "policy": "installed once, never reinstalled",
+                "version": st["opencode"].get("version"), "skills_cli_ok": st["skills_cli"]["present"],
+                "official_command": st["skills_cli"]["official_command"],
+                "global_skills": st["installed_skills"],
+                "provenance_drift": {"verdict": dr.get("verdict"), "files": dr.get("files"),
+                                     "identical": dr.get("identical"), "differing": dr.get("differing")},
+                "evidence": f"opencode {st['opencode'].get('version')}; skills CLI ok={st['skills_cli']['present']}; "
+                            f"global skills={st['installed_skills']}; installed copy vs vendor: "
+                            f"{dr.get('identical')}/{dr.get('files')} identical, differing={dr.get('differing')}"}
     return {"present": False, "owner": "kimi", "evidence": f"unknown component {cid}"}
 
 
@@ -171,8 +220,10 @@ def main() -> int:
         r = check_tool(t["id"])
         tools[t["id"]] = {"license_upstream": t.get("license"), "upstream": t.get("upstream"),
                           "pinned": t.get("pinned_commit") or t.get("version_installed"),
-                          "action": "NONE (present — not reinstalled)" if r.get("present") and not r.get("reinstall_needed")
-                                    else ("INSTALL REQUIRED" if not r.get("present") else "UPGRADE OPTIONAL"),
+                          "action": (ACTION_NONE if r.get("present") and not r.get("reinstall_needed")
+                                     else (ACTION_UPGRADE if r.get("present")
+                                           else (ACTION_SOURCE_BLOCKED if r.get("source_installed")
+                                                 else ACTION_INSTALL))),
                           **r}
     for c in reg["pre_existing_kimi_components"]:
         cid = c["id"]

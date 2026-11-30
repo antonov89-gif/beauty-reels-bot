@@ -1,227 +1,259 @@
 {
-  "version": "8.2.0",
-  "updated": "2026-11-30",
-  "note": "Honest acceptance matrix. INSTALLED AND TESTED = real binary ran in Arena. BLOCKED = cannot install/run here (reason given). Never claim PASS without evidence.",
-  "components": [
-    {
-      "name": "ffmpeg 7.0.2 (imageio-ffmpeg 0.6.0)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "probe/extract on generated mp4: 4.0s, video+audio true; frames extracted"
-    },
-    {
-      "name": "ffprobe (system binary)",
-      "status": "NOT INSTALLED",
-      "evidence": "emulated via ffmpeg -i in media.py; install apt ffmpeg on Codex/Kimi"
-    },
-    {
-      "name": "Pillow 11.3.0 + numpy 2.2.6",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "color_check: gray PASS, white FAIL 100% highlights"
-    },
-    {
-      "name": "opencv-python-headless 4.11.0.86",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "import cv2 OK (used for future motion checks)"
-    },
-    {
-      "name": "faster-whisper 1.2.1 (code)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "import OK; transcription NOT VERIFIED (HF blocked)"
-    },
-    {
-      "name": "Whisper models (tiny/base)",
-      "status": "BLOCKED",
-      "evidence": "huggingface.co unreachable in Arena (TLS EOF); run install_tools.sh on Codex/Kimi"
-    },
-    {
-      "name": "WhisperX / SyncNet",
-      "status": "BLOCKED",
-      "evidence": "needs torch + model download; documented, never faked"
-    },
-    {
-      "name": "graphify CLI 0.9.112 (graphifyy, Apache-2.0)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "graphify --help exit 0; full extraction needs Python>=3.11.5 host for 0.9.123"
-    },
-    {
-      "name": "studio graph.py (adapter)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "graph.json 39 nodes, secret-exclusion tested"
-    },
-    {
-      "name": "context-mode 2.2.4 (npm, Elastic-2.0)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "context-mode --version 2.2.4; doctor runs (no agents in sandbox)"
-    },
-    {
-      "name": "RTK (rtk-ai/rtk, Apache-2.0)",
-      "status": "BLOCKED",
-      "evidence": "release download redirect blocked (curl 35), no cargo in Arena; install_tools.sh for Codex/Kimi"
-    },
-    {
-      "name": "spec-kit (MIT)",
-      "status": "CONFIGURED ONLY",
-      "evidence": "SDD gates adapted in pipeline.py; CLI not installed"
-    },
-    {
-      "name": "Three.js/Blender/HyperFrames/Remotion",
-      "status": "NOT INSTALLED",
-      "evidence": "documented in studio-3d/studio-2d; no GPU in Arena"
-    },
-    {
-      "name": "Seedance/Kling/ElevenLabs/APIPod (paid)",
-      "status": "CONFIGURED ONLY",
-      "evidence": "gated by owner yes; 0 spend; never auto-run"
-    },
-    {
-      "name": "MCP playwright/context7/firecrawl",
-      "status": "CONFIGURED ONLY",
-      "evidence": ".mcp.json merged, placeholder keys; not launched in Arena"
-    },
-    {
-      "name": "self_improve engine",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "gray PASS, overexposed FAIL (critical blocks PASS), fix+rollback paths real"
-    },
-    {
-      "name": "lipsync_check (Whisper-based)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "returns NOT VERIFIED honestly when model blocked; offset logic tested via align()"
-    },
-    {
-      "name": "subtitle_check (SRT)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "empty/beyond-duration/overlap all FAIL correctly"
-    },
-    {
-      "name": "color_check (waveform/vectorscope/parade)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "real Pillow+numpy stats; overexposure/cast/drift detected"
-    },
-    {
-      "name": "FreeLLMAPI server 127.0.0.1:3001",
-      "status": "BLOCKED",
-      "evidence": "connection refused in Arena; model_router.py ready, NOT VERIFIED"
-    },
-    {
-      "name": "model_router.py",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "classify/route/health honest; call NOT VERIFIED when down"
-    },
-    {
-      "name": "code_mode.py",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "allowlist blocks rm; output cap + savings measured"
-    },
-    {
-      "name": "specify-cli 1.4.5 (Spec Kit)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "specify --help + init demo created .specify/"
-    },
-    {
-      "name": "simcraft reverse-engineer-video (MIT, vendored)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "breakdown.json PASS on synthetic video; sheets skipped (no drawtext)"
-    },
-    {
-      "name": "memory_unified.py + ASSETS.json",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "SHA-256 add/verify PASS; memory/global|channels|projects"
-    },
-    {
-      "name": "youtube-content-factory (Kimi)",
-      "status": "BLOCKED",
-      "evidence": "403 private in Arena; adapter interface ready for merge"
-    },
-    {
-      "name": "OpenCode binary",
-      "status": "NOT INSTALLED",
-      "evidence": "which opencode empty in Arena"
-    },
-    {
-      "name": "transfer/apply.sh (factory applier)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "simulated Kimi base: apply rc=0, 48/48 tests OK, verify.sh 15 PASS/0 FAIL, idempotent 2nd run, 0 deletions, Kimi-owned files byte-intact, 2 foreign base skills preserved"
-    },
-    {
-      "name": "transfer/verify.sh",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "15 PASS / 0 FAIL in simulation"
-    },
-    {
-      "name": "scripts/studio/recover.py + COMPONENT_MANIFEST.json",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "9 present / 4 missing honest; auth SKIPPED; Kimi components never reinstalled"
-    },
-    {
-      "name": "scripts/studio/skill_union.py + SKILL_UNION.json",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "14 domains, arena 20 + king 33 -> 51 unique; foreign base skills detected separately (hyperframes); uncovered=[]"
-    },
-    {
-      "name": "scripts/studio/autoactivate.py + AUTOACTIVATE.json + SESSION_START.md",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "14 triggers; DNA/publish matches correct; no false activation on 'привет'"
-    },
-    {
-      "name": "scripts/studio/merge_json.py / merge_settings.py",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "union keeps target values, auth untouched, idempotent, backups written"
-    },
-    {
-      "name": "king 33 skills + 6 agents + require_preflight.py",
-      "status": "EXPORTED VERBATIM",
-      "evidence": "transfer/king-export/ fetched via gh api raw from claude/funny-bardeen-uj4fiv"
-    },
-    {
-      "name": "youtube-content-factory contents (Kimi base)",
-      "status": "BLOCKED",
-      "evidence": "403 private; write access not granted -> delivered as transfer package, not a push"
-    },
-    {
-      "name": "RTK / HyperFrames / OpenCode / FreeLLMAPI server",
-      "status": "NOT VERIFIED",
-      "evidence": "Kimi cloud-only; verify inside factory via recover.py --report"
-    },
-    {
-      "name": "transfer/bootstrap-in-factory.sh (codeload route)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "ran on clean sim factory: downloaded 1016K package, apply rc=0, 48/48 tests OK, verify 15/15, 0 deletions, Kimi-owned intact"
-    },
-    {
-      "name": "OpenMontage (upstream AGPL-3.0, pinned 2e003e6)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "original tree fetched to vendor/openmontage (gitignored); upstream preflight PASS 27 capabilities / 16 key-free tools; upstream contracts 1508 passed, 5 failed (env: ffprobe+fonts), 11 skipped; hyperframes bridge found; 13/13 pipelines mapped"
-    },
-    {
-      "name": "scripts/studio/openmontage.py adapter",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "status/doctor/preflight/pipelines/bridge/map all exercised against upstream; NOT INSTALLED reported honestly when the tree is absent"
-    },
-    {
-      "name": "scripts/studio/integration.py + TOOL_INTEGRATION.json",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "8/12 present, 0 reinstalls, licenses+pinned versions recorded for all six tools, duplicates reported per domain"
-    },
-    {
-      "name": "scripts/studio/system_check.py (joint run)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "13 PASS / 2 NOT VERIFIED (Whisper weights, FreeLLMAPI server) / 0 FAIL on real FFmpeg media; quality 75->100 score, highlights 14.1%->0.0%; token economy 2201->1316 est tokens (40.2% saved, valid JSON kept)"
-    },
-    {
-      "name": "code_mode.py upgraded to Cloudflare pattern",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "search() 18 tools in ~596 tokens; execute() token-budget truncation keeps JSON valid with --- TRUNCATED ---; credential args refused; secrets scrubbed; 99% token savings on a 200-item payload"
-    },
-    {
-      "name": "self_improve.py proportional fix",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "cycles=1 now really fixes: white clip 100%->0% highlights, score 25->100; unfixable critical still blocks PASS; no-audio -> NOT VERIFIED"
-    },
-    {
-      "name": "scripts/studio/ignore_rules.py (.gitignore guard)",
-      "status": "INSTALLED AND TESTED",
-      "evidence": "real git check-ignore: vendor/openmontage/, .arena-backup/, *.bak-*, model_usage.jsonl IGNORED; tracked paths unaffected; append-only on a foreign .gitignore; single self-healing block"
-    }
-  ]
+ "version": "8.2.0",
+ "updated": "2026-11-30",
+ "note": "Honest acceptance matrix. INSTALLED AND TESTED = real binary ran in Arena. BLOCKED = cannot install/run here (reason given). Never claim PASS without evidence.",
+ "components": [
+  {
+   "name": "ffmpeg 7.0.2 (imageio-ffmpeg 0.6.0)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "probe/extract on generated mp4: 4.0s, video+audio true; frames extracted"
+  },
+  {
+   "name": "ffprobe (system binary)",
+   "status": "NOT INSTALLED",
+   "evidence": "emulated via ffmpeg -i in media.py; install apt ffmpeg on Codex/Kimi"
+  },
+  {
+   "name": "Pillow 11.3.0 + numpy 2.2.6",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "color_check: gray PASS, white FAIL 100% highlights"
+  },
+  {
+   "name": "opencv-python-headless 4.11.0.86",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "import cv2 OK (used for future motion checks)"
+  },
+  {
+   "name": "faster-whisper 1.2.1 (code)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "import OK; transcription NOT VERIFIED (HF blocked)"
+  },
+  {
+   "name": "Whisper models (tiny/base)",
+   "status": "BLOCKED",
+   "evidence": "huggingface.co unreachable in Arena (TLS EOF); run install_tools.sh on Codex/Kimi"
+  },
+  {
+   "name": "WhisperX / SyncNet",
+   "status": "BLOCKED",
+   "evidence": "needs torch + model download; documented, never faked"
+  },
+  {
+   "name": "graphify CLI 0.9.112 (graphifyy, Apache-2.0)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "graphify --help exit 0; full extraction needs Python>=3.11.5 host for 0.9.123"
+  },
+  {
+   "name": "studio graph.py (adapter)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "graph.json 39 nodes, secret-exclusion tested"
+  },
+  {
+   "name": "context-mode 2.2.4 (npm, Elastic-2.0)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "context-mode --version 2.2.4; doctor runs (no agents in sandbox)"
+  },
+  {
+   "name": "RTK (rtk-ai/rtk, Apache-2.0)",
+   "status": "BLOCKED",
+   "evidence": "release download redirect blocked (curl 35), no cargo in Arena; install_tools.sh for Codex/Kimi"
+  },
+  {
+   "name": "spec-kit (MIT)",
+   "status": "CONFIGURED ONLY",
+   "evidence": "SDD gates adapted in pipeline.py; CLI not installed"
+  },
+  {
+   "name": "Three.js/Blender/HyperFrames/Remotion",
+   "status": "NOT INSTALLED",
+   "evidence": "documented in studio-3d/studio-2d; no GPU in Arena"
+  },
+  {
+   "name": "Seedance/Kling/ElevenLabs/APIPod (paid)",
+   "status": "CONFIGURED ONLY",
+   "evidence": "gated by owner yes; 0 spend; never auto-run"
+  },
+  {
+   "name": "MCP playwright/context7/firecrawl",
+   "status": "CONFIGURED ONLY",
+   "evidence": ".mcp.json merged, placeholder keys; not launched in Arena"
+  },
+  {
+   "name": "self_improve engine",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "gray PASS, overexposed FAIL (critical blocks PASS), fix+rollback paths real"
+  },
+  {
+   "name": "lipsync_check (Whisper-based)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "returns NOT VERIFIED honestly when model blocked; offset logic tested via align()"
+  },
+  {
+   "name": "subtitle_check (SRT)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "empty/beyond-duration/overlap all FAIL correctly"
+  },
+  {
+   "name": "color_check (waveform/vectorscope/parade)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "real Pillow+numpy stats; overexposure/cast/drift detected"
+  },
+  {
+   "name": "FreeLLMAPI server 127.0.0.1:3001",
+   "status": "BLOCKED",
+   "evidence": "connection refused in Arena; model_router.py ready, NOT VERIFIED"
+  },
+  {
+   "name": "model_router.py",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "classify/route/health honest; call NOT VERIFIED when down"
+  },
+  {
+   "name": "code_mode.py",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "allowlist blocks rm; output cap + savings measured"
+  },
+  {
+   "name": "specify-cli 1.4.5 (Spec Kit)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "specify --help + init demo created .specify/"
+  },
+  {
+   "name": "simcraft reverse-engineer-video (MIT, vendored)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "breakdown.json PASS on synthetic video; sheets skipped (no drawtext)"
+  },
+  {
+   "name": "memory_unified.py + ASSETS.json",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "SHA-256 add/verify PASS; memory/global|channels|projects"
+  },
+  {
+   "name": "youtube-content-factory (Kimi)",
+   "status": "BLOCKED",
+   "evidence": "403 private in Arena; adapter interface ready for merge"
+  },
+  {
+   "name": "OpenCode binary",
+   "status": "NOT INSTALLED",
+   "evidence": "which opencode empty in Arena"
+  },
+  {
+   "name": "transfer/apply.sh (factory applier)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "simulated Kimi base: apply rc=0, 48/48 tests OK, verify.sh 15 PASS/0 FAIL, idempotent 2nd run, 0 deletions, Kimi-owned files byte-intact, 2 foreign base skills preserved"
+  },
+  {
+   "name": "transfer/verify.sh",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "15 PASS / 0 FAIL in simulation"
+  },
+  {
+   "name": "scripts/studio/recover.py + COMPONENT_MANIFEST.json",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "9 present / 4 missing honest; auth SKIPPED; Kimi components never reinstalled"
+  },
+  {
+   "name": "scripts/studio/skill_union.py + SKILL_UNION.json",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "14 domains, arena 20 + king 33 -> 51 unique; foreign base skills detected separately (hyperframes); uncovered=[]"
+  },
+  {
+   "name": "scripts/studio/autoactivate.py + AUTOACTIVATE.json + SESSION_START.md",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "14 triggers; DNA/publish matches correct; no false activation on 'привет'"
+  },
+  {
+   "name": "scripts/studio/merge_json.py / merge_settings.py",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "union keeps target values, auth untouched, idempotent, backups written"
+  },
+  {
+   "name": "king 33 skills + 6 agents + require_preflight.py",
+   "status": "EXPORTED VERBATIM",
+   "evidence": "transfer/king-export/ fetched via gh api raw from claude/funny-bardeen-uj4fiv"
+  },
+  {
+   "name": "youtube-content-factory contents (Kimi base)",
+   "status": "BLOCKED",
+   "evidence": "403 private; write access not granted -> delivered as transfer package, not a push"
+  },
+  {
+   "name": "RTK / HyperFrames / OpenCode / FreeLLMAPI server",
+   "status": "NOT VERIFIED",
+   "evidence": "Kimi cloud-only; verify inside factory via recover.py --report"
+  },
+  {
+   "name": "transfer/bootstrap-in-factory.sh (codeload route)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "ran on clean sim factory: downloaded 1016K package, apply rc=0, 48/48 tests OK, verify 15/15, 0 deletions, Kimi-owned intact"
+  },
+  {
+   "name": "OpenMontage (upstream AGPL-3.0, pinned 2e003e6)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "original tree fetched to vendor/openmontage (gitignored); upstream preflight PASS 27 capabilities / 16 key-free tools; upstream contracts 1508 passed, 5 failed (env: ffprobe+fonts), 11 skipped; hyperframes bridge found; 13/13 pipelines mapped"
+  },
+  {
+   "name": "scripts/studio/openmontage.py adapter",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "status/doctor/preflight/pipelines/bridge/map all exercised against upstream; NOT INSTALLED reported honestly when the tree is absent"
+  },
+  {
+   "name": "scripts/studio/integration.py + TOOL_INTEGRATION.json",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "8/12 present, 0 reinstalls, licenses+pinned versions recorded for all six tools, duplicates reported per domain"
+  },
+  {
+   "name": "scripts/studio/system_check.py (joint run)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "13 PASS / 2 NOT VERIFIED (Whisper weights, FreeLLMAPI server) / 0 FAIL on real FFmpeg media; quality 75->100 score, highlights 14.1%->0.0%; token economy 2201->1316 est tokens (40.2% saved, valid JSON kept)"
+  },
+  {
+   "name": "code_mode.py upgraded to Cloudflare pattern",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "search() 18 tools in ~596 tokens; execute() token-budget truncation keeps JSON valid with --- TRUNCATED ---; credential args refused; secrets scrubbed; 99% token savings on a 200-item payload"
+  },
+  {
+   "name": "self_improve.py proportional fix",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "cycles=1 now really fixes: white clip 100%->0% highlights, score 25->100; unfixable critical still blocks PASS; no-audio -> NOT VERIFIED"
+  },
+  {
+   "name": "scripts/studio/ignore_rules.py (.gitignore guard)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "real git check-ignore: vendor/openmontage/, .arena-backup/, *.bak-*, model_usage.jsonl IGNORED; tracked paths unaffected; append-only on a foreign .gitignore; single self-healing block"
+  },
+  {
+   "name": "OpenCode 1.19.6 (npm opencode-ai, MIT)",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "npm install -g opencode-ai@1.19.6 -> /usr/local/bin/opencode; `opencode --version` -> 1.19.6; controller scripts/studio/opencode_skills.py status -> PASS",
+   "license": "MIT"
+  },
+  {
+   "name": "skills CLI 1.9.1 (npm skills, MIT) - official skill delivery",
+   "status": "INSTALLED AND TESTED",
+   "evidence": "`npx --yes skills@1.9.1 add dotslashsimran/simcraft --skill reverse-engineer-video -g -a opencode -y` -> ~/.agents/skills/reverse-engineer-video; `skills ls -g` shows Source dotslashsimran/simcraft, Agents OpenCode; installed analyze.py byte-identical to upstream blob 58224d1318; -y is required non-interactively",
+   "license": "MIT"
+  },
+  {
+   "name": "FreeLLMAPI source (tashfeenahmed/freellmapi, MIT, pin 6a5705a)",
+   "status": "INSTALLED AND TESTED (source)",
+   "evidence": "vendor/freellmapi clone + npm install (548 packages) + local .env with generated ENCRYPTION_KEY (0600, gitignored, never printed); upstream node:sqlite adapter really executed -> UPSTREAM node:sqlite adapter OK; upstream test db/node-sqlite.test.ts -> 4 passed / 26 skipped",
+   "license": "MIT"
+  },
+  {
+   "name": "FreeLLMAPI server (@freellmapi/server 0.2.1)",
+   "status": "BLOCKED",
+   "evidence": "`npm run dev -w server` -> '[server] Failed to start: better-sqlite3 is not installed'. Cause proven: npm install better-sqlite3@12.10.0 fails in `prebuild-install || node-gyp rebuild --release` (npm code 1); prebuild-install prints 'unable to verify the first certificate' (release asset host blocked) and node-gyp needs Node headers from nodejs.org. require() loads the JS wrapper but no compiled bindings exist. Knock-on: 16 upstream fallback-loop test files -> 4 passed / 16 failed / 26 skipped (MODULE_NOT_FOUND). Recovery on a normal host: cd vendor/freellmapi && npm install && npm run dev -w server (or docker compose up -d)",
+   "license": "MIT",
+   "blocked_by": "native module better-sqlite3 (no prebuild download, no node headers)"
+  },
+  {
+   "name": "RTK 0.49.0 (rtk-ai/rtk, Apache-2.0)",
+   "status": "NOT VERIFIED",
+   "evidence": "source cloned to vendor/rtk (HEAD 1c6fe07; Cargo rtk 0.49.0, edition 2024, rust-version 1.91, Apache-2.0) and upstream INSTALL.md saved verbatim as vendor/RTK_UPSTREAM_INSTALL.md; binary cannot be installed here: install.sh downloads github.com/<repo>/releases/download/... which redirects to release-assets.githubusercontent.com (not permitted; gh api asset -> 0 bytes, curl exit 35) and cargo/rustc are absent. Identity check is `rtk gain`, never `rtk --version` (the same-named Rust Type Kit answers that)",
+   "license": "Apache-2.0",
+   "blocked_by": "release-asset host not permitted; no Rust toolchain"
+  }
+ ]
 }

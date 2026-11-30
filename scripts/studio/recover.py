@@ -41,6 +41,42 @@ def detect(comp: dict) -> dict:
             "verify_rc": rc, "verify_out": out}
 
 
+EXTERNAL_KINDS = {"binary", "service", "git-clone", "docker", "upstream"}
+
+
+def fetch_script(comp: dict) -> str | None:
+    """Normalize the manifest 'fetch' field: a bare path, or 'bash <path>' (both forms occur)."""
+    f = comp.get("fetch")
+    if not f:
+        return None
+    parts = str(f).split()
+    while parts and parts[0] in ("bash", "sh", "./"):
+        parts = parts[1:]
+    return parts[0] if parts else None
+
+
+def install_cmd(comp: dict) -> tuple[list | None, str]:
+    """(executable argv | None, human-readable command).
+
+    A manifest 'install' may be an argv list OR a documented shell string (upstream one-liners such
+    as `curl ... | sh`). A string must never be passed to subprocess as argv, and must never be
+    " ".join()-ed character by character.
+    """
+    v = comp.get("install") or comp.get("install_upstream")
+    if not v:
+        return None, ""
+    if isinstance(v, str):
+        return None, v.strip()
+    argv = [str(x) for x in v]
+    return argv, " ".join(argv)
+
+
+def is_external(comp: dict) -> bool:
+    """Upstream binaries/services/trees: restored by their pinned fetch script, NOT by a repo patch."""
+    return bool(comp.get("kind") in EXTERNAL_KINDS or comp.get("owner") == "external-upstream"
+                or fetch_script(comp))
+
+
 def cache_hit(comp: dict) -> str | None:
     for c in comp.get("cache") or []:
         p = ROOT / c if not Path(c).is_absolute() else Path(c)
@@ -56,9 +92,11 @@ def restore(comp: dict, allow_install: bool) -> dict:
     d = detect(comp)
     if d["present"]:
         return {"id": cid, "action": "NONE", "reason": "already present (verify passed) — not reinstalled"}
+    argv, manual = install_cmd(comp)
+    fs = fetch_script(comp)
     if comp.get("do_not_reinstall_if_present") and comp.get("owner") == "kimi":
         return {"id": cid, "action": "BLOCKED", "reason": f"Kimi-owned and absent in this env: {d['verify_out']}",
-                "manual": " ".join(comp.get("install") or [])}
+                "manual": manual or (f"bash {fs}" if fs else "")}
     # 1) vendor / repo-tracked copy
     hit = cache_hit(comp)
     if hit and not Path(hit).is_absolute():
@@ -71,38 +109,51 @@ def restore(comp: dict, allow_install: bool) -> dict:
             return {"id": cid, "action": "RESTORED_FROM_CACHE", "source": hit,
                     "manual": f"export PATH={binp}:$PATH  # then re-run --report"}
         return {"id": cid, "action": "CACHE_PRESENT", "source": hit, "verify_after": False}
-    # 3) transfer patch (repo files only)
-    for p in PATCHES:
-        if p.exists():
-            rc, out = run(["git", "apply", "--check", "--3way", str(p)], timeout=60)
-            if rc == 0:
-                return {"id": cid, "action": "PATCH_AVAILABLE", "source": str(p),
-                        "manual": f"git apply --3way {p}"}
-    # 4) upstream fetch script (pinned commit) — for external trees such as OpenMontage
-    fetch = comp.get("fetch")
-    if fetch:
-        fp = ROOT / fetch
+    # 3) transfer patch (repo files only) — never offered for an upstream binary/service/tree:
+    #    a repo patch cannot restore those, so pointing at it would be a wrong instruction.
+    if not is_external(comp):
+        for p in PATCHES:
+            if p.exists():
+                rc, out = run(["git", "apply", "--check", "--3way", str(p)], timeout=60)
+                if rc == 0:
+                    return {"id": cid, "action": "PATCH_AVAILABLE", "source": str(p),
+                            "manual": f"git apply --3way {p}"}
+    # 4) upstream fetch script (pinned commit) — the route for external trees/binaries/services
+    if fs:
+        fp = ROOT / fs
         if fp.exists():
             if not allow_install:
-                return {"id": cid, "action": "FETCH_AVAILABLE", "source": fetch,
-                        "manual": f"bash {fetch}",
+                return {"id": cid, "action": "FETCH_AVAILABLE", "source": fs,
+                        "manual": f"bash {fs}", "upstream_install": manual or None,
+                        "post_install": comp.get("post_install"),
+                        "notes": comp.get("notes"),
                         "hint": "re-run with --allow-install to fetch the pinned upstream tree"}
-            rc, out = run(["bash", fetch], timeout=900)
+            rc, out = run(["bash", fs], timeout=900)
             after = detect(comp)
-            return {"id": cid, "action": "FETCHED" if after["present"] else "FAILED",
+            return {"id": cid, "action": "FETCHED" if after["present"] else "FETCHED_BUT_NOT_VERIFIED",
                     "fetch_rc": rc, "fetch_out": out[-300:], "verify_after": after["present"],
+                    "verify_out": after["verify_out"], "upstream_install": manual or None,
+                    "why_not_verified": (None if after["present"] else
+                                         f"verify `{ ' '.join(map(str, comp.get('verify') or [])) }` still fails: "
+                                         f"{after['verify_out'] or 'see notes'}"),
                     "post_install": comp.get("post_install"),
-                    "note": "AGPL/upstream tree fetched at the pinned commit; nothing was rebuilt from scratch"}
-    # 5) pinned install
-    if allow_install:
-        rc, out = run(comp.get("install") or [], timeout=600)
+                    "notes": comp.get("notes"),
+                    "note": ("upstream tree fetched at the pinned commit; nothing was rebuilt from scratch. "
+                             "A service/binary can still be BLOCKED by an unbuildable native dependency — "
+                             "that is reported, never claimed as working.") if not after["present"] else
+                            "upstream tree fetched at the pinned commit; nothing was rebuilt from scratch"}
+    # 5) pinned install (argv only; a documented shell string is reported, never executed blindly)
+    if allow_install and argv:
+        rc, out = run(argv, timeout=600)
         after = detect(comp)
         return {"id": cid, "action": "INSTALLED" if after["present"] else "FAILED",
                 "install_rc": rc, "install_out": out, "verify_after": after["present"],
                 "verify_out": after["verify_out"]}
     return {"id": cid, "action": "NOT_RESTORED", "reason": d["verify_out"],
-            "manual": " ".join(comp.get("install") or []),
-            "hint": "re-run with --allow-install to use pinned install (no full reinstall)"}
+            "manual": (f"bash {fs}" if fs else "") or manual,
+            "upstream_install": manual or None, "notes": comp.get("notes"),
+            "hint": ("re-run with --allow-install to fetch the pinned upstream source (no full reinstall)"
+                     if fs else "re-run with --allow-install to use pinned install (no full reinstall)")}
 
 
 def main() -> int:
@@ -119,10 +170,15 @@ def main() -> int:
     comps = [c for c in data["components"] if not only or c["id"] in only]
     if args.restore:
         rows = [restore(c, args.allow_install) for c in comps]
-        summary = {"restored": sum(1 for r in rows if str(r["action"]).startswith(("RESTORED", "INSTALLED"))),
+        summary = {"restored": sum(1 for r in rows if str(r["action"]).startswith(("RESTORED", "INSTALLED", "FETCHED"))
+                                  and r.get("verify_after") is not False),
+                   "needs_owner_action": sum(1 for r in rows if r["action"] in
+                                           ("FETCH_AVAILABLE", "PATCH_AVAILABLE", "CACHE_PRESENT",
+                                            "FETCHED_BUT_NOT_VERIFIED")),
                    "blocked": sum(1 for r in rows if r["action"] in ("BLOCKED", "FAILED", "NOT_RESTORED")),
                    "skipped_auth": sum(1 for r in rows if r["action"] == "SKIPPED"),
-                   "already_present": sum(1 for r in rows if r["action"] == "NONE")}
+                   "already_present": sum(1 for r in rows if r["action"] == "NONE"),
+                   "actions": {r["id"]: r["action"] for r in rows}}
     else:
         rows = [detect(c) for c in comps]
         summary = {"present": sum(1 for r in rows if r["present"]), "missing": sum(1 for r in rows if not r["present"])}

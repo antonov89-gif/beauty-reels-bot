@@ -1,22 +1,22 @@
 {
  "version": "8.2.0",
- "workdir": "/tmp/syscheck3",
+ "workdir": "/tmp/syscheck6",
  "stages": [
   {
    "verdict": "PASS",
    "cmd_rc": 0,
    "stderr": "",
    "stage": "1_make_clip",
-   "elapsed_s": 0.14
+   "elapsed_s": 0.15
   },
   {
    "verdict": "PASS",
-   "path": "/tmp/syscheck3/clip.mp4",
+   "path": "/tmp/syscheck6/clip.mp4",
    "duration_sec": 4.0,
    "has_video": true,
    "has_audio": true,
    "raw": [
-    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck3/clip.mp4':",
+    "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck6/clip.mp4':",
     "  Metadata:",
     "    major_brand     : isom",
     "    minor_version   : 512",
@@ -30,8 +30,8 @@
   },
   {
    "verdict": "PASS",
-   "breakdown_json": "/tmp/syscheck3/breakdown/breakdown.json",
-   "breakdown_md": "/tmp/syscheck3/breakdown/breakdown.md",
+   "breakdown_json": "/tmp/syscheck6/breakdown/breakdown.json",
+   "breakdown_md": "/tmp/syscheck6/breakdown/breakdown.md",
    "shots": 1,
    "pacing": {
     "shots": 1,
@@ -60,7 +60,7 @@
    "stage": "4_color_check",
    "frames": [
     {
-     "file": "/tmp/syscheck3/frames/frame_001.png",
+     "file": "/tmp/syscheck6/frames/frame_001.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7111,
@@ -105,7 +105,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck3/frames/frame_002.png",
+     "file": "/tmp/syscheck6/frames/frame_002.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7135,
@@ -150,7 +150,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck3/frames/frame_003.png",
+     "file": "/tmp/syscheck6/frames/frame_003.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7116,
@@ -195,7 +195,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck3/frames/frame_004.png",
+     "file": "/tmp/syscheck6/frames/frame_004.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7129,
@@ -240,7 +240,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck3/frames/frame_005.png",
+     "file": "/tmp/syscheck6/frames/frame_005.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7137,
@@ -285,7 +285,7 @@
      }
     },
     {
-     "file": "/tmp/syscheck3/frames/frame_006.png",
+     "file": "/tmp/syscheck6/frames/frame_006.png",
      "size": "320x240",
      "waveform": {
       "mean": 0.7168,
@@ -351,7 +351,7 @@
    "stage": "6_self_improve",
    "verdict": "PASS",
    "cycles": 1,
-   "final": "/tmp/syscheck3/fixed.mp4",
+   "final": "/tmp/syscheck6/fixed.mp4",
    "improved": true,
    "learned": "cleared in 1 cycle(s)",
    "scores": [
@@ -386,12 +386,12 @@
     "note": "subtitle validity only — NOT lip-sync"
    },
    "probe": {
-    "path": "/tmp/syscheck3/clip.mp4",
+    "path": "/tmp/syscheck6/clip.mp4",
     "duration_sec": 4.0,
     "has_video": true,
     "has_audio": true,
     "raw": [
-     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck3/clip.mp4':",
+     "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/syscheck6/clip.mp4':",
      "  Metadata:",
      "    major_brand     : isom",
      "    minor_version   : 512",
@@ -443,7 +443,7 @@
    "paid_calls": 0,
    "note": "availability is decided by env keys; no key was set and none is needed to discover",
    "stage": "8_openmontage_preflight",
-   "elapsed_s": 0.55
+   "elapsed_s": 0.58
   },
   {
    "verdict": "PASS",
@@ -463,20 +463,96 @@
    "available": false,
    "reason": "URLError: <urlopen error [Errno 111] Connection refused>",
    "models": [],
-   "note": "wrapper is ready; the server itself is a factory-host service"
+   "original_source": {
+    "installed": true,
+    "head": "6a5705a",
+    "license": "MIT License",
+    "server_package": "@freellmapi/server 0.2.1",
+    "deps_installed": true,
+    "env_key_present": true
+   },
+   "doctor": "BLOCKED",
+   "blockers": [
+    {
+     "what": "better-sqlite3 (native SQLite driver required by server/src/db/index.ts on linux)",
+     "observed": "prebuild-install: unable to verify the first certificate; node-gyp fallback needs Node headers from nodejs.org; require() loads but the compiled bindings are absent -> BROKEN:Could not locate the bindings file. Tried:",
+     "recovery": "on a host with normal network: cd vendor/freellmapi && npm install  (or: docker compose up -d, per upstream docs/en/install/01-install.md)"
+    }
+   ],
+   "note": "wrapper is ready and the ORIGINAL upstream tree is inspected; a service that cannot start here is reported NOT VERIFIED with its exact cause, never as working"
   },
   {
    "verdict": "PASS",
    "strict": false,
    "assets": [
     {
-     "path": "AGENTS.md",
+     "path": "scripts/studio/autoactivate.py",
      "status": "OK",
      "owner": "arena",
      "volatile": false
     },
     {
-     "path": "scripts/studio/recover.py",
+     "path": "scripts/studio/bootstrap.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/code_mode.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/color_check.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/discover.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/freellmapi_ctl.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/graph.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/ignore_rules.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/integration.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/lipsync_check.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/media.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/memory.py",
      "status": "OK",
      "owner": "arena",
      "volatile": false
@@ -488,19 +564,109 @@
      "volatile": false
     },
     {
+     "path": "scripts/studio/merge_json.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/merge_settings.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/model_router.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/opencode_skills.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/openmontage.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/pipeline.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/recover.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/reverse_video.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/router.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/self_improve.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
      "path": "scripts/studio/skill_union.py",
      "status": "OK",
      "owner": "arena",
      "volatile": false
     },
     {
-     "path": "scripts/studio/autoactivate.py",
+     "path": "scripts/studio/spec_kit.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/subtitle_check.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "scripts/studio/system_check.py",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "AGENTS.md",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": ".gitignore",
      "status": "OK",
      "owner": "arena",
      "volatile": false
     },
     {
      "path": "COMPONENT_MANIFEST.json",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "TOOL_INTEGRATION.json",
      "status": "OK",
      "owner": "arena",
      "volatile": false
@@ -516,6 +682,42 @@
      "status": "OK",
      "owner": "arena",
      "volatile": true
+    },
+    {
+     "path": "transfer/apply.sh",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "transfer/verify.sh",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "transfer/bootstrap-in-factory.sh",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "vendor/fetch-openmontage.sh",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "vendor/fetch-freellmapi.sh",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
+    },
+    {
+     "path": "vendor/fetch-rtk.sh",
+     "status": "OK",
+     "owner": "arena",
+     "volatile": false
     }
    ],
    "attention_foreign": [],
@@ -525,17 +727,17 @@
   },
   {
    "verdict": "PASS",
-   "nodes": 43,
+   "nodes": 45,
    "stage": "11_graph_build",
-   "elapsed_s": 0.05
+   "elapsed_s": 0.42
   },
   {
    "stage": "12_code_mode_budget",
    "verdict": "PASS",
    "budget_tokens": 1500,
-   "raw_tokens_est": 2201,
+   "raw_tokens_est": 3124,
    "kept_tokens_est": 1316,
-   "token_savings_pct": 40.2,
+   "token_savings_pct": 57.9,
    "truncated": true,
    "still_valid_json": true
   }
@@ -553,9 +755,9 @@
   "stage": "12_code_mode_budget",
   "verdict": "PASS",
   "budget_tokens": 1500,
-  "raw_tokens_est": 2201,
+  "raw_tokens_est": 3124,
   "kept_tokens_est": 1316,
-  "token_savings_pct": 40.2,
+  "token_savings_pct": 57.9,
   "truncated": true,
   "still_valid_json": true
  },

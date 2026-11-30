@@ -134,6 +134,10 @@
 | 17 | `_worst()` читал `report["frames"]` (счётчик) как список → `TypeError` при фиксе | чтение измерений из `report["color"]["frames"]` + защита типов | 5 сценариев: clean/white/overexposed/broken-SRT/no-audio |
 | 18 | Отчёты с таймстемпами «пачкали» дерево при каждом прогоне тестов | детерминированные `INTEGRATION_REPORT.json` / `RECOVERY_REPORT.json` / `AUTOACTIVATE.json` | 3 последовательных прогона: `git status` чист |
 | 19 | `code_mode` не принимал абсолютный путь интерпретатора (`/usr/bin/python3` → BLOCKED) | allowlist проверяет basename пути | тест `test_execute_truncates_json_output_structurally` |
+| 20 | `recover.py` предлагал **неверный маршрут восстановления**: для внешних компонентов (rtk, freellmapi-server) шаг «transfer-патч» срабатывал раньше fetch-скрипта → инструкция `git apply --3way docs/studio-v7.patch`, которая не может восстановить бинарник/сервис | `is_external()`: kind ∈ {binary, service, git-clone, docker, upstream} или owner `external-upstream` или есть `fetch` → патч не предлагается, сначала fetch-скрипт | `recover.py --restore --only rtk` → `FETCH_AVAILABLE`, manual `bash vendor/fetch-rtk.sh`; тест `test_external_component_is_not_pointed_at_a_repo_patch` |
+| 21 | Поле `fetch` в манифесте писали в двух форматах (`vendor/fetch-openmontage.sh` и `bash vendor/fetch-rtk.sh`); `ROOT / fetch` для второго никогда не существовал → шаг 4 молча пропускался | `fetch_script()` нормализует оба формата (снимает `bash`/`sh`/`./`) | тест `test_fetch_field_is_normalized_from_both_forms`; 4 компонента → все скрипты существуют |
+| 22 | `install` как **строка** (upstream-однострочник `curl … \| sh`) попадал в `subprocess` как argv и в `" ".join(...)` → вывод «c u r l - f s S L …» (склейка по буквам) | `install_cmd()`: строка = документированная команда (не исполняется вслепую), список = argv; добавлено `install_upstream` | тест `test_install_string_is_never_argv_and_never_char_joined`; `--allow-install --only rtk` → `FETCHED_BUT_NOT_VERIFIED` + `why_not_verified: verify \`rtk gain\` still fails: not found: rtk` |
+| 23 | Список файлов постоянной памяти в `memory_unified.py register-all` был **захардкожен** → новые контроллеры не попадали в индекс (дрейф) | `default_paths()`: все `scripts/studio/*.py` + реестры, выводимо, `--paths` переопределяет | 13 → **39** зарегистрированных активов; `verify-assets --strict` PASS; реестр сам поймал правку `system_check.py` (MISMATCH) до повторной регистрации |
 
 ## 7. Ограничения соблюдены
 
@@ -142,16 +146,89 @@
 имитаций нет (каждый инструмент — оригинал; отсутствующее помечено NOT INSTALLED / NOT VERIFIED / BLOCKED) ·
 секреты не печатались и не коммитились · история не переписана, force-push не применялся.
 
+## 9. Второй круг проверки: реальные установки и их пределы (2026-11-30)
+
+Всё ниже выполнено **на самом деле**, а не по документации. Платных расходов: 0.
+
+### 9.1 OpenCode + официальная доставка скиллов — PASS
+* `npm install -g opencode-ai@1.19.6` (MIT) → `/usr/local/bin/opencode`, `opencode --version` → **1.19.6**.
+* Официальный CLI скиллов: `npx --yes skills@1.9.1 add dotslashsimran/simcraft --skill reverse-engineer-video -g -a opencode -y`
+  → `~/.agents/skills/reverse-engineer-video`; `skills ls -g` показывает `Agents: OpenCode  Source: dotslashsimran/simcraft`.
+  Без `-y` команда блокируется на интерактивном «Proceed?» — в неинтерактивной среде флаг обязателен.
+* **Происхождение сверено побайтово**: установленный `scripts/analyze.py` идентичен upstream-блобу `58224d1318`,
+  наша дельта точно равна `vendor/.../ARENA_PATCH.diff`; 10 файлов идентичны вендорной копии, единственное прочее
+  отличие — upstream-`.gitignore` (`.venv/`, `__pycache__/`), которого нет в вендорном снимке.
+* Контроллер: `python3 scripts/studio/opencode_skills.py status | list | ensure | drift`;
+  `ensure` для уже установленного скилла возвращает `action: NONE — already installed — not re-installed`.
+
+### 9.2 FreeLLMAPI (MIT) — оригинал установлен и реально запущен; сервер NOT VERIFIED
+* `git clone https://github.com/tashfeenahmed/freellmapi` → `vendor/freellmapi`, HEAD **6a5705a**, LICENSE = MIT,
+  `@freellmapi/server 0.2.1`, workspaces `shared, server, client, cli`, engines `node >=20.18.0 <25.0.0` (локально v22.22.3 → совместимо).
+* `npm install` → **548 пакетов**, rc=0. Локальный `.env` с сгенерированным 64-hex `ENCRYPTION_KEY`, права 0600,
+  файл в gitignore, значение **никогда не печатается** (контроллер дополнительно скрабит вывод регуляркой).
+* Реально исполнен код оригинала: upstream-адаптер `server/src/db/node-sqlite.ts` через tsx →
+  `UPSTREAM node:sqlite adapter OK -> {"name":"freellmapi-node-sqlite"}`; upstream-тест
+  `src/__tests__/db/node-sqlite.test.ts` → **4 passed / 26 skipped**.
+* Реальная попытка запуска сервера: `npm run dev -w server` → проверка `.env` прошла, затем
+  `[server] Failed to start: better-sqlite3 is not installed. Reinstall dependencies, or use Node.js 22.13+ on Android/Termux.`
+* **Причина доказана, а не предположена**: `npm install better-sqlite3@12.10.0` → `npm error code 1` в
+  `prebuild-install || node-gyp rebuild --release`; `prebuild-install` печатает `unable to verify the first certificate`
+  (хост готовых бинарников недоступен), `node-gyp` требует заголовки Node с nodejs.org (недоступен).
+  `require('better-sqlite3')` при этом **проходит** (JS-обёртка грузится), но скомпилированных bindings нет →
+  проверка в контроллере функциональная (`new Database(':memory:')` + insert/select), а не «по require».
+* Следствие честно записано: 16 upstream-тестов fallback-логики импортируют тот же модуль →
+  прогон здесь: 4 passed / 16 failed / 26 skipped, `MODULE_NOT_FOUND`.
+* Восстановление на обычном хосте: `cd vendor/freellmapi && npm install && npm run dev -w server`
+  (или `docker compose up -d` по upstream `docs/en/install/01-install.md`), затем
+  `python3 scripts/studio/model_router.py health` должен показать `available=true`.
+* Контроллер: `python3 scripts/studio/freellmapi_ctl.py status | doctor | start-hint`
+  (`doctor` → `BLOCKED` + точная причина + что здесь всё же работает). **Никакой имитации FreeLLMAPI не создано.**
+
+### 9.3 RTK (Apache-2.0) — исходники и лицензии в GitHub, бинарник NOT VERIFIED
+* Исходник клонируется: `vendor/rtk` (`bash vendor/fetch-rtk.sh`), HEAD `1c6fe07`, `Cargo.toml`: **rtk 0.49.0**,
+  edition 2024, `rust-version 1.91`, license **Apache-2.0**; INSTALL.md оригинала сохранён дословно как
+  `vendor/RTK_UPSTREAM_INSTALL.md` (410 строк) с указанием происхождения.
+* Проверка подлинности по upstream: **`rtk gain`**, а не `rtk --version` — одноимённый Rust Type Kit
+  (crates.io; в PyPI — Ryanteck LTD) отвечает на `--version`. Верификация компонента в манифесте исправлена на `rtk gain`.
+* Бинарник здесь не ставится: `install.sh` качает с `github.com/<repo>/releases/download/...`, что редиректит на
+  `release-assets.githubusercontent.com` (не разрешён → `gh api` ассета вернул 0 байт, curl exit 35);
+  маршрут из исходников требует cargo/rustc (отсутствуют). Статус — **NOT VERIFIED**, никогда не PASS.
+
+### 9.4 Состояние после второго круга
+* `integration.py` → **PARTIAL 9/13** (добавлен opencode как компонент), `reinstalls_performed: 0`,
+  freellmapi помечен `SOURCE INSTALLED — SERVICE BLOCKED (native dep; see blockers)` — не «INSTALL REQUIRED».
+* `recover.py --report` → missing: `rtk`, `freellmapi-server`; `freellmapi-source` и `opencode` — present, rc=0.
+* `COMPONENT_MANIFEST.json` → **16 компонентов**; `memory_unified.py register-all` → **39 активов**, `verify-assets --strict` PASS.
+* Тесты: **87/87 OK** (добавлены 11: контроллеры оригиналов, маршруты восстановления, нормализация `fetch`/`install`).
+* Совместный прогон `system_check.py`: 12 PASS / 2 NOT VERIFIED (lipsync — веса Whisper; freellmapi_health — native-драйвер),
+  token economy **3125 → 1316 (57.9 %)**, JSON остаётся валидным, `paid_spend: 0`.
+
 ## 8. Что сделать на factory-хосте (закроет оставшиеся NOT VERIFIED)
 
 ```bash
 cd youtube-content-factory
 bash transfer/bootstrap-in-factory.sh unified-content-factory-v8   # перенос слоя Arena+king
-bash transfer/verify.sh                                            # 15 проверок
-python3 scripts/studio/integration.py                              # 6 инструментов + Kimi-компоненты
+bash transfer/verify.sh                                            # 28 проверок (0 FAIL = можно коммитить)
+python3 scripts/studio/integration.py                              # 6 инструментов + Kimi-компоненты (13)
 python3 scripts/studio/recover.py --report                         # RTK / Memory Engine / HyperFrames / OpenCode
-bash vendor/fetch-openmontage.sh                                   # оригинал OpenMontage (если ещё нет)
-sudo apt install -y ffmpeg fonts-dejavu                            # ffprobe + шрифты закроют 5 падений upstream
-bin/start-freellmapi.sh && python3 scripts/studio/model_router.py health   # FreeLLMAPI → READY
+bash vendor/fetch-openmontage.sh                                   # оригинал OpenMontage, AGPL, pin 2e003e65 (если ещё нет)
+sudo apt install -y ffmpeg fonts-dejavu                            # ffprobe + шрифты закроют 5 падений upstream-тестов
+
+# FreeLLMAPI (оригинал, MIT): исходники + зависимости + локальный .env, затем сервер
+bash vendor/fetch-freellmapi.sh                                    # clone pin 6a5705a, npm install, .env (0600)
+cd vendor/freellmapi && npm install && npm run dev -w server       # native better-sqlite3 соберётся на обычном хосте
+cd - && python3 scripts/studio/freellmapi_ctl.py doctor            # PASS = сервер поднялся; BLOCKED = причина указана
+python3 scripts/studio/model_router.py health                      # должно быть available=true
+
+# RTK (оригинал, Apache-2.0): проверка подлинности — `rtk gain`, НЕ `rtk --version`
+bash vendor/fetch-rtk.sh                                           # исходники + версии/лицензия; не переустанавливает
+curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh   # или cargo install --git …/rtk rtk
+rtk gain                                                           # обязателен успешный вывод — иначе это чужой rtk
+
+python3 scripts/studio/opencode_skills.py status                   # OpenCode + официальная доставка скиллов
 python3 scripts/studio/system_check.py --brief                     # совместный прогон на реальном медиа
+python3 scripts/studio/memory_unified.py register-all              # ПОСЛЕДНИМ: обновить индексы постоянной памяти
 ```
+
+Порядок важен: `register-all` и `system_check.py` запускаются последними, иначе реестр активов
+справедливо покажет MISMATCH на только что изменённых файлах (это не дефект, а защита от дрейфа).

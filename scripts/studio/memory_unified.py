@@ -95,10 +95,33 @@ def _own_entries() -> list[dict]:
     p = ROOT / "ASSETS.arena.json"
     return json.loads(p.read_text(encoding="utf-8")).get("assets", []) if p.exists() else []
 
+STUDIO_DIR = "scripts/studio"
+REGISTRY_FILES = [
+    "AGENTS.md", ".gitignore",
+    "COMPONENT_MANIFEST.json", "TOOL_INTEGRATION.json", "SKILL_UNION.json", "AUTOACTIVATE.json",
+    "transfer/apply.sh", "transfer/verify.sh", "transfer/bootstrap-in-factory.sh",
+    "vendor/fetch-openmontage.sh", "vendor/fetch-freellmapi.sh", "vendor/fetch-rtk.sh",
+]
+
+
+def default_paths() -> list[str]:
+    """Every studio module + the registries that recovery depends on.
+
+    Derived, not hardcoded: a new controller (e.g. freellmapi_ctl.py) is covered the moment it is
+    added, so the permanent-memory index cannot silently drift behind the code.
+    """
+    mods = sorted(str(f.relative_to(ROOT)) for f in (ROOT / STUDIO_DIR).glob("*.py"))
+    seen, out = set(), []
+    for rel in mods + REGISTRY_FILES:
+        if rel not in seen and (ROOT / rel).exists():
+            seen.add(rel); out.append(rel)
+    return out
+
+
 def register_all(paths: list[str]) -> dict:
     """Register studio-owned files (SHA-256) so recovery can verify them without reinstall."""
     own = ROOT / "ASSETS.arena.json"
-    data = {"version": "8.1.0", "assets": []}
+    data = {"version": "8.2.0", "assets": [], "selection": "derived: all scripts/studio/*.py + registries"}
     for rel in paths:
         p = ROOT / rel
         if p.exists():
@@ -126,12 +149,7 @@ def main() -> int:
     elif args.cmd == "verify-assets":
         print(json.dumps(verify_assets(args.strict), ensure_ascii=False, indent=2))
     elif args.cmd == "register-all":
-        pats = [x for x in args.paths.split(",") if x.strip()] or [
-            "AGENTS.md", "scripts/studio/recover.py", "scripts/studio/memory_unified.py",
-            "scripts/studio/skill_union.py", "scripts/studio/autoactivate.py",
-            "scripts/studio/integration.py", "scripts/studio/openmontage.py",
-            "scripts/studio/code_mode.py", "scripts/studio/system_check.py",
-            "COMPONENT_MANIFEST.json", "TOOL_INTEGRATION.json", "SKILL_UNION.json", "AUTOACTIVATE.json"]
+        pats = [x for x in args.paths.split(",") if x.strip()] or default_paths()
         print(json.dumps(register_all(pats), ensure_ascii=False, indent=2))
     else:
         print(json.dumps({"scope": args.value, "dir": f"memory/{args.value}/",

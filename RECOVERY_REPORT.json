@@ -3,8 +3,8 @@
   "deterministic": true,
   "mode": "report",
   "summary": {
-    "present": 12,
-    "missing": 3
+    "present": 14,
+    "missing": 2
   },
   "components": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "id": "rtk",
-      "owner": "kimi",
+      "owner": "external-upstream",
       "present": false,
       "verify_rc": 127,
       "verify_out": "not found: rtk"
@@ -65,7 +65,7 @@
     },
     {
       "id": "freellmapi-server",
-      "owner": "kimi",
+      "owner": "external-upstream",
       "present": false,
       "verify_rc": 1,
       "verify_out": ""
@@ -73,9 +73,9 @@
     {
       "id": "opencode",
       "owner": "kimi",
-      "present": false,
-      "verify_rc": 127,
-      "verify_out": "not found: opencode"
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": "1.19.6"
     },
     {
       "id": "memory-engine",
@@ -108,6 +108,13 @@
     {
       "id": "integration-registry",
       "owner": "arena",
+      "present": true,
+      "verify_rc": 0,
+      "verify_out": ""
+    },
+    {
+      "id": "freellmapi-source",
+      "owner": "external-upstream",
       "present": true,
       "verify_rc": 0,
       "verify_out": ""

@@ -58,7 +58,7 @@ class IntegrationCheckTests(unittest.TestCase):
         self.assertEqual(rep["summary"]["present"] + len(rep["summary"]["missing"]), rep["summary"]["total"])
         self.assertIn(rep["verdict"], ("PASS", "PARTIAL"))
         for tid, v in rep["tools"].items():
-            self.assertIn(v["action"], ("NONE (present — not reinstalled)", "INSTALL REQUIRED", "UPGRADE OPTIONAL"))
+            self.assertIn(v["action"], integration.ALL_ACTIONS)   # derived, so the test cannot drift
         # nothing claimed present without evidence
         for tid, v in {**rep["tools"], **rep["kimi_components"]}.items():
             self.assertTrue(v.get("evidence"), f"{tid} has no evidence")
@@ -176,3 +176,130 @@ class SelfImproveEngineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpstreamSourceControllerTests(unittest.TestCase):
+    """The originals are fetched, inspected and reported — never reimplemented, never assumed working."""
+
+    def test_freellmapi_registry_records_the_real_blocker(self):
+        f = {t["id"]: t for t in REG["tools"]}["freellmapi"]
+        blob = json.dumps(f, ensure_ascii=False)
+        self.assertEqual(f["license"], "MIT")
+        self.assertIn("better-sqlite3", blob)
+        self.assertIn("NOT VERIFIED", f["status"])
+        self.assertNotIn("PASS", f["status"].split(".")[0])          # no false PASS anywhere in the verdict
+        self.assertEqual(f.get("paid_spend"), 0)
+        self.assertTrue(f.get("no_provider_keys_added"))
+        self.assertTrue(any("node-sqlite" in v for v in f["verified"]), "the adapter we really ran must be recorded")
+
+    def test_freellmapi_ctl_never_prints_key_material(self):
+        import freellmapi_ctl as fc
+        st = fc.status()
+        self.assertIn(st["verdict"], {"PASS", "INSTALLED BUT SERVER NOT RUNNING", "NOT INSTALLED"})
+        if st["verdict"] != "NOT INSTALLED":
+            self.assertEqual(st["license"], "MIT License")
+            self.assertEqual(st["env_file"]["value_printed"], False)
+            self.assertGreaterEqual(st["env_file"]["encryption_key_length"], 32)
+        text = json.dumps(st) + json.dumps(fc.doctor())
+        import re
+        self.assertFalse(re.search(r"\b[0-9a-f]{64}\b", text), "a 64-hex key must never reach the report")
+        self.assertFalse(re.search(r"sk-[A-Za-z0-9]{20,}", text))
+
+    def test_freellmapi_native_probe_is_functional_not_just_require(self):
+        """require('better-sqlite3') succeeds even with no compiled bindings; the probe must not."""
+        import freellmapi_ctl as fc
+        probe = fc._native_sqlite()
+        self.assertIn(probe["state"], {"OK", "BLOCKED"})
+        if probe["state"] == "BLOCKED":
+            self.assertIn("bindings", probe["detail"].lower())
+
+    def test_rtk_recorded_as_not_verified_with_its_exact_cause(self):
+        r = {c["id"]: c for c in REG["pre_existing_kimi_components"]}["rtk"]
+        self.assertEqual(r["license"], "Apache-2.0")
+        self.assertEqual(r["identity_check"], "rtk gain")
+        self.assertIn("NOT VERIFIED", r["status"])
+        self.assertIn("release-assets.githubusercontent.com", r["status"])
+        self.assertIn("cargo", r["status"])
+        self.assertIn("Rust Type Kit", r["warning"])                # the wrong same-named package
+        self.assertTrue((ROOT / "vendor" / "RTK_UPSTREAM_INSTALL.md").exists())
+        self.assertTrue((ROOT / "vendor" / "fetch-rtk.sh").exists())
+
+    def test_fetch_scripts_refuse_to_reinstall_and_are_tracked(self):
+        for name in ("vendor/fetch-rtk.sh", "vendor/fetch-freellmapi.sh"):
+            body = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(script=name):
+                self.assertIn("set -euo pipefail", body)
+                self.assertTrue("NOT re-installed" in body or "NOT re-cloned" in body,
+                                "the no-reinstall guarantee must be explicit")
+                rc = subprocess.run(["git", "check-ignore", "-q", name], cwd=str(ROOT)).returncode
+                self.assertEqual(rc, 1, f"{name} must be tracked in GitHub, not ignored")
+
+    def test_opencode_installed_and_skill_route_proven(self):
+        oc = {c["id"]: c for c in REG["pre_existing_kimi_components"]}.get("opencode")
+        self.assertIsNotNone(oc, "OpenCode was requested in V8.1 and must be registered")
+        self.assertEqual(oc["license"], "MIT")
+        self.assertIn("INSTALLED AND TESTED", oc["status"])
+        self.assertIn("58224d1318", oc["status"])                    # upstream blob the delta was compared to
+        self.assertIn("-y", oc["status"])                            # non-interactive flag really needed
+
+    def test_opencode_skills_controller_reports_no_reinstall(self):
+        import opencode_skills as oc
+        st = oc.status()
+        self.assertEqual(st["opencode"]["source"], "npm opencode-ai (MIT)")
+        self.assertIn("skills", st["skills_cli"]["official_command"])
+        res = oc.ensure()
+        if res["action"] == "NONE":
+            self.assertIn("not re-installed", res["reason"])
+        dr = oc.drift()
+        if dr["verdict"] == "PASS":
+            self.assertGreaterEqual(dr["identical"], 1)
+            self.assertIn("analyze.py", " ".join(dr["differing"]))    # the documented ARENA_PATCH.diff file
+
+
+class RecoveryRouteTests(unittest.TestCase):
+    """Defects 20-22: wrong recovery route, string argv, character-wise join."""
+
+    def _comp(self, cid):
+        data = json.loads((ROOT / "COMPONENT_MANIFEST.json").read_text(encoding="utf-8"))
+        return next(c for c in data["components"] if c["id"] == cid)
+
+    def test_fetch_field_is_normalized_from_both_forms(self):
+        self.assertEqual(recover.fetch_script({"fetch": "bash vendor/fetch-rtk.sh"}), "vendor/fetch-rtk.sh")
+        self.assertEqual(recover.fetch_script({"fetch": "vendor/fetch-openmontage.sh"}), "vendor/fetch-openmontage.sh")
+        self.assertIsNone(recover.fetch_script({}))
+        for cid in ("rtk", "freellmapi-source", "freellmapi-server", "openmontage"):
+            with self.subTest(component=cid):
+                fs = recover.fetch_script(self._comp(cid))
+                self.assertTrue(fs and (ROOT / fs).exists(), f"{cid}: fetch script must exist at {fs}")
+
+    def test_install_string_is_never_argv_and_never_char_joined(self):
+        argv, manual = recover.install_cmd({"install": "curl -fsSL https://example/x | sh"})
+        self.assertIsNone(argv, "a documented shell string must not be executed as argv")
+        self.assertEqual(manual, "curl -fsSL https://example/x | sh")
+        self.assertNotIn("c u r l", manual)
+        argv2, manual2 = recover.install_cmd({"install": ["bash", "vendor/fetch-rtk.sh"]})
+        self.assertEqual(argv2, ["bash", "vendor/fetch-rtk.sh"])
+        self.assertEqual(manual2, "bash vendor/fetch-rtk.sh")
+        self.assertEqual(recover.install_cmd({}), (None, ""))
+        # install_upstream (documented only) is still surfaced to the owner
+        _, m3 = recover.install_cmd({"install_upstream": "cargo install --git https://github.com/rtk-ai/rtk rtk"})
+        self.assertIn("cargo install", m3)
+
+    def test_external_component_is_not_pointed_at_a_repo_patch(self):
+        self.assertTrue(recover.is_external(self._comp("rtk")))
+        self.assertTrue(recover.is_external(self._comp("freellmapi-server")))
+        r = recover.restore(self._comp("rtk"), allow_install=False)
+        self.assertNotEqual(r["action"], "PATCH_AVAILABLE",
+                            "a repo patch cannot restore an upstream binary; that instruction would be wrong")
+        self.assertEqual(r["action"], "FETCH_AVAILABLE")
+        self.assertEqual(r["manual"], "bash vendor/fetch-rtk.sh")
+        self.assertIn("rtk gain", json.dumps(r, ensure_ascii=False))
+
+    def test_restore_summary_counts_honestly(self):
+        rows = [recover.restore(self._comp(c), allow_install=False)
+                for c in ("opencode", "freellmapi-source", "rtk", "mcp-authorizations")]
+        actions = {r["id"]: r["action"] for r in rows}
+        self.assertEqual(actions["opencode"], "NONE")                 # present -> never reinstalled
+        self.assertEqual(actions["freellmapi-source"], "NONE")
+        self.assertEqual(actions["rtk"], "FETCH_AVAILABLE")
+        self.assertEqual(actions["mcp-authorizations"], "SKIPPED")    # auth is never touched

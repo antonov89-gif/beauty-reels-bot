@@ -132,10 +132,21 @@ def run(workdir: str = "", budget: int = 1500) -> dict:
     stages.append(stage("8_openmontage_preflight", openmontage.preflight, timeout=240))
     stages.append(stage("8b_openmontage_bridge", openmontage.bridge))
     h = model_router.health(timeout=3)
+    import freellmapi_ctl as fc
+    fsrc, fdoc = fc.status(), fc.doctor()
     stages.append({"stage": "9_freellmapi_health", "verdict": "PASS" if h.get("available") else "NOT VERIFIED",
                    "available": h.get("available"), "reason": h.get("reason"),
                    "models": (h.get("models") or [])[:8],
-                   "note": "wrapper is ready; the server itself is a factory-host service"})
+                   "original_source": {"installed": fsrc.get("verdict") != "NOT INSTALLED",
+                                       "head": fsrc.get("head"), "license": fsrc.get("license"),
+                                       "server_package": fsrc.get("server_package"),
+                                       "deps_installed": fsrc.get("deps_installed"),
+                                       "env_key_present": fsrc.get("env_file", {}).get("encryption_key_present")},
+                   "doctor": fdoc.get("verdict"),
+                   "blockers": [{"what": b["what"], "observed": b["observed"], "recovery": b["recovery"]}
+                                for b in fdoc.get("blockers", [])],
+                   "note": ("wrapper is ready and the ORIGINAL upstream tree is inspected; a service that cannot "
+                            "start here is reported NOT VERIFIED with its exact cause, never as working")})
     stages.append(stage("10_assets_verify", memory_unified.verify_assets))
     stages.append(stage("11_graph_build", lambda: {"verdict": "PASS",
                                                    "nodes": len(graph_mod.build().get("nodes", []))}))

@@ -1,41 +1,48 @@
 {
-  "version": "6.0.0",
-  "updated": "2026-11-30",
-  "history": [
-    {
-      "date": "2026-11-30",
-      "item": "MASTER STUDIO V6.0 studio layer",
-      "checks": "registries valid JSON, router routing, graph secret-exclusion, pipeline gates, SRT lipsync check, PPM color check, memory roundtrip, no-secrets scan",
-      "result": "see tests/test_studio.py output",
-      "paid_spend": 0
-    },
-    {
-      "date": "2026-11-30",
-      "item": "MASTER STUDIO V7.0 real implementation",
-      "checks": "26 unittest PASS incl. 12 negative; real ffmpeg probe/frames; color gray PASS/white FAIL; self-improve PASS/FAIL; lipsync NOT VERIFIED (HF blocked); graphify+context-mode CLI tested",
-      "result": "see TOOL_STATUS.json",
-      "paid_spend": 0
-    },
-    {
-      "date": "2026-11-30",
-      "item": "AI CONTENT FACTORY V8.0 unified",
-      "checks": "35 unittest PASS (26 V7 + 9 V8); simcraft breakdown PASS; specify init PASS; SHA verify PASS; router NOT VERIFIED honest",
-      "result": "see TOOL_STATUS.json",
-      "paid_spend": 0
-    },
-    {
-      "date": "2026-11-30",
-      "item": "UNIFIED CONTENT FACTORY V8.0 — KIMI BASE transfer",
-      "checks": "48 unittest PASS (deterministic); simulated Kimi factory via local package AND codeload bootstrap: apply rc=0, 48/48 OK; verify.sh 15 PASS/0 FAIL; idempotent; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skills preserved; secret scan clean",
-      "result": "TRANSFER MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
-      "paid_spend": 0
-    },
-    {
-      "date": "2026-11-30",
-      "item": "V8.2 six-tool integration (Spec Kit, Graphify, Reverse Engineer Video, OpenMontage, Code Mode, FreeLLMAPI)",
-      "checks": "76 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities) and contracts 1508/5/11; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; factory simulation (bootstrap route) apply rc=0, 71 tests OK with 5 honest skips, verify.sh 19/19, Kimi-owned byte-intact, 0 deletions, 0 reinstalls; real git check-ignore proof for AGPL tree/backups/logs; secret scan clean",
-      "result": "INTEGRATED AND TESTED (factory-only components remain NOT VERIFIED: repo 403)",
-      "paid_spend": 0
-    }
-  ]
+ "version": "6.0.0",
+ "updated": "2026-11-30",
+ "history": [
+  {
+   "date": "2026-11-30",
+   "item": "MASTER STUDIO V6.0 studio layer",
+   "checks": "registries valid JSON, router routing, graph secret-exclusion, pipeline gates, SRT lipsync check, PPM color check, memory roundtrip, no-secrets scan",
+   "result": "see tests/test_studio.py output",
+   "paid_spend": 0
+  },
+  {
+   "date": "2026-11-30",
+   "item": "MASTER STUDIO V7.0 real implementation",
+   "checks": "26 unittest PASS incl. 12 negative; real ffmpeg probe/frames; color gray PASS/white FAIL; self-improve PASS/FAIL; lipsync NOT VERIFIED (HF blocked); graphify+context-mode CLI tested",
+   "result": "see TOOL_STATUS.json",
+   "paid_spend": 0
+  },
+  {
+   "date": "2026-11-30",
+   "item": "AI CONTENT FACTORY V8.0 unified",
+   "checks": "35 unittest PASS (26 V7 + 9 V8); simcraft breakdown PASS; specify init PASS; SHA verify PASS; router NOT VERIFIED honest",
+   "result": "see TOOL_STATUS.json",
+   "paid_spend": 0
+  },
+  {
+   "date": "2026-11-30",
+   "item": "UNIFIED CONTENT FACTORY V8.0 — KIMI BASE transfer",
+   "checks": "48 unittest PASS (deterministic); simulated Kimi factory via local package AND codeload bootstrap: apply rc=0, 48/48 OK; verify.sh 15 PASS/0 FAIL; idempotent; ASSETS/settings/.mcp/AGENTS/video bytes intact; foreign skills preserved; secret scan clean",
+   "result": "TRANSFER MECHANISM VERIFIED — real factory contents NOT VERIFIED (403)",
+   "paid_spend": 0
+  },
+  {
+   "date": "2026-11-30",
+   "item": "V8.2 six-tool integration (Spec Kit, Graphify, Reverse Engineer Video, OpenMontage, Code Mode, FreeLLMAPI)",
+   "checks": "76 unittest PASS; upstream OpenMontage preflight PASS (27 capabilities) and contracts 1508/5/11; joint system_check 13 PASS/2 NOT VERIFIED/0 FAIL; factory simulation (bootstrap route) apply rc=0, 71 tests OK with 5 honest skips, verify.sh 19/19, Kimi-owned byte-intact, 0 deletions, 0 reinstalls; real git check-ignore proof for AGPL tree/backups/logs; secret scan clean",
+   "result": "INTEGRATED AND TESTED (factory-only components remain NOT VERIFIED: repo 403)",
+   "paid_spend": 0
+  },
+  {
+   "date": "2026-11-30",
+   "item": "V8.2 second round: real installs (OpenCode, skills CLI, FreeLLMAPI source, RTK source) + recovery fixes",
+   "checks": "joint system_check on real media: 13 PASS / 2 NOT VERIFIED (lipsync = Whisper weights, freellmapi_health = native driver), FAIL 0; negative control still FAILs on a broken SRT; quality preserved 75 -> 100, highlight_pct 14.1 -> 0.0; token economy 3124 -> 1316 est tokens (57.9%), JSON stays valid; 87/87 unit tests; transfer/verify.sh 28 PASS / 0 FAIL; 0 reinstalls; 0 deletions; no key material in tracked files (.env gitignored, value never printed)",
+   "result": "SYSTEM_CHECK.json verdict PASS, paid_spend 0",
+   "paid_spend": 0
+  }
+ ]
 }

@@ -85,3 +85,22 @@ Rules added in V8.2 (binding for every agent and session):
    measured defect, re-checks, and rolls back if the score drops; an unfixable critical defect blocks PASS.
 7. **No repeated work**: `ASSETS.json` + `ASSETS.arena.json` pin SHA-256 of studio artifacts, so drift is
    detected instead of re-derived; `memory/` scopes (global / channels / projects) hold accumulated knowledge.
+8. **A functional probe, not an import**: `require('better-sqlite3')` succeeds with no compiled bindings, so
+   availability is proven by doing the work (`new Database(':memory:')` + insert/select; `rtk gain`, not
+   `rtk --version`; `specify --help`, `graphify --help`, a real clip through the pipeline). A module that loads
+   but cannot run is `BLOCKED` with the exact cause — never "present".
+9. **Upstream identity before install**: the same name can be a different project (`rtk` on crates.io/PyPI is
+   Rust Type Kit / Ryanteck LTD, NOT `rtk-ai/rtk`; OpenMontage has 8+ look-alikes). Verify owner/repo, license,
+   pinned commit, then install once. Official delivery routes are preferred over hand-copied files
+   (`npx skills add dotslashsimran/simcraft --skill reverse-engineer-video -g -a opencode -y`).
+10. **Recovery must name a route that can actually work**: an upstream binary/service/tree is restored by its
+    pinned fetch script (`vendor/fetch-*.sh`), not by a repo patch; a documented shell one-liner is reported,
+    never executed blindly as argv. `register-all` and `system_check.py` run LAST, after every edit.
+
+### Controllers added with real installs (2026-11-30)
+
+| Command | What it proves |
+|---|---|
+| `scripts/studio/freellmapi_ctl.py status \| doctor \| start-hint` | original FreeLLMAPI tree (MIT, pin `6a5705a`), deps, local `.env` key present but never printed, native-driver state, server health, exact blocker + recovery |
+| `scripts/studio/opencode_skills.py status \| list \| ensure \| drift` | OpenCode 1.19.6 (MIT), official `skills` CLI route, installed-vs-vendor byte drift, `ensure` never re-installs |
+| `vendor/fetch-rtk.sh` · `vendor/fetch-freellmapi.sh` | pinned upstream fetch, license/version printed, refuses to reinstall what already verifies |

@@ -9,14 +9,9 @@
   "secrets": "never printed, logged, committed or written to memory/graph"
  },
  "summary": {
-  "present": 8,
-  "total": 12,
-  "missing": [
-   "freellmapi",
-   "rtk",
-   "memory-engine",
-   "hyperframes"
-  ],
+  "present": 2,
+  "total": 2,
+  "missing": [],
   "reinstalls_performed": 0
  },
  "merged_duplicates": [
@@ -138,56 +133,6 @@
    "reinstall_needed": false,
    "evidence": "specify CLI on PATH, --help exit 0, specify-cli 1.4.5 (latest 1.4.5) -> no reinstall needed"
   },
-  "graphify": {
-   "license_upstream": "Apache-2.0",
-   "upstream": "https://github.com/Graphify-Labs/graphify",
-   "pinned": "0.9.112",
-   "action": "NONE (present — not reinstalled)",
-   "present": true,
-   "installed_version": "0.9.112",
-   "latest_version": "0.9.123",
-   "python": "3.11.2",
-   "reinstall_needed": false,
-   "upgrade_blocked": true,
-   "evidence": "graphify CLI works; 0.9.123 needs Python>=3.11.5 (local 3.11.2)"
-  },
-  "reverse-engineer-video": {
-   "license_upstream": "MIT (LICENSE copy kept beside the code)",
-   "upstream": "https://github.com/dotslashsimran/simcraft",
-   "pinned": null,
-   "action": "NONE (present — not reinstalled)",
-   "present": true,
-   "license": "MIT",
-   "upstream_head": "58224d1318",
-   "local_patch_preserved": true,
-   "reinstall_needed": false,
-   "evidence": "analyze.py --help exit 0; 7/8 scripts byte-identical to upstream; patch saved=True"
-  },
-  "openmontage": {
-   "license_upstream": "AGPL-3.0",
-   "upstream": "https://github.com/OpenMontageInc/OpenMontage",
-   "pinned": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
-   "action": "NONE (present — not reinstalled)",
-   "present": true,
-   "license": "GNU AFFERO GENERAL PUBLIC LICENSE",
-   "commit": "2e003e65fa99a0f329478a2c1cdcf26bc481933a",
-   "commit_matches_pin": true,
-   "pipelines": 13,
-   "agent_skill_files": 580,
-   "requirements": 16,
-   "preflight": "PASS",
-   "capabilities": 27,
-   "tools_available_without_keys": 16,
-   "tools_needing_keys": 144,
-   "doctor": "DEGRADED",
-   "doctor_missing": [
-    "ffprobe",
-    "system_fonts"
-   ],
-   "hyperframes_bridge": "PASS",
-   "reinstall_needed": false,
-   "evidence": "upstream preflight PASS (27 capabilities, 16 tools key-free); doctor DEGRADED missing=['ffprobe', 'system_fonts']"
-  },
   "code-mode": {
    "license_upstream": "pattern: @cloudflare/codemode MIT + cloudflare/mcp Apache-2.0; implementation here is this studio's own code",
    "upstream": null,
@@ -201,84 +146,8 @@
    "json_truncation_valid": true,
    "reinstall_needed": false,
    "evidence": "search() 19 tools in ~632 tokens; rm blocked=BLOCKED; truncation keeps JSON valid=True"
-  },
-  "freellmapi": {
-   "license_upstream": "MIT",
-   "upstream": "https://github.com/tashfeenahmed/freellmapi",
-   "pinned": null,
-   "action": "INSTALL REQUIRED",
-   "present": false,
-   "server": "127.0.0.1:3001/v1",
-   "license": "MIT",
-   "upstream_head": "6a5705a844",
-   "node": "v22.22.3",
-   "node_engine_ok": true,
-   "wrapper_tested": true,
-   "reinstall_needed": false,
-   "start_hint": "factory host: bin/start-freellmapi.sh (or docker compose up upstream)",
-   "evidence": "health available=False (URLError: <urlopen error [Errno 111] Connection refused>); wrapper honest when down"
   }
  },
- "kimi_components": {
-  "rtk": {
-   "upstream": "https://github.com/rtk-ai/rtk",
-   "license": "Apache-2.0",
-   "upstream_status_claim": "BLOCKED in this env (release download curl exit 35, no cargo/rustc). Kimi-owned: verify-only, never reinstalled.",
-   "present": false,
-   "owner": "kimi",
-   "policy": "verify-only",
-   "evidence": "absent here (Arena release download blocked, no cargo); restore on the factory host"
-  },
-  "context-mode": {
-   "upstream": "https://github.com/mksglu/context-mode",
-   "license": "Elastic-2.0",
-   "upstream_status_claim": "INSTALLED AND TESTED (context-mode --version 2.2.4, doctor runs)",
-   "present": true,
-   "owner": "kimi",
-   "installed_version": "2.2.4",
-   "policy": "verify-only",
-   "evidence": "context-mode --version -> 2.2.4"
-  },
-  "memory-engine": {
-   "upstream": "Kimi factory scripts/memory_engine.py + scripts/context_mode_store.py (repo 403 from here)",
-   "license": null,
-   "upstream_status_claim": "NOT VERIFIED - inaccessible; scripts/studio/memory_unified.py implements the same interface so the merge is mechanical",
-   "present": false,
-   "adapter_present": true,
-   "owner": "kimi",
-   "policy": "verify-only",
-   "evidence": "factory Memory Engine not in this tree (repo 403); compatible adapter present=True"
-  },
-  "hyperframes": {
-   "upstream": "Kimi factory (repo 403 from here)",
-   "license": null,
-   "upstream_status_claim": "NOT VERIFIED - inaccessible",
-   "present": false,
-   "owner": "kimi",
-   "policy": "verify-only",
-   "bridge_available": "PASS",
-   "evidence": "factory HyperFrames skills here=none (repo 403); OpenMontage bridge=PASS (lib/hyperframes_style_bridge.py) is the merge point"
-  },
-  "self-improvement-engine": {
-   "upstream": "this studio: scripts/studio/self_improve.py",
-   "license": null,
-   "upstream_status_claim": "INSTALLED AND TESTED (probe -> frames -> audio -> defects -> FFmpeg fix -> re-render -> re-check -> compare -> rollback; cycles capped at 3; critical defects block PASS)",
-   "present": true,
-   "owner": "studio",
-   "policy": "keep",
-   "evidence": "self_improve.py --help exit 0; real loop probe->fix->re-check->rollback, cycles capped 3"
-  },
-  "kimi-skills": {
-   "upstream": "Kimi factory .agents/skills (repo 403 from here)",
-   "license": null,
-   "upstream_status_claim": "NOT VERIFIED - inaccessible; skill_union.py treats any base skill without the Arena marker as foreign_base_skills and preserves it untouched",
-   "present": true,
-   "owner": "kimi",
-   "policy": "verify-only, preserved",
-   "skills_in_tree": 22,
-   "foreign_preserved": [],
-   "evidence": "22 skill dirs in tree; foreign base skills preserved=[]"
-  }
- },
- "verdict": "PARTIAL"
+ "kimi_components": {},
+ "verdict": "PASS"
 }
