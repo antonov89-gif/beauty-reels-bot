@@ -52,6 +52,7 @@ def main():
     restore=sub.add_parser('restore');restore.add_argument('--job',required=True);restore.add_argument('--kind',choices=['base','models'],required=True);restore.add_argument('--target',required=True);restore.add_argument('--allow-download',action='store_true')
     speech=sub.add_parser('speech');speech.add_argument('--job',required=True);speech.add_argument('--kokoro-model',required=True);speech.add_argument('--voice-bin',required=True);speech.add_argument('--whisper-model',required=True)
     director=sub.add_parser('scene-director');director.add_argument('--job',required=True);director.add_argument('--spec',required=True)
+    render_scene=sub.add_parser('scene-render');render_scene.add_argument('--job',required=True);render_scene.add_argument('--scene',required=True);render_scene.add_argument('--blender',required=True);render_scene.add_argument('--ffmpeg',required=True);render_scene.add_argument('--ffprobe',required=True)
     assemble=sub.add_parser('scene-assemble');assemble.add_argument('--job',required=True);assemble.add_argument('--clips',required=True);assemble.add_argument('--openmontage',required=True);assemble.add_argument('--ffmpeg',required=True);assemble.add_argument('--ffprobe',required=True)
     blender=sub.add_parser('blender-scene');blender.add_argument('--job',required=True);blender.add_argument('--blender',required=True);blender.add_argument('--ffmpeg',required=True);blender.add_argument('--ffprobe',required=True);blender.add_argument('--width',type=int,default=360);blender.add_argument('--height',type=int,default=640);blender.add_argument('--fps',type=int,default=24);blender.add_argument('--frames',type=int,default=24)
     a=sub.add_parser('analyze');a.add_argument('--job',required=True);a.add_argument('--reverse-script',required=True);a.add_argument('--ffmpeg',required=True)
@@ -146,6 +147,10 @@ def main():
                 if out.exists() or out.is_symlink():raise ValueError('untracked scene plan exists')
                 atomic_new(out,plan);state['stages']['scene_plan']={'status':'PARTIAL','artifact':out.name,'sha256':digest(out),'scope':'selection and validation only; no assembly'};put(job/'state.json',state)
                 print(json.dumps({'status':'PARTIAL','scene_plan':'CREATED','plan':plan},indent=2));return 0
+            if args.command=='scene-render':
+                from blender_asset_stage import run as render_trusted_asset
+                result=render_trusted_asset(job,state,lambda:put(job/'state.json',state),args.scene,args.blender,args.ffmpeg,args.ffprobe)
+                print(json.dumps(result,indent=2));return 0
             if args.command=='scene-assemble':
                 from sequence_assembly import run as assemble_scenes
                 result=assemble_scenes(job,state,lambda:put(job/'state.json',state),args.clips,args.openmontage,args.ffmpeg,args.ffprobe)
