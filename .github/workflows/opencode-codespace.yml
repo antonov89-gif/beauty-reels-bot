@@ -333,7 +333,7 @@ jobs:
           set -euo pipefail
           [ "$STATE" = Available ] || { echo '::error::Codespace not running'; exit 1; }
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
-          output="$(tar czf - scripts/opencode-guardian.sh scripts/opencode-guardian-safe.py scripts/install-opencode-guardian.py | timeout 90 gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; D=$(mktemp -d /tmp/oc-guardian.XXXXXX); trap '''rm -rf "$D"''' EXIT; tar xzf - -C "$D"; python3 "$D/scripts/opencode-guardian-safe.py" --check >/dev/null; python3 "$D/scripts/install-opencode-guardian.py" "$D/scripts/opencode-guardian.sh"')"
+          output="$(tar czf - scripts/opencode-guardian.sh scripts/opencode-guardian-safe.py scripts/install-opencode-guardian.py | timeout 90 gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; D=$(mktemp -d /tmp/oc-guardian.XXXXXX); trap "rm -rf $D" EXIT; tar xzf - -C "$D"; python3 "$D/scripts/opencode-guardian-safe.py" --check >/dev/null; python3 "$D/scripts/install-opencode-guardian.py" "$D/scripts/opencode-guardian.sh"')"
           report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_]+=[A-Za-z0-9_-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
