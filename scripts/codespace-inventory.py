@@ -3,7 +3,7 @@
 import os, re, shutil, time, subprocess, json, sqlite3, urllib.parse
 from collections import Counter
 from pathlib import Path
-home=os.path.expanduser('~'); roots=[('/workspaces','workspace'),(home,'home')]
+home=os.path.expanduser('~'); roots=[('/workspaces','workspace'),(home,'home'),('/opt','opt'),('/usr/local','local'),('/tmp','tmp'),('/mnt','mnt')]
 exclude={'.git','.ssh','.gnupg','.aws','.azure','.kube','.npm','.cache','.local/share/Trash','proc','sys','dev','node_modules','.venv','venv','__pycache__'}
 needles={'freellmapi':('freellmapi','free-llm-api'),'openmontage':('openmontage',),'hyperframes':('hyperframes',),'codemode':('code-mode','codemode'),'speckit':('spec-kit','speckit'),'graphify':('graphify',),'antigravity':('antigravity',),'skill':('skills','skill'),'agents':('agents','agent'),'mcp':('mcp',)}
 counts=Counter(); free_trees=[]; git_trees=[]; seen=0; deadline=time.monotonic()+30; truncated=False
@@ -56,7 +56,7 @@ if len(free_trees)==1:
     except Exception:print('freeapi_git_pinned=Unknown')
     for prefix,label in ((os.path.join(home,'.local'),'home_local'),(os.path.join(home,'projects'),'home_projects'),(os.path.join(home,'vendor'),'home_vendor'),('/workspaces','workspaces')):
         print('freeapi_under_'+label+'='+str(p.startswith(prefix+'/')))
-for item in ('beauty-reels-bot','youtube-content-factory','codespaces-blank'):
+for item in ('beauty-reels-bot','youtube-content-factory','codespaces-blank','freellmapi','openmontage','hyperframes','graphify','spec-kit'):
     matched=0
     for path in git_trees:
         try:
@@ -113,7 +113,10 @@ if len(free_trees)==1:
               'enabled_fallback_count':'SELECT count(*) FROM fallback_config WHERE enabled=1',
               'enabled_openrouter_keys':"SELECT count(*) FROM api_keys WHERE enabled=1 AND platform='openrouter'",
               'enabled_openrouter_free_models':"SELECT count(*) FROM models WHERE enabled=1 AND platform='openrouter' AND model_id LIKE '%:free' AND lower(model_id) NOT LIKE '%kimi%'",
-              'available_openrouter_free_models':"SELECT count(*) FROM models WHERE platform='openrouter' AND model_id LIKE '%:free' AND lower(model_id) NOT LIKE '%kimi%'"
+              'available_openrouter_free_models':"SELECT count(*) FROM models WHERE platform='openrouter' AND model_id LIKE '%:free' AND lower(model_id) NOT LIKE '%kimi%'",
+              'openrouter_total_keys':"SELECT count(*) FROM api_keys WHERE platform='openrouter'",
+              'google_total_keys':"SELECT count(*) FROM api_keys WHERE platform='google'",
+              'kilo_total_keys':"SELECT count(*) FROM api_keys WHERE platform='kilo'"
             }.items():
                 try:print('freeapi_'+label+'='+str(db.execute(query).fetchone()[0]))
                 except sqlite3.Error:print('freeapi_'+label+'=Unknown')
