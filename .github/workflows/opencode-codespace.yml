@@ -68,6 +68,7 @@ on:
           - lantern-private-inbox
           - lantern-voice
           - lantern-prepare
+          - codespaces-billing-check
           - graphify-e2e
           - openmontage-e2e
           - remotion-e2e
@@ -541,6 +542,32 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective free-model benchmark::$report"
+
+      - name: Read Codespaces billing usage without credentials disclosure
+        if: ${{ env.ACTION == 'codespaces-billing-check' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          user="$(gh api user --jq .login)"
+          [[ "$user" =~ ^[A-Za-z0-9-]+$ ]] || exit 1
+          report="$RUNNER_TEMP/codespace-billing.json"
+          trap 'rm -f "$report"' EXIT
+          if ! gh api "/users/$user/settings/billing/usage?year=2026&month=11" > "$report" 2>/dev/null; then
+            echo '::notice title=Codespaces billing::usage_api_access=UNAVAILABLE'
+            exit 0
+          fi
+          python3 - "$report" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1])); rows=[x for x in d.get('usageItems',[]) if 'codespaces' in str(x.get('product','')).lower()]
+          print('::notice title=Codespaces billing::usage_api_access=AVAILABLE%0Acodespaces_records='+str(len(rows)))
+          for i,x in enumerate(rows[:20]):
+              vals=[]
+              for k in ('sku','unitType','grossQuantity','discountQuantity','netQuantity','grossAmount','discountAmount','netAmount'):
+                  v=x.get(k)
+                  if isinstance(v,(int,float)) or (isinstance(v,str) and all(c.isalnum() or c in '._-' for c in v)):
+                      vals.append(k+'='+str(v))
+              print('::notice title=Codespaces usage '+str(i)+'::'+'%0A'.join(vals))
+          PY
 
       - name: Prepare private seven-scene film job
         if: ${{ env.ACTION == 'lantern-prepare' }}
