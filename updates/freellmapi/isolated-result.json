@@ -1,0 +1,55 @@
+{
+  "schema": "freeapi-isolated-diagnostic/1",
+  "setup_http": 201,
+  "models_http": 200,
+  "models_count": 82,
+  "no_key_chat_http": 503,
+  "no_key_error_code": "no_providers_configured",
+  "anonymous_enable_http": 201,
+  "immediate_chat_http": 503,
+  "after_cache_expiry_http": 502,
+  "after_cache_expiry_error_code": "upstream_failed",
+  "attempts": [
+    {
+      "platform": "kilo",
+      "model": "poolside/laguna-m.1:free",
+      "status": "error",
+      "error": "fetch failed (EAI_AGAIN api.kilo.ai)"
+    }
+  ],
+  "seeded_anonymous_routes": [
+    {
+      "platform": "kilo",
+      "model_id": "nvidia/nemotron-3-super-120b-a12b:free",
+      "enabled": 1,
+      "supports_tools": 1,
+      "paid_input_per_m": 0.09,
+      "paid_output_per_m": 0.45
+    },
+    {
+      "platform": "kilo",
+      "model_id": "poolside/laguna-m.1:free",
+      "enabled": 1,
+      "supports_tools": 0,
+      "paid_input_per_m": null,
+      "paid_output_per_m": null
+    },
+    {
+      "platform": "kilo",
+      "model_id": "poolside/laguna-xs.2:free",
+      "enabled": 1,
+      "supports_tools": 0,
+      "paid_input_per_m": null,
+      "paid_output_per_m": null
+    },
+    {
+      "platform": "kilo",
+      "model_id": "stepfun/step-3.7-flash:free",
+      "enabled": 1,
+      "supports_tools": 0,
+      "paid_input_per_m": 0.2,
+      "paid_output_per_m": 1.15
+    }
+  ],
+  "scope": "isolated in-memory local router test; no provider response or working inference"
+}
