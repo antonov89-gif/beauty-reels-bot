@@ -60,8 +60,8 @@ if [ -n "$PASSWORD_FILE" ]; then
 elif [ -n "${OPENCODE_SERVER_PASSWORD:-}" ]; then
   : # пароль из окружения (например, передан вызывающим шагом)
 else
-  OPENCODE_SERVER_PASSWORD="$(openssl rand -base64 24 | tr '+/' '-_')"
-  PW_CHANGED=1
+  echo "ERROR: stored password unavailable; refusing to create or rotate credentials" >&2
+  exit 1
 fi
 
 case "$OPENCODE_SERVER_PASSWORD" in
@@ -100,51 +100,57 @@ find_opencode() {
 
 # --- проверка здоровья: ответ должен быть JSON, а не HTML ---------------------
 health_json() {
-  # $1 = "auth" | "noauth"
-  local out
-  if [ "$1" = "auth" ]; then
-    # Пароль передаётся через stdin (-K -), а не через аргументы curl
-    out="$(printf 'user = "opencode:%s"\n' "$OPENCODE_SERVER_PASSWORD" \
-      | curl -sS -m 8 -K - "http://127.0.0.1:${PORT}/global/health" 2>/dev/null || true)"
-  else
-    out="$(curl -sS -m 8 "http://127.0.0.1:${PORT}/global/health" 2>/dev/null || true)"
-  fi
-  case "$out" in
-    \{*) return 0 ;;
-    *) return 1 ;;
-  esac
+  OPENCODE_CHECK_MODE="$1" OPENCODE_CHECK_PORT="$PORT" OPENCODE_SERVER_PASSWORD="$OPENCODE_SERVER_PASSWORD" python3 -c '
+import base64,http.client,json,os,sys
+try:
+ c=http.client.HTTPConnection("127.0.0.1",int(os.environ["OPENCODE_CHECK_PORT"]),timeout=5)
+ h={}
+ if os.environ["OPENCODE_CHECK_MODE"]=="auth":
+  h["Authorization"]="Basic "+base64.b64encode(("opencode:"+os.environ["OPENCODE_SERVER_PASSWORD"]).encode()).decode()
+ c.request("GET","/global/health",headers=h);r=c.getresponse();data=r.read(8192);obj=json.loads(data);sys.exit(0 if r.status==200 and isinstance(obj,dict) and obj.get("healthy") is True else 1)
+except Exception:sys.exit(1)' 2>/dev/null
 }
 
 BIN="$(find_opencode)" || { echo "ОШИБКА: бинарник opencode не найден (запуск без установки новой версии)" >&2; exit 1; }
 
 # --- если сервер здоров и пароль не менялся — выходим -------------------------
 if [ "$PW_CHANGED" -eq 0 ] && [ "$FORCE_RESTART" -eq 0 ] && health_json auth; then
-  save_env
   echo "OK: OpenCode уже работает на порту $PORT (JSON /global/health подтверждён)"
   exit 0
 fi
 
 # --- запуск ------------------------------------------------------------------
-# Never replace a working server or silently fall back to HOME when the configured
-# project directory is missing. Investigate the actual factory before retrying.
+# Never replace a working server. HOME is used only for the known stale legacy default,
+# matching the current server; no claim is made that it is the factory directory.
 TARGET_DIR="${OPENCODE_PROJECT_DIR:-$PROJECT_DIR_DEFAULT}"
+# Match the already running server's observed HOME cwd only for the stale legacy default.
+if [ "$TARGET_DIR" = "/workspaces/youtube-content-factory" ] && [ ! -d "$TARGET_DIR" ]; then
+  TARGET_DIR="$HOME"
+fi
 if [ ! -d "$TARGET_DIR" ]; then
   echo "ERROR: configured project directory does not exist; refusing restart" >&2
   exit 1
 fi
 cd "$TARGET_DIR" || { echo "ERROR: cannot enter project directory; refusing restart" >&2; exit 1; }
-# Останавливаем только процессы сервера (данные и сессии не трогаются)
-# Якорь ^ — совпадает только с процессом сервера, а не с оболочкой, в которой выполняется скрипт
-pkill -f "^[^ ]*opencode serve --hostname" 2>/dev/null || true
-sleep 1
-
+# Never kill a server (including one that is busy or uses a different password).
+# Serialize guardian attempts; recheck health and port under the lock.
+exec 9>"$HOME/.config/opencode-guardian.lock"
+flock -x 9
+if health_json auth; then
+  [ "$PW_CHANGED" -eq 0 ] && [ "$FORCE_RESTART" -eq 0 ] || { echo "ERROR: refusing to replace a running server" >&2; exit 1; }
+  echo "OK: existing server preserved"; exit 0
+fi
+if ! OPENCODE_CHECK_PORT="$PORT" python3 -c 'import os,socket; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["OPENCODE_CHECK_PORT"]))); s.close()' 2>/dev/null; then
+  echo "ERROR: port is occupied or cannot be checked; refusing restart" >&2
+  exit 1
+fi
 save_env
 
 echo "Запуск: $BIN serve --hostname $HOST --port $PORT (каталог: $PWD)"
 # Пароль уходит в окружение процесса, а не в его командную строку
 OPENCODE_SERVER_PASSWORD="$OPENCODE_SERVER_PASSWORD" \
   setsid nohup $BIN serve --hostname "$HOST" --port "$PORT" \
-  >> "$LOG_FILE" 2>&1 < /dev/null &
+  >> "$LOG_FILE" 2>&1 < /dev/null 9>&- &
 sleep 2
 
 OK=0
@@ -164,5 +170,5 @@ if [ "$OK" -eq 1 ]; then
 fi
 
 echo "ОШИБКА: сервер не ответил JSON за 45 с. Последние строки лога ($LOG_FILE):" >&2
-tail -n 30 "$LOG_FILE" >&2 || true
+echo "Server output is retained privately in its log; not printed here." >&2
 exit 1
