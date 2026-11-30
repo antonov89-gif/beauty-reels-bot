@@ -113,3 +113,6 @@ The local executable pipeline is `updates/v9_production/orchestrator.py` (see it
 It currently assembles supplied assets and leaves generation, true visual lip-sync and unsupported
 original engines BLOCKED; a PARTIAL result is not production approval. Never call paid services or
 publish without explicit per-call approval. These instructions do not prove a client loaded them.
+
+V9.1 also provides `updates/v9_1_demo/run_demo.py`, a local Three.js/eSpeak demonstration.
+It is a partial prototype, not an automatic replacement for existing project tools or memory.

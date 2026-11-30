@@ -1,0 +1,12 @@
+{
+  "name": "v9-1-local-explainer-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pinned upstream tools for local Three.js and eSpeak NG rendering",
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "espeak-ng": "1.0.2",
+    "linkedom": "0.18.12",
+    "three": "0.180.0"
+  }
+}

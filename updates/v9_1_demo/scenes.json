@@ -1,0 +1,8 @@
+[
+ {"title":"THE STAR ISN'T BLINKING","text":"Look up tonight. That flickering star is not blinking at all. The movement starts much closer to home.","kind":"star"},
+ {"title":"A LONG JOURNEY","text":"Starlight crosses a vast and almost empty universe before it reaches the thin, moving air above your head.","kind":"journey"},
+ {"title":"RESTLESS AIR","text":"Our atmosphere has restless layers of warm and cool air. Each layer bends the incoming light a little differently.","kind":"air"},
+ {"title":"A DANCING IMAGE","text":"As those layers shift, the star's image appears to dance. Its brightness and color can change from moment to moment.","kind":"dance"},
+ {"title":"WHY PLANETS TWINKLE LESS","text":"Planets usually twinkle less. Their discs cover a wider patch of sky, so many tiny distortions average out.","kind":"planet"},
+ {"title":"THE SKY IS MOVING","text":"So the next time a star shimmers, remember: you are seeing Earth's atmosphere moving, not the star switching on and off.","kind":"earth"}
+]

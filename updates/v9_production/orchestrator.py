@@ -2,6 +2,7 @@
 """Execute a key-free, local reference-analysis and supplied-assets MP4 pipeline."""
 import argparse, hashlib, json, os, subprocess, sys
 from pathlib import Path
+from layout import discover, LayoutError
 
 def sha(path):
     h=hashlib.sha256()
@@ -11,8 +12,9 @@ def sha(path):
 
 def run():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--studio-root',required=True); p.add_argument('--out',required=True)
-    for n in ('reference','script','storyboard','visual','voice','subtitles'): p.add_argument('--'+n,required=True)
+    p.add_argument('--studio-root',default='.'); p.add_argument('--out',required=True)
+    p.add_argument('--reference',help='optional reference; its absence does not block independent assembly')
+    for n in ('script','storyboard','visual','voice','subtitles'): p.add_argument('--'+n,required=True)
     p.add_argument('--seconds',type=int,choices=range(30,61),default=30,metavar='30..60')
     p.add_argument('--width',type=int,default=720); p.add_argument('--height',type=int,default=1280)
     p.add_argument('--repair-runtime', help='opt-in: create a new isolated runtime outside the repo if supported modules are missing')
@@ -33,10 +35,16 @@ def run():
             if state.get('action')!='NONE': raise ValueError('recovery blocked')
         except (OSError,ValueError,subprocess.SubprocessError,IndexError):
             print('BLOCKED: isolated recovery failed; no existing tools changed',file=sys.stderr); return 2
-    root=Path(a.studio_root).resolve(); studio=root/'scripts/studio'; output=Path(a.out).absolute()
-    if not (studio/'reverse_video.py').is_file() or not (studio/'media.py').is_file(): p.error('existing V8 studio tools not found')
+    try: root,studio=discover(a.studio_root)
+    except (LayoutError,OSError) as e: p.error(str(e))
+    output=Path(a.out).absolute()
     if a.width<16 or a.height<16 or a.width%2 or a.height%2 or a.width*16 != a.height*9: p.error('width/height must be even with 9:16 ratio')
-    files={n:Path(getattr(a,n)).resolve() for n in ('reference','script','storyboard','visual','voice','subtitles')}
+    files={n:Path(getattr(a,n)).resolve() for n in ('script','storyboard','visual','voice','subtitles')}
+    reference_error=None
+    if a.reference:
+        ref=Path(a.reference).resolve()
+        if ref.is_file() and ref.stat().st_size: files['reference']=ref
+        else: reference_error='reference not found or empty; independent assembly continues'
     for n,f in files.items():
         if not f.is_file() or f.stat().st_size==0: p.error(n+' must be a nonempty file')
     if output.exists() or output.is_symlink(): p.error('output directory must not already exist')
@@ -49,18 +57,24 @@ def run():
     # The studio modules are used as-is; V9 does not overwrite or patch them.
     sys.path.insert(0,str(studio))
     try:
-        import media, subtitle_check, color_check, reverse_video
+        import media, subtitle_check
         ffmpeg=media.ffmpeg_exe()
-        ref=media.probe(str(files['reference'])); voice=media.probe(str(files['voice'])); visual=media.probe(str(files['visual']))
-        if not ref['has_video'] or not visual['has_video'] or not voice['has_audio']: return blocked('inputs','reference and visual need video; voice needs audio')
+        voice=media.probe(str(files['voice'])); visual=media.probe(str(files['visual']))
+        if not visual['has_video'] or not voice['has_audio']: return blocked('inputs','visual needs video and voice needs audio')
         if (voice.get('duration_sec') or 0)<a.seconds: return blocked('inputs','narration audio shorter than requested duration')
         stages['inputs']={'status':'PASS','script_and_storyboard':'supplied; authorship and content NOT VERIFIED'}
         cues=subtitle_check.parse_srt(files['subtitles'].read_text(encoding='utf-8-sig'))
         sub=subtitle_check.check(cues,a.seconds); stages['subtitles']={'status':sub['verdict'],'cue_count':sub['cues'],'issues':sub['issues'],'scope':'SRT structure only'}
         if sub['verdict']!='PASS': return blocked('subtitles_gate','invalid SRT')
-        rev=reverse_video.run(str(files['reference']),str(output/'reference-analysis'))
-        stages['reference_analysis']={'status':rev.get('verdict','BLOCKED'),'shots':rev.get('shots'),'scope':'upstream Simcraft with documented Arena patch via existing adapter'}
-        if rev.get('verdict')!='PASS': return blocked('reference_gate','existing reverse-video analyzer did not pass')
+        if 'reference' not in files:
+            stages['reference_analysis']={'status':'BLOCKED','reason':reference_error or 'no reference supplied; independent assembly continues'}
+        else:
+            try:
+                import reverse_video
+                rev=reverse_video.run(str(files['reference']),str(output/'reference-analysis'))
+                stages['reference_analysis']={'status':rev.get('verdict','BLOCKED'),'shots':rev.get('shots'),'scope':'upstream Simcraft with documented Arena patch via existing adapter'}
+            except Exception as e:
+                stages['reference_analysis']={'status':'BLOCKED','reason':type(e).__name__+'; independent assembly continues'}
         dest=output/'short.mp4'
         cmd=[ffmpeg,'-nostdin','-hide_banner','-loglevel','error','-n','-stream_loop','-1','-i',str(files['visual']),'-i',str(files['voice']),'-i',str(files['subtitles']),'-t',str(a.seconds),'-vf',f'scale={a.width}:{a.height}:force_original_aspect_ratio=decrease,pad={a.width}:{a.height}:(ow-iw)/2:(oh-ih)/2','-map','0:v:0','-map','1:a:0','-map','2:0','-c:v','libx264','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-c:s','mov_text','-movflags','+faststart',str(dest)]
         rendered=subprocess.run(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=600)
@@ -71,6 +85,7 @@ def run():
         if 'Subtitle:' not in stream_info: return blocked('media_qc','rendered MP4 does not contain a subtitle stream')
         stages['render']={'status':'PASS','duration_sec':duration,'sha256':sha(dest),'subtitles':'embedded selectable mov_text stream verified; not verified visually'}
         try:
+            import color_check
             frames=media.extract_frames(str(dest),str(output/'qc-frames'),fps=1,max_frames=6)
             color=color_check.check(frames) if frames else {'verdict':'BLOCKED','issues':['no frames']}
             stages['color_exposure']={'status':color['verdict'],'issues':color.get('issues',[]),'scope':'sampled frames only'}

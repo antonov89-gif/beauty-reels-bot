@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'updates/v9_production/**'
+      - 'updates/v9_1_demo/**'
       - '.github/workflows/v9-checks.yml'
   pull_request:
     paths:
       - 'updates/v9_production/**'
+      - 'updates/v9_1_demo/**'
       - '.github/workflows/v9-checks.yml'
 permissions:
   contents: read
@@ -19,7 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check code and safe install tests
         run: |
-          python3 -m compileall -q updates/v9_production
+          python3 -m compileall -q updates/v9_production updates/v9_1_demo
+          node --check updates/v9_1_demo/voice.mjs
+          node --check updates/v9_1_demo/visuals.mjs
           python3 -m unittest discover -s updates/v9_production/tests -v
       - name: Check preserved archives
         working-directory: artifacts/v8

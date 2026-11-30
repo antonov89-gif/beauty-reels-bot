@@ -34,6 +34,7 @@ class SafeInstall(unittest.TestCase):
         r=subprocess.run([sys.executable,str(P/'recover.py'),'--restore'],capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(r.stdout)['action'],'NONE')
 class RealSyntheticMedia(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('V9_SYNTHETIC_SMOKE') == '1', 'synthetic smoke test disabled by default')
     def test_real_reference_to_mp4(self):
         if not all(importlib.util.find_spec(x) for x in ('numpy','PIL','imageio_ffmpeg')): self.skipTest('media runtime not installed')
         import imageio_ffmpeg

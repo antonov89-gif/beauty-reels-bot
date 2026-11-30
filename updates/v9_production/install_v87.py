@@ -4,7 +4,7 @@ import argparse, hashlib, json, subprocess, sys
 from pathlib import Path
 SRC=Path(__file__).resolve().parent
 TARGET_HEAD='461c1f7300d398164bba39261fe52518c14933f8'
-FILES=('orchestrator.py','recover.py','session.py','README.md')
+FILES=('orchestrator.py','recover.py','session.py','layout.py','README.md')
 def install(root):
     root=Path(root).resolve(strict=True)
     def git(*args): return subprocess.run(['git','-C',str(root),*args],capture_output=True,text=True,check=True).stdout.strip()
