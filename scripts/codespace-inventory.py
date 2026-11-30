@@ -2,6 +2,7 @@
 """Bounded metadata-only search. No configuration, history, session, or secret content is printed."""
 import os, re, shutil, time, subprocess, json, sqlite3, urllib.parse
 from collections import Counter
+from pathlib import Path
 home=os.path.expanduser('~'); roots=[('/workspaces','workspace'),(home,'home')]
 exclude={'.git','.ssh','.gnupg','.aws','.azure','.kube','.npm','.cache','.local/share/Trash','proc','sys','dev','node_modules','.venv','venv','__pycache__'}
 needles={'freellmapi':('freellmapi','free-llm-api'),'openmontage':('openmontage',),'hyperframes':('hyperframes',),'codemode':('code-mode','codemode'),'speckit':('spec-kit','speckit'),'graphify':('graphify',),'antigravity':('antigravity',),'skill':('skills','skill'),'agents':('agents','agent'),'mcp':('mcp',)}
@@ -126,7 +127,7 @@ try:
 except (OSError,ValueError):print('opencode_auth_file_readable=False')
 
 if len(free_trees)==1:
-    p=free_trees[0]
+    p=Path(free_trees[0])
     for label,path in {'root_env':p/'.env','server_env':p/'server'/'.env','encryption_key':p/'server'/'data'/'.encryption-key'}.items():
         print('freeapi_'+label+'_exists='+str(os.path.isfile(path)))
     for name in ('FREEAPI_DB_PATH','FREEAPI_ENV_PATH','FREEAPI_CONFIG_PATH','FREEAPI_CONFIG_JSON'):
