@@ -74,6 +74,7 @@ on:
           - agy-acp-probe
           - agy-quota-settings
           - agy-credits-preflight
+          - agy-settings-validation
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
@@ -864,6 +865,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Antigravity credit preflight::$report"
+
+      - name: Validate Antigravity session settings in empty HOME
+        if: ${{ env.ACTION == 'agy-settings-validation' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 70 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-agy-settings-validation.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Antigravity isolated settings validation::$report"
 
       - name: List explicit zero-priced anonymous model candidates
         if: ${{ env.ACTION == 'free-catalog' }}
