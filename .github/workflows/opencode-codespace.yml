@@ -60,6 +60,13 @@ on:
           - install-watchdog
           - user-report-audit
           - audit-detail
+          - password-match
+          - export-video
+      export_public_key:
+        description: "One-time public key for encrypted video transfer"
+        type: string
+        required: false
+        default: ""
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -392,6 +399,51 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Detailed audit::$report"
+
+      - name: Compare stored OpenCode password with Actions secret privately
+        if: ${{ env.ACTION == 'password-match' }}
+        timeout-minutes: 2
+        env:
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          code="$(base64 -w0 scripts/codespace-compare-password.py)"
+          output="$(printf '%s' "$OPENCODE_SERVER_PASSWORD" | timeout 60 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))'")"
+          case "$output" in actions_password_matches_stored=True|actions_password_matches_stored=False) ;; *) echo '::error::Unexpected output'; exit 1;; esac
+          echo "::notice title=Password synchronization::$output"
+
+      - name: Encrypt existing video in transit for one-time private review
+        if: ${{ env.ACTION == 'export-video' }}
+        timeout-minutes: 4
+        env:
+          EXPORT_PUBLIC_KEY: ${{ inputs.export_public_key }}
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          for port in 4096 3001; do
+            P="$(bash scripts/codespace-control.sh port-status "$port")"
+            case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port is not private'; exit 1;; esac
+          done
+          mkdir -p "$RUNNER_TEMP/encrypted-video"
+          printf '%s' "$EXPORT_PUBLIC_KEY" | base64 -d > "$RUNNER_TEMP/export-pub.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/export-pub.pem" -noout >/dev/null 2>&1
+          openssl rand -base64 48 > "$RUNNER_TEMP/export-key"
+          trap 'rm -f "$RUNNER_TEMP/export-key" "$RUNNER_TEMP/export-pub.pem"' EXIT
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/export-pub.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/export-key" -out "$RUNNER_TEMP/encrypted-video/key.enc"
+          code="$(base64 -w0 scripts/codespace-stream-video.py)"
+          timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))'" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/export-key" -out "$RUNNER_TEMP/encrypted-video/video.enc"
+          test -s "$RUNNER_TEMP/encrypted-video/video.enc"
+          echo 'Encrypted video prepared; no plaintext video is saved on the runner.'
+
+      - name: Upload encrypted review artifact
+        if: ${{ env.ACTION == 'export-video' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-video-review
+          path: ${{ runner.temp }}/encrypted-video/
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
