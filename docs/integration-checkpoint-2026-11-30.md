@@ -30,3 +30,5 @@ Run 46496998251 used six explicit anonymous models after checking the live catal
 ## Startup
 
 The `ensure-running`/`start` workflow no longer invokes the destructive legacy `codespace-apply.sh` path. It preserves the configuration and runs the non-destructive guardian only when the existing port is registered private; the eight existing guardian tests passed. Run 46498020635 succeeded against the already healthy running service with the port private. This is not a crash, stopped-Codespace or rebuild recovery test. A missing registered port causes fail-closed refusal rather than unattended recovery; the watchdog and full restart path require further security and recovery testing.
+
+Run 46498613787 subsequently refreshed the mirror to `a352fd8aabf1ac7b147dbf1987a109605a9f4bd5` with 49 verified files, including both checkpoint documents. `scripts/shared-memory-three-way.py` adds a locally tested private JSON merge-proposal primitive: independent dictionary edits can merge, arrays are atomic, conflicts produce no proposal and no inputs are overwritten. It is not wired to either live state or Git and is not bidirectional synchronization.
