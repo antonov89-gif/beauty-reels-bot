@@ -51,3 +51,8 @@ try:
  out('env_contains_project', 'OPENCODE_PROJECT_DIR=' in env);out('env_contains_password','OPENCODE_SERVER_PASSWORD=' in env)
  out('env_mentions_missing_project','/workspaces/youtube-content-factory' in env)
 except OSError:pass
+try:
+ p=Path(shutil.which('systemctl'));out('systemctl_is_symlink',p.is_symlink());out('systemctl_is_elf',p.resolve().read_bytes()[:4]==b'\x7fELF')
+ for cmd in (['systemctl','--user','is-active','opencode-guardian.service'],['systemctl','--user','is-enabled','opencode-guardian.service']):
+  r=subprocess.run(cmd,capture_output=True,text=True,timeout=5);out('service_'+cmd[2].replace('-','_')+'_exit',r.returncode);v=r.stdout.strip();out('service_'+cmd[2].replace('-','_')+'_known',v in {'active','inactive','enabled','disabled','failed','static','unknown'})
+except Exception:pass
