@@ -10,7 +10,7 @@ try:
  keys={'model','task','content_len','latency_ms','quality_signals','error'}
  for row in rows:
   if not isinstance(row,dict) or set(row)!=keys:raise ValueError('schema')
-  if not isinstance(row['model'],str) or not re.fullmatch(r'(?:nvidia/nemotron-[a-z0-9.-]+:free|kilo-auto:free)',row['model']):raise ValueError('model')
+  if not isinstance(row['model'],str) or not re.fullmatch(r'(?:nvidia/nemotron-[a-z0-9.-]+:free|kilo-auto/free)',row['model']):raise ValueError('model')
   if row['task']!='code' or row['error'] not in (None,''):raise ValueError('content')
   for name in ('content_len','latency_ms','quality_signals'):
    if type(row[name]) is not int or not 0<=row[name]<1000000:raise ValueError('number')
