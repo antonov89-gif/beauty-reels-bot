@@ -15,9 +15,11 @@ def password():
 def req(path,pw):
  c=http.client.HTTPConnection('127.0.0.1',4096,timeout=20);c.request('GET',path,headers={'Authorization':'Basic '+base64.b64encode(('opencode:'+pw).encode()).decode()});r=c.getresponse();data=r.read(8000001);s=r.status;c.close()
  if len(data)>8000000:raise ValueError('oversize')
- return s,json.loads(data)
+ emit('response_http_status',s);emit('response_nonempty',bool(data))
+ try:return s,json.loads(data)
+ except ValueError:emit('response_json_valid',False);raise
 try:
- pw=password();query='?'+urllib.parse.urlencode({'directory':DIR});s,registry=req('/provider'+query,pw);emit('provider_status',s)
+ pw=password();emit('password_loaded',True);query='?'+urllib.parse.urlencode({'directory':DIR});s,registry=req('/provider'+query,pw);emit('provider_status',s)
  rows=registry.get('all',[]) if isinstance(registry,dict) else [];found=next((x for x in rows if isinstance(x,dict) and x.get('id')=='opencode'),None) if isinstance(rows,list) else rows.get('opencode') if isinstance(rows,dict) else None
  emit('opencode_provider_found',isinstance(found,dict));emit('opencode_provider_connected',isinstance(registry,dict) and 'opencode' in registry.get('connected',[]))
  model=found.get('models',{}).get(MODEL) if isinstance(found,dict) and isinstance(found.get('models'),dict) else None;emit('exact_model_found',isinstance(model,dict))
@@ -39,4 +41,6 @@ try:
   emit('opencode_custom_base_present',bool(base));emit('opencode_custom_base_official',isinstance(base,str) and urllib.parse.urlparse(base).hostname=='opencode.ai')
   default=cfg.get('model','');emit('default_is_deepseek_free',default=='opencode/'+MODEL)
   emit('auto_share_enabled',cfg.get('share')=='auto');emit('configured_mcp_count',len(cfg.get('mcp',{})) if isinstance(cfg.get('mcp'),dict) else 0)
-except Exception as e:emit('preflight_error',type(e).__name__)
+except Exception as e:
+ emit('preflight_error',type(e).__name__)
+ if str(e) in {'unsafe_env','auth','oversize'}:emit('preflight_reason',str(e))
