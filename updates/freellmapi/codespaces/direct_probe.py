@@ -45,9 +45,12 @@ def run(model,key,db,opener=None):
   return {'status':'BLOCKED','model':model,'scope':'network or malformed response; no retries'}
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--model',required=True,choices=sorted(ALLOWED));a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--model',required=True,choices=sorted(ALLOWED));p.add_argument('--codespaces-secret',action='store_true');a=p.parse_args()
  if os.environ.get('FREE_PROJECT_CONFIRMED')!='yes':raise ValueError('free-tier/no-billing confirmation required')
- key=sys.stdin.read(8194).strip()
+ if a.codespaces_secret:
+  if os.environ.get('CODESPACES')!='true':raise ValueError('Codespaces environment required')
+  key=os.environ.pop('GEMINI_API_KEY','').strip()
+ else:key=sys.stdin.read(8194).strip()
  home=Path.home();d=home/'.local'/'share'/'freellmapi-gemini-probe'
  for parent in (home/'.local',home/'.local'/'share',d):
   if parent.is_symlink():raise ValueError('unsafe state directory')

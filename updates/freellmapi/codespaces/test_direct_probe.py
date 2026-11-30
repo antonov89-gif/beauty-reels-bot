@@ -1,4 +1,4 @@
-import io,json,sqlite3,unittest,urllib.error
+import io,json,sqlite3,sys,unittest,urllib.error
 from unittest.mock import patch
 import direct_probe as p
 class FakeResponse:
@@ -26,6 +26,9 @@ class Tests(unittest.TestCase):
   o=FakeOpener();out=p.run('gemini-3.8-flash','local-test-secret',self.db,o)
   self.assertEqual(out['status'],'PASS');self.assertNotIn('local-test-secret',json.dumps(out));self.assertTrue(o.req.full_url.startswith(p.ENDPOINT))
   self.assertEqual(self.db.execute('SELECT count(*) FROM calls').fetchone()[0],1)
+ def test_codespace_secret_only_with_codespaces_marker(self):
+  with patch.dict('os.environ',{'FREE_PROJECT_CONFIRMED':'yes','CODESPACES':'false','GEMINI_API_KEY':'do-not-print'},clear=True),patch.object(sys,'argv',['probe','--model','gemini-3.8-flash','--codespaces-secret']):
+   with self.assertRaises(ValueError):p.main()
  def test_failure_counted(self):
   class Fail:
    def open(self,*a,**k):raise urllib.error.URLError('offline')

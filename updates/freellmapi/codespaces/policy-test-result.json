@@ -1,0 +1,1 @@
+{"status":"PASS","scope":"offline source integration, rejection and blocked upstream attempt; no inference","statuses":{"unauthorized":401,"models":200,"auto":403,"paid":403,"other_endpoint":403,"native_tool":403},"allowed_isolated_http":502,"attempts":[{"platform":"google","model_id":"gemini-4-hydrogen","status":"error"}],"active_google_models":2,"active_keys":1}
