@@ -73,12 +73,18 @@ on:
           - memory-schema
           - shared-memory-install
           - shared-memory-verify
+          - shared-memory-refresh
           - guard-risky-providers
           - verify-risk-guard
           - agy-help
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
+      expected_memory_revision:
+        description: "Expected active memory revision for conflict-safe refresh"
+        type: string
+        required: false
+        default: ""
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -617,6 +623,29 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Shared reference installation::$report"
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+
+      - name: Refresh verified shared reference with compare-and-swap
+        if: ${{ env.ACTION == 'shared-memory-refresh' }}
+        timeout-minutes: 3
+        env:
+          EXPECTED_MEMORY_REVISION: ${{ inputs.expected_memory_revision }}
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          [[ "$EXPECTED_MEMORY_REVISION" =~ ^[a-f0-9]{40}$ ]] || { echo '::error::Expected revision required'; exit 1; }
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          python3 scripts/build-shared-snapshot.py "$RUNNER_TEMP/shared-memory.tar.gz"
+          code="$(base64 -w0 scripts/refresh-shared-snapshot.py)"
+          if ! output="$(timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))' '$EXPECTED_MEMORY_REVISION'" < "$RUNNER_TEMP/shared-memory.tar.gz")"; then
+            [[ "$output" =~ ^refresh_error=[A-Za-z_]+$ ]] && echo "::error::$output" || echo '::error::Refresh refused'; exit 1
+          fi
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Shared snapshot refresh::$report"
           test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
 
       - name: Verify shared snapshot and OpenCode file access
