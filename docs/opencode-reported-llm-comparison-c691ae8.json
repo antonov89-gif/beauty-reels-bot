@@ -1,0 +1,34 @@
+[
+  {
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "task": "code",
+    "latency_ms": 26091,
+    "error": "",
+    "quality_signals": 1,
+    "content_len": 3147
+  },
+  {
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "task": "code",
+    "latency_ms": 5811,
+    "error": "",
+    "quality_signals": 2,
+    "content_len": 6014
+  },
+  {
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "task": "code",
+    "latency_ms": 5045,
+    "error": "",
+    "quality_signals": 2,
+    "content_len": 6078
+  },
+  {
+    "model": "kilo-auto/free",
+    "task": "code",
+    "latency_ms": 5690,
+    "error": "",
+    "quality_signals": 2,
+    "content_len": 6136
+  }
+]
