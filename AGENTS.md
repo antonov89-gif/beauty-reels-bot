@@ -122,3 +122,10 @@ For the experimental local science Shorts and current blockers, read
 `updates/v9_3_production/SESSION_MEMORY.md` and `QUALITY_REPORT.md` after the existing
 startup instructions. Preserve V9.2 and existing registries. V9.3 is PARTIAL, not
 production ready; a supported client actually loading this file has not been verified.
+
+## V9.4 continuation (additive)
+For the original-tool evidence, bounded reference workflow and agent handoff, read
+`updates/v9_4_integration/SESSION_MEMORY.md` and `QUALITY_REPORT.md`. The sanitized
+code-only Graphify snapshot is `updates/v9_4_integration/graph.json`; inspect its
+`graph_meta.json` for omissions and staleness. V9.4 is PARTIAL, not an autonomous
+factory; client activation, cross-machine recovery and unavailable V8.7 are unverified.

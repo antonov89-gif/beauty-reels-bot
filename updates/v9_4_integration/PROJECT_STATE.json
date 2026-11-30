@@ -1,0 +1,18 @@
+{
+  "schema": "v94-project-memory/1",
+  "updated": "2026-11-30",
+  "project": "content-factory",
+  "status": "PARTIAL",
+  "e2e_verified": false,
+  "source_of_truth": "AGENTS.md",
+  "tool_evidence": "updates/v9_4_integration/COMPONENTS.json",
+  "quality_report": "updates/v9_4_integration/QUALITY_REPORT.md",
+  "graph": "updates/v9_4_integration/graph.json",
+  "graph_metadata": "updates/v9_4_integration/graph_meta.json",
+  "decision": "Preserve V9 engines and use original-tool adapters; do not claim full automation.",
+  "last_test": "Original simcraft shot analysis to local OpenMontage reference re-edit; no external calls.",
+  "known_errors": ["V8.7 source access 403", "RTK original binary unavailable", "No verified free LLM provider", "Browser OS sandbox unavailable", "Reference style interpretation and arbitrary scene execution unfinished"],
+  "next": ["Confirm permitted free model and real agent workflow", "Integrate original generation and editing tools with tested policy gates", "Add semantic reference-driven creative planning and independent quality review", "Verify portable recovery and V8.7 compatibility when accessible"],
+  "privacy": "No credentials, reference media, generated media or model weights are stored here.",
+  "portability": "Recorded state is repository-relative; temporary runtimes and per-job local file paths are not portable without separate verified transfer."
+}
