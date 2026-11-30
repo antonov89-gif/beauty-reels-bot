@@ -1484,9 +1484,9 @@ jobs:
           echo "Порт $OPENCODE_PORT: $RESULT"
           echo "PORT_BEFORE=$RESULT" >> "$GITHUB_ENV"
 
-      - name: Порт 4096 → private перед проверкой
+      - name: Восстановить приватную регистрацию порта отдельно от сервера
         if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}
-        run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private
+        run: bash scripts/codespace-control.sh port-recover-private "$OPENCODE_PORT"
 
       - name: Безопасное восстановление без изменения конфигурации
         if: ${{ env.ACTION == 'ensure-running' || env.ACTION == 'start' }}

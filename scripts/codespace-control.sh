@@ -149,6 +149,38 @@ cmd_port_set() {
   log "порт $p: видимость $vis (проверено)"
 }
 
+# Recover tunnel registration independently of the OpenCode process. Never
+# authenticate to or start the server until the port is observed private.
+cmd_port_recover_private() {
+  local p="$1" obj vis localport child i
+  [ "$p" = 4096 ] || { log 'only OpenCode port 4096 is allowed'; return 2; }
+  obj="$(port_json "$p")" || return 2
+  if [ -n "$obj" ]; then
+    cmd_port_set "$p" private --require
+    return $?
+  fi
+  localport="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+  timeout 30 gh codespace ports forward "$p:$localport" -c "$CS" >/dev/null 2>&1 &
+  child=$!
+  for i in $(seq 1 10); do
+    obj="$(port_json "$p")" || { kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; return 2; }
+    if [ -n "$obj" ]; then
+      vis="$(printf '%s' "$obj" | jq -r .visibility)"
+      if [ "$vis" != private ]; then
+        if ! cmd_port_set "$p" private --require; then kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; return 6; fi
+      fi
+      kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true
+      obj="$(port_json "$p")" || return 2
+      [ -n "$obj" ] && [ "$(printf '%s' "$obj" | jq -r .visibility)" = private ] || { log 'private registration not persistent'; return 5; }
+      log 'OpenCode tunnel port verified private; server was not restarted'
+      return 0
+    fi
+    sleep 2
+  done
+  kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true
+  log 'OpenCode port registration not confirmed'; return 5
+}
+
 cmd_port_wait() {
   local p="$1" i obj
   for i in $(seq 1 18); do
@@ -175,5 +207,6 @@ case "${1:-}" in
   port-status) cmd_port_status "${2:?порт}" ;;
   port-set) cmd_port_set "${2:?порт}" "${3:?видимость}" "${4:-}" ;;
   port-wait) cmd_port_wait "${2:?порт}" ;;
+  port-recover-private) cmd_port_recover_private "${2:?порт}" ;;
   *) echo "usage: codespace-control.sh ensure-available|ssh-ready|port-status PORT|port-set PORT VIS [--require]|port-wait PORT" >&2; exit 2 ;;
 esac
