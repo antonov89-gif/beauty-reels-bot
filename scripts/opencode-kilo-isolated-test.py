@@ -43,7 +43,14 @@ def main():
         ok,_=run('Reply with the single word READY. Do not use any tools.','text')
         if not ok:emit('tool_test_skipped',True);return
         ok,events=run('Use the read tool to read fixture.txt and then report its exact contents. Do not use any other tools.','tool')
+        for typ in ('tool_use','tool','step_start','step_finish','text','error'):
+            emit('tool_event_'+typ+'_count',sum(1 for e in events if e.get('type')==typ))
         parts=[e.get('part',{}) for e in events if e.get('type')=='tool_use' and isinstance(e.get('part'),dict)]
+        for toolname in ('read','bash','glob','grep'):
+            emit('tool_requested_'+toolname,sum(1 for p in parts if p.get('tool')==toolname))
+        emit('tool_read_state_completed',sum(1 for p in parts if p.get('tool')=='read' and p.get('state',{}).get('status')=='completed'))
+        emit('tool_read_state_error',sum(1 for p in parts if p.get('tool')=='read' and p.get('state',{}).get('status')=='error'))
+        emit('tool_permission_error',any('permission' in str(p.get('state',{}).get('error','')).lower() for p in parts))
         executed=any(p.get('tool')=='read' and p.get('state',{}).get('status')=='completed' and 'MAGIC_FREE_TOOL_8742' in str(p.get('state',{}).get('output','')) for p in parts)
         answer=any('MAGIC_FREE_TOOL_8742' in str(e.get('part',{}).get('text','')) for e in events if e.get('type')=='text' and isinstance(e.get('part'),dict))
         emit('tool_read_completed',executed);emit('tool_answer_contains_fixture',answer)
