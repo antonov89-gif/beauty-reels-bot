@@ -78,6 +78,7 @@ on:
           - agy-help
           - free-catalog
           - more-free-benchmark
+          - expanded-benchmark
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -707,6 +708,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective additional-model benchmark::$report"
+
+      - name: Expanded synthetic code and production benchmark
+        if: ${{ env.ACTION == 'expanded-benchmark' }}
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 340 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-expanded-benchmark.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._:/-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Expanded synthetic free-model benchmark::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
