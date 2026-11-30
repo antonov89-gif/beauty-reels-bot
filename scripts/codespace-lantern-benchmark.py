@@ -7,7 +7,7 @@ def emit(k,v):print(f'{k}={v}',flush=True)
 bins=[shutil.which(x) for x in ('blender','ffmpeg','ffprobe')]
 if project.is_symlink() or not project.is_dir() or not all(bins) or not fixture.is_file() or hashlib.sha256(fixture.read_bytes()).hexdigest()!=expected:raise SystemExit('preflight_blocked')
 name=os.environ.get('LANTERN_PREVIEW','preview-01')
-if name not in ('preview-01','preview-02'):raise SystemExit('preview_name_invalid')
+if name not in ('preview-01','preview-02','preview-03'):raise SystemExit('preview_name_invalid')
 preview=project/name
 if preview.exists() or preview.is_symlink():raise SystemExit('preview_exists')
 preview.mkdir(mode=0o700);job=preview/'job';env={'HOME':str(preview),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'};factory=['python3',str(root/'updates/v9_4_integration/factory.py')]

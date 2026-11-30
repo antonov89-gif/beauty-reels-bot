@@ -60,6 +60,7 @@ on:
           - v94-director-forest
           - lantern-render-benchmark
           - lantern-preview-low
+          - lantern-preview-low-2
           - v94-scene-audio
           - production-readiness
           - voice-director-inspect
@@ -640,7 +641,7 @@ jobs:
           echo "::notice title=V9.4 timed audio mux test::$report"
 
       - name: Render private forest preview
-        if: ${{ env.ACTION == 'lantern-render-benchmark' || env.ACTION == 'lantern-preview-low' }}
+        if: ${{ env.ACTION == 'lantern-render-benchmark' || env.ACTION == 'lantern-preview-low' || env.ACTION == 'lantern-preview-low-2' }}
         timeout-minutes: 23
         run: |
           set -euo pipefail
@@ -651,6 +652,7 @@ jobs:
           echo 'd97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7  '"$fixture/Fox.glb" | sha256sum -c >/dev/null
           name=preview-01
           [ "$ACTION" != lantern-preview-low ] || name=preview-02
+          [ "$ACTION" != lantern-preview-low-2 ] || name=preview-03
           set +e
           output="$(tar -cf - scripts/codespace-lantern-benchmark.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/sequence_assembly.py updates/v9_4_integration/blender_asset_stage.py updates/v9_4_integration/blender_forest_stage.py updates/v9_4_integration/blender_forest_scene.py updates/v9_4_integration/blender_asset_scene.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py -C "$fixture" Fox.glb | timeout 1300 gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; d=\$(mktemp -d /tmp/arena-lantern-preview.XXXXXX); trap 'rm -rf \$d' EXIT; tar -xf - -C \"\$d\"; LANTERN_PREVIEW=$name python3 \"\$d/scripts/codespace-lantern-benchmark.py\"")"
           result=$?
@@ -664,7 +666,7 @@ jobs:
           [ "$result" -eq 0 ] || { echo '::error::Preview failed; private output retained'; exit 1; }
 
       - name: Encrypt private forest preview for visual inspection
-        if: ${{ env.ACTION == 'lantern-render-benchmark' || env.ACTION == 'lantern-preview-low' }}
+        if: ${{ env.ACTION == 'lantern-render-benchmark' || env.ACTION == 'lantern-preview-low' || env.ACTION == 'lantern-preview-low-2' }}
         timeout-minutes: 3
         env:
           EXPORT_PUBLIC_KEY: ${{ inputs.export_public_key }}
@@ -678,6 +680,7 @@ jobs:
           code="$(base64 -w0 scripts/codespace-lantern-preview-stream.py)"
           name=preview-01
           [ "$ACTION" != lantern-preview-low ] || name=preview-02
+          [ "$ACTION" != lantern-preview-low-2 ] || name=preview-03
           timeout 100 gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))' $name" | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass "file:$RUNNER_TEMP/preview-key" -out "$RUNNER_TEMP/preview.enc"
           [ "$(wc -c < "$RUNNER_TEMP/preview.enc")" -le 26000 ] || exit 1
           echo "::notice title=Forest preview encrypted key::$(base64 -w0 "$RUNNER_TEMP/preview-key.enc")"

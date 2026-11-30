@@ -13,7 +13,8 @@ bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=Fals
 s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=4
 s.render.resolution_x=width;s.render.resolution_y=height;s.render.resolution_percentage=100;s.render.fps=fps;s.frame_start=1;s.frame_end=count
 s.render.image_settings.file_format='PNG';s.render.filepath=out+'/frame_'
-s.world.color=(.035,.045,.09)
+s.world.use_nodes=True
+background=s.world.node_tree.nodes.get('Background');background.inputs['Color'].default_value=(.025,.045,.10,1);background.inputs['Strength'].default_value=.35
 
 def material(name,color,metallic=0,roughness=.65,emission=None):
  m=bpy.data.materials.new(name);m.use_nodes=True;p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*color,1);p.inputs['Metallic'].default_value=metallic;p.inputs['Roughness'].default_value=roughness
@@ -63,7 +64,7 @@ for idx,action in enumerate(actions):
  ctrl=bpy.data.objects.new('Character_'+str(idx+1),None);s.collection.objects.link(ctrl)
  for o in imported:
   if o.parent not in imported:o.parent=ctrl
- ctrl.scale=(scale,)*3;ctrl.location=(-.75 if idx==0 else 1.0,0,-lo.z*scale)
+ ctrl.scale=(scale,)*3;ctrl.location=(-.5 if idx==0 else .5,0 if idx==0 else .35,-lo.z*scale)
  if shot in ('walk','river','home'):
   ctrl.location.y=-.45;ctrl.keyframe_insert(data_path='location',frame=1)
   ctrl.location.y=1.15;ctrl.keyframe_insert(data_path='location',frame=count)
@@ -75,9 +76,10 @@ for idx,action in enumerate(actions):
 
 # A deliberately simple prop follows the hero on journeys. In the offer beat it
 # moves between characters; this is staged interaction, not hand-contact proof.
-lantern=cube('Lantern body',(-.35,-.65,1.1),(.42,.35,.55),metal)
-lantern_light=cube('Lantern glass',(-.35,-.66,1.1),(.30,.36,.38),glow)
-lantern_light.parent=lantern;lantern_light.matrix_parent_inverse=lantern.matrix_world.inverted()
+lantern=cube('Lantern glass',(-.1,-.6,.46),(.22,.22,.30),glow)
+for suffix,z in (('base',.29),('cap',.63)):
+ part=cube('Lantern '+suffix,(-.1,-.6,z),(.27,.27,.045),metal)
+ part.parent=lantern;part.matrix_parent_inverse=lantern.matrix_world.inverted()
 if shot in ('walk','river','home'):
  lantern.location.y=-.65;lantern.keyframe_insert(data_path='location',frame=1);lantern.location.y=.95;lantern.keyframe_insert(data_path='location',frame=count)
 elif shot=='offer':
@@ -85,7 +87,7 @@ elif shot=='offer':
 if shot in ('offer','home'):
  bpy.ops.object.light_add(type='POINT',location=(0,-.7,1.35));warm=bpy.context.object;warm.data.energy=110;warm.data.color=(1,.43,.10)
 
-bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=60;cam.data.dof.use_dof=True;cam.data.dof.focus_distance=5.0;cam.data.dof.aperture_fstop=8.0
+bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=42;cam.data.dof.use_dof=True;cam.data.dof.focus_distance=5.0;cam.data.dof.aperture_fstop=8.0
 views={'hook':((1.8,-4.8,2.2),(1.4,-4.2,2.0)), 'walk':((3.0,-4.4,2.0),(2.4,-3.9,1.9)), 'river':((3.6,-4.0,2.5),(3.0,-3.5,2.3)), 'pause':((2.0,-5.1,2.6),(1.5,-4.5,2.2)), 'meeting':((2.2,-5.2,2.3),(1.8,-4.7,2.1)), 'offer':((2.0,-4.8,2.1),(1.6,-4.3,1.9)), 'home':((1.8,-4.8,2.4),(3.0,-6.5,3.5))}
 for frame,pos in ((1,views[shot][0]),(count,views[shot][1])):
  cam.location=pos;cam.rotation_euler=(Vector((0,.3,1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.keyframe_insert(data_path='location',frame=frame);cam.keyframe_insert(data_path='rotation_euler',frame=frame)
