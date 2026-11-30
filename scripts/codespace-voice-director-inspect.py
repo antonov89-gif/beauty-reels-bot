@@ -33,6 +33,8 @@ for f in functions:
   emit('defaults_'+f.name,'_'.join(defaults) or 'none')
 for name in ('kokoro','piper','elevenlabs','whisper','argparse','requests','subprocess'):
  emit('source_mentions_'+name,name in raw.decode('utf8','replace').lower())
+for name,p in {'kokoro_model':Path('/tmp/opencode/models/kokoro/model.onnx'),'kokoro_voices':Path('/tmp/opencode/models/kokoro/voices-v1.0.bin'),'piper_binary':Path('/home/codespace/.python/current/bin/piper'),'piper_amy':Path('/tmp/opencode/models/voices/en_US-amy-medium.onnx'),'voice_lock':root/'assets/voice_director.lock'}.items():
+ emit(name+'_present',p.is_file() and not p.is_symlink())
 if doc.is_file() and not doc.is_symlink():
  text=doc.read_text(encoding='utf8').lower()
  for name in ('kokoro','piper','elevenlabs','whisper','offline','srt','wav','license','paid'):
