@@ -79,6 +79,7 @@ on:
           - agy-gemini-free-test
           - agy-production-benchmark
           - agy-structured-benchmark
+          - deepseek-preflight
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
@@ -995,6 +996,21 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Free model timeline and EDL benchmark::$report"
+
+      - name: Check existing OpenCode DeepSeek provider and pricing metadata
+        if: ${{ env.ACTION == 'deepseek-preflight' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(timeout 75 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/opencode-deepseek-preflight.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Existing OpenCode DeepSeek preflight::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
