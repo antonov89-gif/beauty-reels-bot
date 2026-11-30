@@ -529,11 +529,11 @@ jobs:
 
       - name: Verify V9.4 timed audio and subtitle mux
         if: ${{ env.ACTION == 'v94-scene-audio' }}
-        timeout-minutes: 8
+        timeout-minutes: 13
         run: |
           set -euo pipefail
           [ "$STATE" = Available ] || exit 1
-          output="$(tar -cf - scripts/codespace-scene-audio-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/scene_audio.py updates/v9_4_integration/sequence_assembly.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py | timeout 420 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-audio.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-scene-audio-test.py"')"
+          output="$(tar -cf - scripts/codespace-scene-audio-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/scene_director.py updates/v9_4_integration/scene_audio.py updates/v9_4_integration/caption_design.py updates/v9_4_integration/sequence_assembly.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py | timeout 720 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-audio.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-scene-audio-test.py"')"
           report=""
           while IFS= read -r line; do
             [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }

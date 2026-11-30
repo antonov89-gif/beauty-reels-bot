@@ -54,9 +54,9 @@ def main():
     director=sub.add_parser('scene-director');director.add_argument('--job',required=True);director.add_argument('--spec',required=True)
     revision=sub.add_parser('scene-fork');revision.add_argument('--job',required=True);revision.add_argument('--source',required=True);revision.add_argument('--spec',required=True)
     render_scene=sub.add_parser('scene-render');render_scene.add_argument('--job',required=True);render_scene.add_argument('--scene',required=True);render_scene.add_argument('--blender',required=True);render_scene.add_argument('--ffmpeg',required=True);render_scene.add_argument('--ffprobe',required=True)
-    run_scenes=sub.add_parser('scene-run');run_scenes.add_argument('--job',required=True);run_scenes.add_argument('--blender',required=True);run_scenes.add_argument('--openmontage',required=True);run_scenes.add_argument('--ffmpeg',required=True);run_scenes.add_argument('--ffprobe',required=True)
+    run_scenes=sub.add_parser('scene-run');run_scenes.add_argument('--job',required=True);run_scenes.add_argument('--blender',required=True);run_scenes.add_argument('--openmontage',required=True);run_scenes.add_argument('--ffmpeg',required=True);run_scenes.add_argument('--ffprobe',required=True);run_scenes.add_argument('--animated-subtitles',action='store_true')
     assemble=sub.add_parser('scene-assemble');assemble.add_argument('--job',required=True);assemble.add_argument('--clips',required=True);assemble.add_argument('--openmontage',required=True);assemble.add_argument('--ffmpeg',required=True);assemble.add_argument('--ffprobe',required=True)
-    mux=sub.add_parser('scene-audio');mux.add_argument('--job',required=True);mux.add_argument('--ffmpeg',required=True);mux.add_argument('--ffprobe',required=True)
+    mux=sub.add_parser('scene-audio');mux.add_argument('--job',required=True);mux.add_argument('--ffmpeg',required=True);mux.add_argument('--ffprobe',required=True);mux.add_argument('--animated-subtitles',action='store_true')
     blender=sub.add_parser('blender-scene');blender.add_argument('--job',required=True);blender.add_argument('--blender',required=True);blender.add_argument('--ffmpeg',required=True);blender.add_argument('--ffprobe',required=True);blender.add_argument('--width',type=int,default=360);blender.add_argument('--height',type=int,default=640);blender.add_argument('--fps',type=int,default=24);blender.add_argument('--frames',type=int,default=24)
     a=sub.add_parser('analyze');a.add_argument('--job',required=True);a.add_argument('--reverse-script',required=True);a.add_argument('--ffmpeg',required=True)
     b=sub.add_parser('accept');b.add_argument('--job',required=True);b.add_argument('--plan',required=True)
@@ -176,7 +176,7 @@ def main():
                 audio=None
                 if scene_plan.get('audio_requirements'):
                     from scene_audio import run as mux_scene_audio
-                    audio=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe)
+                    audio=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe,animated=args.animated_subtitles)
                 print(json.dumps({'status':'PARTIAL','rendered':created,'reused':reused,'assembly':result,'audio':audio,'note':'trusted GLB Blender scenes only; no final quality approval'},indent=2));return 0
             if args.command=='scene-render':
                 from blender_asset_stage import run as render_trusted_asset
@@ -184,7 +184,7 @@ def main():
                 print(json.dumps(result,indent=2));return 0
             if args.command=='scene-audio':
                 from scene_audio import run as mux_scene_audio
-                result=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe)
+                result=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe,animated=args.animated_subtitles)
                 print(json.dumps(result,indent=2));return 0
             if args.command=='scene-assemble':
                 from sequence_assembly import run as assemble_scenes

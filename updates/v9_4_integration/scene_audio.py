@@ -54,12 +54,15 @@ def preflight(job,state,plan):
    extras.append((key,sound,record))
  return voice,vr,subtitle,sr,extras,cues,duration
 
-def run(job,state,save,ffmpeg,ffprobe):
+def wave_duration(path):
+ with wave.open(str(path),'rb') as w:return w.getnframes()/w.getframerate()
+
+def run(job,state,save,ffmpeg,ffprobe,animated=False):
  planfile,pr=verified(job,state,'scene_plan');plan=json.loads(planfile.read_text());seq,seqrecord=verified(job,state,'scene_sequence')
  voice,vr,subtitle,sr,extras,cues,duration=preflight(job,state,plan)
  for binary in (ffmpeg,ffprobe):
   if not Path(binary).is_absolute() or not Path(binary).is_file() or not os.access(binary,os.X_OK):raise ValueError('trusted executables required')
- data={'plan':pr['sha256'],'sequence':seqrecord['sha256'],'voice':vr['sha256'],'subtitles':sr['sha256'],'extras':[(k,r['sha256']) for k,_,r in extras],'ffmpeg':sha(Path(ffmpeg)),'ffprobe':sha(Path(ffprobe)),'adapter':sha(Path(__file__))}
+ data={'plan':pr['sha256'],'sequence':seqrecord['sha256'],'voice':vr['sha256'],'subtitles':sr['sha256'],'extras':[(k,r['sha256']) for k,_,r in extras],'ffmpeg':sha(Path(ffmpeg)),'ffprobe':sha(Path(ffprobe)),'adapter':sha(Path(__file__)),'animated':animated,'caption_design':sha(Path(__file__).with_name('caption_design.py')) if animated else None}
  fingerprint=hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest();out=job/'scene_final.mp4';old=state['stages'].get('scene_final')
  if old:
   if out.is_symlink() or not out.is_file() or sha(out)!=old.get('sha256') or old.get('fingerprint')!=fingerprint:raise ValueError('existing final differs')
@@ -72,12 +75,23 @@ def run(job,state,save,ffmpeg,ffprobe):
  for i,(name,_,_) in enumerate(extras):
   label='x'+str(i);gain='0.18' if name=='soundtrack' else '0.35';filters.append(f'[{i+3}:a]aresample=48000,volume={gain},apad[{label}]');mix.append('['+label+']')
  filters.append(''.join(mix)+'amix=inputs='+str(len(mix))+':duration=longest:normalize=0,alimiter=limit=0.95[mix]')
- cmd+=['-filter_complex',';'.join(filters),'-map','0:v:0','-map','[mix]','-map','2:0','-t',format(duration,'.9f'),'-c:v','copy','-c:a','aac','-c:s','mov_text','-movflags','+faststart',str(out)]
+ if animated:
+  from caption_design import convert
+  design=convert(subtitle,min(duration,wave_duration(voice)))
+  ass=job/'captions_animated.ass'
+  if ass.is_symlink():raise ValueError('unsafe caption design')
+  if ass.exists():
+   if ass.read_text(encoding='utf8')!=design:raise ValueError('existing caption design differs')
+  else:
+   with ass.open('x',encoding='utf8') as f:f.write(design)
+  cmd+=['-vf','ass=captions_animated.ass','-c:v','libx264','-preset','veryfast','-crf','20']
+ else:cmd+=['-c:v','copy']
+ cmd+=['-filter_complex',';'.join(filters),'-map','0:v:0','-map','[mix]','-map','2:0','-t',format(duration,'.9f'),'-c:a','aac','-c:s','mov_text','-movflags','+faststart',str(out)]
  env={'PATH':'/usr/bin:/bin','HOME':'/tmp','LANG':'C.UTF-8'}
- subprocess.run(cmd,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=900,check=True)
+ subprocess.run(cmd,cwd=job,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=900,check=True)
  p=subprocess.run([ffprobe,'-v','error','-count_frames','-show_entries','stream=codec_type,width,height,nb_read_frames,avg_frame_rate','-of','json',str(out)],env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=180,check=True)
  streams=json.loads(p.stdout).get('streams',[]);v=next((x for x in streams if x.get('codec_type')=='video'),{})
  if v.get('width')!=plan['width'] or v.get('height')!=plan['height'] or int(v.get('nb_read_frames',0))!=plan['total_frames'] or v.get('avg_frame_rate')!=str(plan['fps'])+'/1' or not all(any(x.get('codec_type')==t for x in streams) for t in ('audio','subtitle')):raise ValueError('final stream verification failed')
  subprocess.run([ffmpeg,'-v','error','-nostdin','-i',str(out),'-map','0:v:0','-map','0:a:0','-f','null','-'],env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=900,check=True)
- state['stages']['scene_final']={'status':'PARTIAL','artifact':out.name,'sha256':sha(out),'fingerprint':fingerprint,'frames':plan['total_frames'],'subtitle_cues':cues,'scope':'existing audio and selectable timed subtitles; no animated captions, lip sync or quality approval'};save()
- return {'status':'PARTIAL','final':'CREATED','technical_decode':'PASS','frames':plan['total_frames'],'subtitle_cues':cues}
+ state['stages']['scene_final']={'status':'PARTIAL','artifact':out.name,'sha256':sha(out),'fingerprint':fingerprint,'frames':plan['total_frames'],'subtitle_cues':cues,'animated_captions':animated,'scope':'existing audio and timed subtitles; no lip sync or quality approval'};save()
+ return {'status':'PARTIAL','final':'CREATED','technical_decode':'PASS','frames':plan['total_frames'],'subtitle_cues':cues,'animated_captions':animated}
