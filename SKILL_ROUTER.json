@@ -8,6 +8,50 @@
   "routes": [
     {
       "keywords": [
+        "ponytail",
+        "refactor",
+        "simplify code",
+        "code review",
+        "рефакторинг",
+        "оптимизация кода",
+        "исправь код",
+        "программирование"
+      ],
+      "skills": [
+        "ponytail",
+        "master-orchestrator"
+      ]
+    },
+    {
+      "keywords": [
+        "unslop",
+        "redesign dashboard",
+        "ui design",
+        "дизайн интерфейса",
+        "редизайн сайта",
+        "дизайн дашборда"
+      ],
+      "skills": [
+        "unslop"
+      ]
+    },
+    {
+      "keywords": [
+        "agent reach",
+        "agent-reach",
+        "youtube transcript",
+        "research competitors",
+        "исследование конкурентов",
+        "субтитры youtube",
+        "поиск трендов"
+      ],
+      "skills": [
+        "agent-reach",
+        "youtube-growth"
+      ]
+    },
+    {
+      "keywords": [
         "find skills",
         "find a skill",
         "search skills",
