@@ -51,6 +51,7 @@ def main():
     doctor=sub.add_parser('doctor');doctor.add_argument('--job',required=True);doctor.add_argument('--config',required=True)
     restore=sub.add_parser('restore');restore.add_argument('--job',required=True);restore.add_argument('--kind',choices=['base','models'],required=True);restore.add_argument('--target',required=True);restore.add_argument('--allow-download',action='store_true')
     speech=sub.add_parser('speech');speech.add_argument('--job',required=True);speech.add_argument('--kokoro-model',required=True);speech.add_argument('--voice-bin',required=True);speech.add_argument('--whisper-model',required=True)
+    blender=sub.add_parser('blender-scene');blender.add_argument('--job',required=True);blender.add_argument('--blender',required=True);blender.add_argument('--ffmpeg',required=True);blender.add_argument('--ffprobe',required=True);blender.add_argument('--width',type=int,default=360);blender.add_argument('--height',type=int,default=640);blender.add_argument('--fps',type=int,default=24);blender.add_argument('--frames',type=int,default=24)
     a=sub.add_parser('analyze');a.add_argument('--job',required=True);a.add_argument('--reverse-script',required=True);a.add_argument('--ffmpeg',required=True)
     b=sub.add_parser('accept');b.add_argument('--job',required=True);b.add_argument('--plan',required=True)
     c=sub.add_parser('montage');c.add_argument('--job',required=True);c.add_argument('--openmontage',required=True);c.add_argument('--python',required=True);c.add_argument('--ffmpeg',required=True);c.add_argument('--ffprobe',required=True)
@@ -134,6 +135,10 @@ def main():
                 selection=['agent_handoff','existing_local_kokoro','existing_local_whisper']
                 if state.get('reference'):selection.insert(0,'original_simcraft_reference_analysis')
                 print(json.dumps({'complexity':complexity,'complexity_source':'legacy keyword heuristic; not used for model selection','advisory_plan':advisory,'selected':selection,'model_route':'CURRENT_AGENT_HANDOFF','reason':'no live authorized free model verified; no automatic paid fallback','conditional':['Graphify project questions','OpenMontage for real edit','Three.js for authored 3D','HyperFrames or guarded Remotion for approved compositions'],'status':'PARTIAL'},indent=2));return 0
+            if args.command=='blender-scene':
+                from blender_stage import run as render_blender_scene
+                result=render_blender_scene(job,state,lambda:put(job/'state.json',state),args.blender,args.ffmpeg,args.ffprobe,args.width,args.height,args.fps,args.frames)
+                print(json.dumps(result,indent=2));return 0
             if args.command=='speech':
                 plan_record=state['stages'].get('agent_plan')
                 if not plan_record:raise ValueError('accepted agent plan required')

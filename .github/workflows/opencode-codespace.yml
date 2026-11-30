@@ -53,6 +53,7 @@ on:
           - objective-benchmark
           - factory-functional-audit
           - blender-e2e
+          - v94-blender-scene
           - graphify-e2e
           - openmontage-e2e
           - remotion-e2e
@@ -521,6 +522,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Limited objective free-model benchmark::$report"
+
+      - name: Test V9.4 controlled Blender character scene
+        if: ${{ env.ACTION == 'v94-blender-scene' }}
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(tar -cf - scripts/codespace-v94-blender-stage-test.py updates/v9_4_integration/factory.py updates/v9_4_integration/blender_scene.py updates/v9_4_integration/blender_stage.py updates/v9_2_engine/audio.py updates/v9_2_engine/reference.py | timeout 300 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-v94-controller.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/scripts/codespace-v94-blender-stage-test.py"')"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=V9.4 Blender scene test::$report"
 
       - name: Exercise offline Blender animation and ffmpeg mux
         if: ${{ env.ACTION == 'blender-e2e' }}
