@@ -52,11 +52,13 @@ def main():
     restore=sub.add_parser('restore');restore.add_argument('--job',required=True);restore.add_argument('--kind',choices=['base','models'],required=True);restore.add_argument('--target',required=True);restore.add_argument('--allow-download',action='store_true')
     speech=sub.add_parser('speech');speech.add_argument('--job',required=True);speech.add_argument('--kokoro-model',required=True);speech.add_argument('--voice-bin',required=True);speech.add_argument('--whisper-model',required=True)
     director=sub.add_parser('scene-director');director.add_argument('--job',required=True);director.add_argument('--spec',required=True)
+    editorial=sub.add_parser('editorial-check');editorial.add_argument('--job',required=True);editorial.add_argument('--plan',required=True)
     revision=sub.add_parser('scene-fork');revision.add_argument('--job',required=True);revision.add_argument('--source',required=True);revision.add_argument('--spec',required=True)
     render_scene=sub.add_parser('scene-render');render_scene.add_argument('--job',required=True);render_scene.add_argument('--scene',required=True);render_scene.add_argument('--blender',required=True);render_scene.add_argument('--ffmpeg',required=True);render_scene.add_argument('--ffprobe',required=True)
     run_scenes=sub.add_parser('scene-run');run_scenes.add_argument('--job',required=True);run_scenes.add_argument('--blender',required=True);run_scenes.add_argument('--openmontage',required=True);run_scenes.add_argument('--ffmpeg',required=True);run_scenes.add_argument('--ffprobe',required=True);run_scenes.add_argument('--animated-subtitles',action='store_true')
     assemble=sub.add_parser('scene-assemble');assemble.add_argument('--job',required=True);assemble.add_argument('--clips',required=True);assemble.add_argument('--openmontage',required=True);assemble.add_argument('--ffmpeg',required=True);assemble.add_argument('--ffprobe',required=True)
     mux=sub.add_parser('scene-audio');mux.add_argument('--job',required=True);mux.add_argument('--ffmpeg',required=True);mux.add_argument('--ffprobe',required=True);mux.add_argument('--animated-subtitles',action='store_true')
+    finalqc=sub.add_parser('final-qc');finalqc.add_argument('--job',required=True);finalqc.add_argument('--ffmpeg',required=True);finalqc.add_argument('--ffprobe',required=True)
     blender=sub.add_parser('blender-scene');blender.add_argument('--job',required=True);blender.add_argument('--blender',required=True);blender.add_argument('--ffmpeg',required=True);blender.add_argument('--ffprobe',required=True);blender.add_argument('--width',type=int,default=360);blender.add_argument('--height',type=int,default=640);blender.add_argument('--fps',type=int,default=24);blender.add_argument('--frames',type=int,default=24)
     a=sub.add_parser('analyze');a.add_argument('--job',required=True);a.add_argument('--reverse-script',required=True);a.add_argument('--ffmpeg',required=True)
     b=sub.add_parser('accept');b.add_argument('--job',required=True);b.add_argument('--plan',required=True)
@@ -77,6 +79,14 @@ def main():
         with (job/'.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB);state=json.loads((job/'state.json').read_text())
             if state['schema']!='v94-factory/1':raise ValueError('unsupported state schema')
+            if args.command=='editorial-check':
+                from editorial_check import validate
+                source=Path(args.plan)
+                if source.is_symlink() or not source.is_file() or source.stat().st_size>1000000:raise ValueError('invalid editorial input')
+                raw=source.read_bytes();plan=json.loads(raw);result=validate(plan)
+                result['input_sha256']=hashlib.sha256(raw).hexdigest()
+                result['scope']='structural editorial validation only; not executable scenes or artistic approval'
+                print(json.dumps(result,ensure_ascii=False,indent=2));return 2 if result['status']=='FAIL' else 0
             if args.command=='status':
                 issues=[]
                 if state.get('reference'):
@@ -182,6 +192,10 @@ def main():
                 from blender_asset_stage import run as render_trusted_asset
                 result=render_trusted_asset(job,state,lambda:put(job/'state.json',state),args.scene,args.blender,args.ffmpeg,args.ffprobe)
                 print(json.dumps(result,indent=2));return 0
+            if args.command=='final-qc':
+                from final_qc_stage import run as check_final
+                result=check_final(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe)
+                print(json.dumps(result,indent=2));return 2 if result['technical_status']=='FAIL' else 0
             if args.command=='scene-audio':
                 from scene_audio import run as mux_scene_audio
                 result=mux_scene_audio(job,state,lambda:put(job/'state.json',state),args.ffmpeg,args.ffprobe,animated=args.animated_subtitles)

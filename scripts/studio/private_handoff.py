@@ -73,6 +73,24 @@ def acquire(path, task, owner, seconds=300, now=None):
         raise
     finally: c.close()
 
+def renew(path, task, owner, token, seconds=300, now=None):
+    """Extend a live lease; expired or superseded tokens never revive it."""
+    task, owner = _name(task), _name(owner)
+    if type(seconds) is not int or not 1 <= seconds <= 3600 or not isinstance(token, str): raise ValueError('invalid lease renewal')
+    now = time.time() if now is None else now
+    c = _db(path)
+    try:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute('SELECT owner,token,expires FROM leases WHERE task=?',(task,)).fetchone()
+        if not row or row[0]!=owner or not secrets.compare_digest(row[1],token) or row[2]<=now: raise LeaseError('lease missing or expired')
+        c.execute('UPDATE leases SET expires=? WHERE task=?',(now+seconds,task))
+        c.execute('COMMIT')
+        return now+seconds
+    except BaseException:
+        if c.in_transaction: c.execute('ROLLBACK')
+        raise
+    finally: c.close()
+
 def release(path, task, owner, token):
     task, owner = _name(task), _name(owner)
     c = _db(path)
@@ -95,9 +113,9 @@ def read(path, task):
         return {'revision':row[0],'digest':row[1],'payload':json.loads(row[2])}
     finally: c.close()
 
-def commit(path, task, owner, token, expected_revision, payload, now=None):
+def commit(path, task, owner, token, expected_revision, payload, now=None, release_after=False):
     task, owner = _name(task), _name(owner)
-    if type(expected_revision) is not int or expected_revision < 0 or not isinstance(payload, dict): raise ValueError('invalid revision')
+    if type(expected_revision) is not int or expected_revision < 0 or not isinstance(payload, dict) or type(release_after) is not bool: raise ValueError('invalid revision')
     raw = json.dumps(payload,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False)
     if len(raw.encode()) > 256000: raise ValueError('payload too large')
     digest = hashlib.sha256(raw.encode()).hexdigest()
@@ -112,6 +130,8 @@ def commit(path, task, owner, token, expected_revision, payload, now=None):
         if expected_revision != revision: raise Conflict('revision changed')
         if previous == digest: raise Conflict('duplicate revision')
         c.execute('INSERT INTO revisions VALUES(?,?,?,?,?)',(task,revision+1,previous,digest,raw))
+        if release_after:
+            c.execute('DELETE FROM leases WHERE task=? AND owner=? AND token=?',(task,owner,token))
         c.execute('COMMIT')
         return {'revision':revision+1,'digest':digest}
     except BaseException:

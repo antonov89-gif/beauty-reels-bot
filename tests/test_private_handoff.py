@@ -20,6 +20,17 @@ class PrivateHandoffTests(unittest.TestCase):
   h.commit(self.p,'job','b',b,0,{'x':1},now=112)
   with self.assertRaises(h.Conflict):h.commit(self.p,'job','b',b,0,{'x':2},now=113)
   with self.assertRaises(h.Conflict):h.commit(self.p,'job','b',b,1,{'x':1},now=113)
+ def test_renew_and_atomic_checkpoint_handoff(self):
+  token=h.acquire(self.p,'job','a',seconds=10,now=100)
+  self.assertEqual(h.renew(self.p,'job','a',token,seconds=20,now=105),125)
+  with self.assertRaises(h.LeaseError):h.renew(self.p,'job','a','bad',now=106)
+  with self.assertRaises(h.Conflict):h.commit(self.p,'job','a',token,1,{'next':'render'},now=107,release_after=True)
+  with self.assertRaises(h.LeaseError):h.acquire(self.p,'job','b',now=108)
+  h.commit(self.p,'job','a',token,0,{'next':'render'},now=109,release_after=True)
+  other=h.acquire(self.p,'job','b',now=110)
+  self.assertEqual(h.read(self.p,'job')['payload']['next'],'render')
+  with self.assertRaises(h.LeaseError):h.renew(self.p,'job','a',token,now=111)
+  with self.assertRaises(h.LeaseError):h.renew(self.p,'job','b',other,now=411)
  def test_concurrent_lease_one_wins(self):
   h.read(self.p,'job')
   def attempt(owner):
