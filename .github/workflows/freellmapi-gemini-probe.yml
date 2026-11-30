@@ -1,0 +1,60 @@
+name: FreeLLMAPI Gemini direct probe (manual, one request)
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: 'Gemini model for one direct text request'
+        type: choice
+        required: true
+        options:
+          - gemini-4-hydrogen
+          - gemini-3.8-flash
+      codespace:
+        description: 'Existing Codespace name; no Codespace will be created or started'
+        type: string
+        required: true
+        default: special-halibut-777qqxv64w662xqgv
+      confirm_free:
+        description: 'Confirm project has no billing AND Codespace/Actions usage is within free allowance'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: freeapi-gemini-direct-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CODESPACE_NAME: ${{ inputs.codespace }}
+      MODEL: ${{ inputs.model }}
+      CONFIRM_FREE: ${{ inputs.confirm_free }}
+    steps:
+      - name: Validate explicit free-tier confirmation and running Codespace
+        run: |
+          set -euo pipefail
+          [ "$CONFIRM_FREE" = true ] || { echo 'BLOCKED: confirmation required'; exit 1; }
+          [ -n "$GH_TOKEN" ] && [ -n "$GEMINI_API_KEY" ] || { echo 'BLOCKED: required Actions secrets are not available'; exit 1; }
+          [[ "$CODESPACE_NAME" =~ ^[a-z0-9][a-z0-9-]{1,100}$ ]] || { echo 'BLOCKED: invalid Codespace name'; exit 1; }
+          case "$MODEL" in gemini-4-hydrogen|gemini-3.8-flash) ;; *) echo 'BLOCKED: model not allowed'; exit 1;; esac
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          [ "$state" = Available ] || { echo 'BLOCKED: existing Codespace is not already running; no start attempted'; exit 1; }
+      - name: Checkout probe only
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy trusted probe and make a single request
+        run: |
+          set -euo pipefail
+          # The key is sent through stdin, not placed in the command, environment on
+          # the Codespace, files, logs, artifacts, Git or action summaries.
+          remote="$(gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; mktemp -d /tmp/gemini-probe.XXXXXXXX')"
+          [[ "$remote" =~ ^/tmp/gemini-probe\.[a-zA-Z0-9]+$ ]] || { echo 'BLOCKED: unexpected temporary path'; exit 1; }
+          trap 'gh codespace ssh -c "$CODESPACE_NAME" -- "rm -f $remote/direct_probe.py; rmdir $remote" >/dev/null 2>&1 || true' EXIT
+          gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; cat > $remote/direct_probe.py" < updates/freellmapi/codespaces/direct_probe.py
+          printf '%s' "$GEMINI_API_KEY" | gh codespace ssh -c "$CODESPACE_NAME" -- "FREE_PROJECT_CONFIRMED=yes python3 $remote/direct_probe.py --model $MODEL"
