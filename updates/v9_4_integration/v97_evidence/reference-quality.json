@@ -1,0 +1,116 @@
+{
+  "schema": "v97-technical-qc/1",
+  "status": "PARTIAL",
+  "production_sha256": "aaa4bac4b783577f7db642f9fcc83ee50e45b9b0175b76f28cdbef81488fd047",
+  "scenes": [
+    {
+      "scene": 1,
+      "sample_frames": [
+        0,
+        8
+      ],
+      "mean_rgb": [
+        82.84611111111111,
+        87.16097222222223,
+        91.47083333333333
+      ],
+      "mean_pixel_difference": 19.043,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    },
+    {
+      "scene": 2,
+      "sample_frames": [
+        9,
+        17
+      ],
+      "mean_rgb": [
+        83.87604166666667,
+        89.33298611111111,
+        98.89986111111111
+      ],
+      "mean_pixel_difference": 5.065,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    },
+    {
+      "scene": 3,
+      "sample_frames": [
+        18,
+        25
+      ],
+      "mean_rgb": [
+        85.85208333333334,
+        92.02875,
+        103.88458333333334
+      ],
+      "mean_pixel_difference": 24.864,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    },
+    {
+      "scene": 4,
+      "sample_frames": [
+        26,
+        35
+      ],
+      "mean_rgb": [
+        89.46618055555555,
+        96.86319444444445,
+        110.84270833333333
+      ],
+      "mean_pixel_difference": 10.962,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    },
+    {
+      "scene": 5,
+      "sample_frames": [
+        36,
+        44
+      ],
+      "mean_rgb": [
+        81.70243055555555,
+        94.89888888888889,
+        108.89166666666667
+      ],
+      "mean_pixel_difference": 3.065,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    },
+    {
+      "scene": 6,
+      "sample_frames": [
+        45,
+        53
+      ],
+      "mean_rgb": [
+        65.83020833333333,
+        81.58256944444445,
+        94.89222222222222
+      ],
+      "mean_pixel_difference": 14.516,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    }
+  ],
+  "audio": {
+    "rms": 0.07361,
+    "check": "NON_SILENT_ONLY"
+  },
+  "subtitles": {
+    "timestamped_cues": 17,
+    "check": "PRESENT_ONLY"
+  },
+  "unverified": [
+    "factual authenticity",
+    "semantic scene-to-script correspondence",
+    "reference similarity",
+    "visual professionalism and composition",
+    "edit quality and transitions",
+    "subtitle timing and legibility",
+    "audio quality and intelligibility",
+    "full frame-by-frame motion"
+  ],
+  "repair": "Identify affected scene/sample ranges; automatic targeted repair is not implemented; preserve originals and review before rerender."
+}

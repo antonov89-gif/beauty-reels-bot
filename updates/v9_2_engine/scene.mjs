@@ -39,6 +39,10 @@ const ring=new THREE.Mesh(new THREE.TorusGeometry(1.05,.3,20,72),new THREE.MeshS
 const globe=new THREE.Mesh(new THREE.SphereGeometry(1,36,24),new THREE.MeshStandardMaterial({color:0xaaddff,metalness:.3,roughness:.38}));globe.castShadow=true;scene.add(globe);
 const key=new THREE.DirectionalLight(0xffedc8,4); key.position.set(3,7,5); key.castShadow=true; key.shadow.mapSize.set(1024,1024); key.shadow.camera.left=-8; key.shadow.camera.right=8; key.shadow.camera.top=8; key.shadow.camera.bottom=-8; scene.add(key);
 const fill=new THREE.PointLight(0x2378ff,40,20); fill.position.set(-4,2,1); scene.add(fill);
+// Deterministic bounded particle field; no external assets or scripts.
+const coords=[];for(let i=0;i<300;i++){const a=i*2.399963, r=1.8+(i%17)*.16;coords.push(Math.cos(a)*r,((i*37)%101)/20-2.5,Math.sin(a)*r);}
+const particleGeometry=new THREE.BufferGeometry();particleGeometry.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+const particles=new THREE.Points(particleGeometry,new THREE.PointsMaterial({color:0xb7eaff,size:.055}));particles.visible=false;scene.add(particles);
 const composer=new EffectComposer(renderer); composer.addPass(new RenderPass(scene,camera));
 composer.addPass(new BokehPass(scene,camera,{focus:7,aperture:.00006,maxblur:.004})); composer.addPass(new OutputPass());
 window.renderFrame=(frame)=>{
@@ -48,10 +52,11 @@ window.renderFrame=(frame)=>{
    const kind=selected?.visual?.kind||'';headline.textContent=selected?.title||'';
    knot.visible=kind==='knot';cube.visible=kind==='cube';ring.visible=kind==='torus';globe.visible=kind==='sphere';orb.visible=false;
    const obj=kind==='knot'?knot:kind==='cube'?cube:kind==='torus'?ring:globe;
-   if(selected){obj.material.color.set(selected.visual.color);obj.rotation.set(.2+t*.24,t*.5,t*.12);}
- } else {headline.textContent='';knot.visible=true;orb.visible=true;cube.visible=ring.visible=globe.visible=false;}
+   if(selected){const v=selected.visual;obj.material.color.set(v.color);obj.material.metalness=v.metalness??.5;obj.material.roughness=v.roughness??.3;obj.rotation.set(.2+t*.24,t*(v.rotation_speed??.5),t*.12);key.intensity=v.light_intensity??4;particles.visible=(v.particles??0)>0;particleGeometry.setDrawRange(0,v.particles??0);particles.rotation.y=t*.08;}
+   else particles.visible=false;
+ } else {headline.textContent='';knot.visible=true;orb.visible=true;cube.visible=ring.visible=globe.visible=particles.visible=false;key.intensity=4;}
  orb.position.set(2.2*Math.cos(t*.8),.35+.45*Math.sin(t*1.4),2.2*Math.sin(t*.8));
- camera.position.set(6.0*Math.sin(t*.22),2.2+.35*Math.sin(t*.4),6.0*Math.cos(t*.22)); camera.lookAt(0,0,0);
+ const cameraSpeed=selected?.visual?.camera_speed??.22;camera.position.set(6.0*Math.sin(t*cameraSpeed),2.2+.35*Math.sin(t*.4),6.0*Math.cos(t*cameraSpeed)); camera.lookAt(0,0,0);
  composer.render();
 };
 window.RENDER_READY=true;

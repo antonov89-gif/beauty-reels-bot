@@ -1,0 +1,56 @@
+{
+  "schema": "v97-technical-qc/1",
+  "status": "PARTIAL",
+  "production_sha256": "5c0b1b7507ddaaf7193c09f1df6fa1e197a9946fecfa37310064f5f3dc207793",
+  "scenes": [
+    {
+      "scene": 1,
+      "sample_frames": [
+        0,
+        24
+      ],
+      "mean_rgb": [
+        141.83395833333333,
+        127.5275,
+        101.56458333333333
+      ],
+      "mean_pixel_difference": 35.538,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    },
+    {
+      "scene": 2,
+      "sample_frames": [
+        25,
+        48
+      ],
+      "mean_rgb": [
+        126.38006944444444,
+        146.0195138888889,
+        146.33138888888888
+      ],
+      "mean_pixel_difference": 20.606,
+      "motion_check": "OBSERVED_DIFFERENCE",
+      "note": "pixel differences include camera, text and lighting; not proof of object animation or semantic quality"
+    }
+  ],
+  "audio": {
+    "rms": 0.073256,
+    "check": "NON_SILENT_ONLY"
+  },
+  "subtitles": {
+    "timestamped_cues": 17,
+    "check": "PRESENT_ONLY"
+  },
+  "unverified": [
+    "factual authenticity",
+    "semantic scene-to-script correspondence",
+    "reference similarity",
+    "visual professionalism and composition",
+    "edit quality and transitions",
+    "subtitle timing and legibility",
+    "audio quality and intelligibility",
+    "full frame-by-frame motion"
+  ],
+  "repair": "Identify affected scene/sample ranges; automatic targeted repair is not implemented; preserve originals and review before rerender."
+}
