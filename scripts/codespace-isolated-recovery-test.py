@@ -2,7 +2,7 @@
 """Exercise guardian restart with an isolated real OpenCode on loopback only.
 Never signals, changes, or inspects the existing server or its configuration.
 """
-import base64,importlib.util,os,signal,socket,subprocess,sys,tempfile,time
+import base64,contextlib,importlib.util,io,os,signal,socket,subprocess,sys,tempfile,time
 from pathlib import Path
 def emit(k,v):print(k+'='+str(v),flush=True)
 binary=__import__('shutil').which('opencode') or str(Path.home()/'.opencode/bin/opencode')
@@ -29,13 +29,16 @@ with tempfile.TemporaryDirectory(prefix='arena-isolated-recovery-') as d:
   args=list(args);args[0]=binary;args[3]='127.0.0.1';p=orig_popen(args,**kwargs);created.append(p);return p
  m.subprocess.Popen=popen_loopback;m.shutil.which=lambda name:binary if name=='opencode' else orig_which(name)
  try:
-  m.tick();emit('isolated_initial_start_verified',len(created)==1 and m.health('local_test_password_7912') and m.health('local_test_password_7912',False))
-  m.tick();emit('isolated_healthy_not_restarted',len(created)==1)
+  with contextlib.redirect_stdout(io.StringIO()):m.tick()
+  emit('isolated_initial_start_verified',len(created)==1 and m.health('local_test_password_7912') and m.health('local_test_password_7912',False))
+  with contextlib.redirect_stdout(io.StringIO()):m.tick()
+  emit('isolated_healthy_not_restarted',len(created)==1)
   first=created[0];os.killpg(first.pid,signal.SIGTERM);first.wait(timeout=10)
   for _ in range(40):
    if m.port_free():break
    time.sleep(.1)
-  m.tick();emit('isolated_crash_recovery_verified',len(created)==2 and created[1].pid!=first.pid and m.health('local_test_password_7912') and m.health('local_test_password_7912',False))
+  with contextlib.redirect_stdout(io.StringIO()):m.tick()
+  emit('isolated_crash_recovery_verified',len(created)==2 and created[1].pid!=first.pid and m.health('local_test_password_7912') and m.health('local_test_password_7912',False))
   emit('loopback_only',True)
  except Exception as e:emit('isolated_test_error',type(e).__name__)
  finally:
