@@ -15,6 +15,21 @@ try:
     emit('installed_version', version if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.]+)?', version) else 'unknown')
 except Exception: emit('installed_version','unavailable')
 emit('default_factory_dir_exists', os.path.isdir('/workspaces/youtube-content-factory'))
+for dirname in ('beauty-reels-bot','youtube-content-factory','codespaces-blank'):
+    path=os.path.join('/workspaces',dirname)
+    emit('workspace_'+dirname.replace('-','_'),os.path.isdir(path))
+emit('env_project_dir_exists',bool(os.environ.get('OPENCODE_PROJECT_DIR')) and os.path.isdir(os.environ.get('OPENCODE_PROJECT_DIR','')))
+for pid in os.listdir('/proc'):
+    if not pid.isdigit(): continue
+    try:
+        args=open('/proc/'+pid+'/cmdline','rb').read().split(b'\0')
+        if any(b'opencode' in os.path.basename(a).lower() for a in args[:1]) and b'serve' in args[1:]:
+            cwd=os.readlink('/proc/'+pid+'/cwd')
+            emit('serve_cwd_is_default_factory',cwd == '/workspaces/youtube-content-factory')
+            emit('serve_cwd_is_home',cwd == os.path.expanduser('~'))
+            emit('serve_cwd_is_workspace',cwd.startswith('/workspaces/'))
+            break
+    except (OSError,PermissionError):pass
 emit('gemini_secret_present', bool(os.environ.get('GEMINI_API_KEY','').strip()))
 password=os.environ.get('OPENCODE_SERVER_PASSWORD','')
 auth='Basic '+base64.b64encode(('opencode:'+password).encode()).decode() if password else ''
@@ -42,12 +57,17 @@ try:
         if not u.scheme and not u.netloc and u.path.startswith('/') and not u.query and not u.fragment: safe.append(u.path)
     emit('local_script_candidates',len(safe))
     if safe:
-        s,t,d,b=req(4096,safe[0]);emit('script_status',s);emit('script_content_type',t.split(';')[0]);emit('script_disposition',d.split(';')[0] or 'none');emit('script_nonempty',bool(b))
+        s,t,d,b=req(4096,safe[0]);emit('script_status',s);emit('script_content_type',t.split(';')[0]);emit('script_disposition',d.split(';')[0] or 'none');emit('script_nonempty',bool(b));emit('script_prompt_async_reference',b'prompt_async' in b)
     s,ct,cd,b=req(4096,'/global/health');emit('health_status',s)
     try:
         h=json.loads(b); v=h.get('version',''); emit('server_version',v if isinstance(v,str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.]+)?',v) else 'unknown')
     except Exception:emit('server_version','unknown')
     s,ct,cd,b=req(4096,'/session');emit('session_list_status',s);emit('session_content_type',ct.split(';')[0])
+    try:
+        sessions=json.loads(b);emit('session_count',len(sessions) if isinstance(sessions,list) else 'unknown')
+        if isinstance(sessions,list) and sessions and re.fullmatch(r'[A-Za-z0-9_-]+',sessions[0].get('id','')):
+            ss,_,_,_=req(4096,'/session/'+sessions[0]['id']);emit('existing_session_get_status',ss)
+    except Exception:emit('session_parse','unavailable')
     for path in ['/doc','/openapi.json']:
         s,ct,cd,b=req(4096,path)
         try:
