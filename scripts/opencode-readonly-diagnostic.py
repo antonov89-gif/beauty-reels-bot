@@ -41,7 +41,7 @@ def req(port,path,authorized=True,method='GET',body=None):
         headers={'Authorization':auth} if authorized and auth else {}
         if body is not None: headers['Content-Type']='application/json'
         c.request(method,path,body=body,headers=headers)
-        r=c.getresponse();data=r.read(2_000_001);return r.status,r.getheader('Content-Type',''),r.getheader('Content-Disposition',''),data[:2_000_000]
+        r=c.getresponse();data=r.read(16_000_001);return r.status,r.getheader('Content-Type',''),r.getheader('Content-Disposition',''),data[:16_000_000]
     finally:c.close()
 class Scripts(HTMLParser):
     def __init__(self): super().__init__();self.src=[]
@@ -82,7 +82,8 @@ try:
         pspec=' '.join(x.lower() for x in cfg.get('plugin',[]) if isinstance(x,str)) if isinstance(cfg.get('plugin',[]),list) else ''
         for label in ('antigravity','auth','kilo','kimi','freellm'):
             emit('plugin_mentions_'+label,label in pspec)
-        ps,_,_,pb=req(4096,'/provider?directory='+quote('/workspaces/codespaces-blank',safe=''))
+        ps,pct,_,pb=req(4096,'/provider?directory='+quote('/workspaces/codespaces-blank',safe=''))
+        emit('provider_response_status',ps);emit('provider_response_type',pct.split(';')[0]);emit('provider_response_bytes',len(pb))
         try:
             registry=json.loads(pb);emit('provider_http_status',ps);emit('provider_result_is_dict',isinstance(registry,dict));emit('provider_result_is_list',isinstance(registry,list))
             rows=registry.get('all',[]) if isinstance(registry,dict) else registry
