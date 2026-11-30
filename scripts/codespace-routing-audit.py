@@ -35,6 +35,8 @@ if D.is_file() and not D.is_symlink():
    'models_kilo':"select count(*) from models where enabled=1 and platform='kilo'",
    'keys_kilo':"select count(*) from api_keys where enabled=1 and platform='kilo'",
    'keys_not_kilo':"select count(*) from api_keys where enabled=1 and platform!='kilo'",
+   'models_aihorde':"select count(*) from models where enabled=1 and platform='aihorde'",
+   'keys_aihorde':"select count(*) from api_keys where enabled=1 and platform='aihorde'",
   }.items():
    try:emit('db_'+n,c.execute(q).fetchone()[0])
    except sqlite3.Error:emit('db_'+n,'Unknown')
