@@ -67,6 +67,7 @@ on:
           - factory-functional-audit
           - inspect-local-commit
           - local-checkpoint
+          - private-video
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -523,6 +524,27 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Private local checkpoint::$report"
+
+      - name: Serve existing video temporarily over authenticated private port
+        if: ${{ env.ACTION == 'private-video' }}
+        timeout-minutes: 5
+        env:
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          test "$(bash scripts/codespace-control.sh port-status 38765)" = 'ABSENT' || { echo '::error::Review port already registered'; exit 1; }
+          code="$(base64 -w0 scripts/codespace-private-video-server.py)"
+          gh codespace ssh -c "$CODESPACE_NAME" -- "setsid python3 -c 'exec(__import__(\"base64\").b64decode(\"$code\"))' </dev/null >/dev/null 2>&1 &"
+          gh codespace ports forward 38765:13876 -c "$CODESPACE_NAME" >/dev/null 2>&1 &
+          tunnel=$!
+          trap 'kill "$tunnel" 2>/dev/null || true; wait "$tunnel" 2>/dev/null || true' EXIT
+          output="$(python3 scripts/private-video-check.py)"
+          [[ "$output" == $'unauthenticated_denied=True\nauthenticated_range_works=True' ]] || { echo '::error::Video authentication test failed'; exit 1; }
+          bash scripts/codespace-control.sh port-wait 38765
+          test "$(bash scripts/codespace-control.sh port-status 38765)" = 'PRESENT private' || { echo '::error::Review port not confirmed private'; exit 1; }
+          echo "::notice title=Private video review::unauthenticated_denied=True%0Aauthenticated_range_works=True%0Aprivate_port_confirmed=True%0Alifetime_minutes=60"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
