@@ -73,6 +73,7 @@ on:
           - memory-schema
           - shared-memory-install
           - shared-memory-verify
+          - guard-risky-providers
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -626,6 +627,26 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Shared reference verification::$report"
+
+      - name: Back up database and narrowly block AI Horde and Kimi records
+        if: ${{ env.ACTION == 'guard-risky-providers' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          for port in 4096 3001; do
+            P="$(bash scripts/codespace-control.sh port-status "$port")"
+            case "$P" in 'PRESENT private'|ABSENT) ;; *) echo '::error::Port not private'; exit 1;; esac
+          done
+          if ! output="$(timeout 90 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/freellmapi-risk-deny.py)"; then
+            [[ "$output" =~ ^guard_error=[A-Za-z_]+$ ]] && echo "::error::$output" || echo '::error::Risk guard refused'; exit 1
+          fi
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Narrow risk mitigation::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
