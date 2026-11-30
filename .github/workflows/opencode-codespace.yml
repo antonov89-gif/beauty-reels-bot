@@ -81,6 +81,7 @@ on:
           - agy-structured-benchmark
           - deepseek-preflight
           - deepseek-live
+          - unified-exam
           - free-catalog
           - more-free-benchmark
           - expanded-benchmark
@@ -1027,6 +1028,21 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=DeepSeek High through OpenCode::$report"
+
+      - name: Unified free model written exam
+        if: ${{ env.ACTION == 'unified-exam' }}
+        timeout-minutes: 9
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          test "$(bash scripts/codespace-control.sh port-status 4096)" = 'PRESENT private'
+          output="$(tar -cf - -C scripts codespace-unified-exam.py codespace-model-production-benchmark.py | timeout 440 gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d /tmp/arena-exam.XXXXXX); trap "rm -rf $d" EXIT; tar -xf - -C "$d"; python3 "$d/codespace-unified-exam.py"')"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Unified written exam::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}
