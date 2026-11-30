@@ -65,6 +65,7 @@ on:
           - routing-audit
           - objective-benchmark
           - factory-functional-audit
+          - inspect-local-commit
       export_public_key:
         description: "One-time public key for encrypted video transfer"
         type: string
@@ -493,6 +494,20 @@ jobs:
             report="${report}${line}%0A"
           done <<< "$output"
           echo "::notice title=Offline factory and video measurements::$report"
+
+      - name: Inspect local commit data categories without exposing content
+        if: ${{ env.ACTION == 'inspect-local-commit' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          [ "$STATE" = Available ] || exit 1
+          output="$(timeout 70 gh codespace ssh -c "$CODESPACE_NAME" -- 'python3 -' < scripts/codespace-local-commit-inspect.py)"
+          report=""
+          while IFS= read -r line; do
+            [[ "$line" =~ ^[A-Za-z_0-9]+=[A-Za-z0-9._-]+$ ]] || { echo '::error::Unexpected output'; exit 1; }
+            report="${report}${line}%0A"
+          done <<< "$output"
+          echo "::notice title=Local commit content classification::$report"
 
       - name: Read-only diagnosis through existing Codespace SSH
         if: ${{ env.ACTION == 'diagnose' }}

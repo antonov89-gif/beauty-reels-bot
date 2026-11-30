@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Inspect known commit files, schema and secret indicators without printing contents."""
+import json,re,subprocess
+from pathlib import Path
+R='/workspaces/codespaces-blank';HEAD='c691ae877ee1426a4f2171147ffc77fd697eb8cb'
+def emit(k,v):print(k+'='+str(v),flush=True)
+def git(*a):return subprocess.run(['git','-C',R,*a],capture_output=True,timeout=10)
+for label,path in {'report':'docs/llm_comparison_results.json','state':'state/project_state.json','readme':'README.md','workflow':'.github/workflows/opencode-codespace.yml','ignore':'.gitignore'}.items():
+ r=git('show',HEAD+':'+path);emit(label+'_available',r.returncode==0)
+ if r.returncode:continue
+ data=r.stdout;emit(label+'_bytes',len(data))
+ pats=[rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',rb'gh[pousr]_[A-Za-z0-9_]{20,}',rb'github_pat_[A-Za-z0-9_]{20,}',rb'AIza[0-9A-Za-z_-]{30,}',rb'sk-[A-Za-z0-9_-]{20,}',rb'(?i)(?:password|api[_-]?key|secret|token)\s*[:=]\s*["\'][^"\']{8,}']
+ emit(label+'_credential_pattern_matches',sum(bool(re.search(p,data)) for p in pats))
+ if label in ('report','state'):
+  try:
+   x=json.loads(data);emit(label+'_valid_json',True);emit(label+'_root_object',isinstance(x,dict));emit(label+'_root_array',isinstance(x,list))
+   def walk(o):
+    if isinstance(o,dict):
+     for k,v in o.items():yield str(k).lower();yield from walk(v)
+    elif isinstance(o,list):
+     for y in o:yield from walk(y)
+   keys=list(walk(x));emit(label+'_nested_keys',len(keys))
+   for name in ('model','models','results','score','prompt','answer','response','api_key','token','password','secret','credentials','tools','tests','status','provider'):
+    emit(label+'_key_'+name,any(k==name for k in keys))
+  except Exception:emit(label+'_valid_json',False)
