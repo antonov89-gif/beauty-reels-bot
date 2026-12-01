@@ -228,6 +228,14 @@ jobs:
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- "curl -s -m 5 http://127.0.0.1:4097/__oc_gateway_health; echo" | tail -n2
           gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility >> "$GITHUB_STEP_SUMMARY"
+      - name: Diagnose model connectivity without inference or changes
+        if: env.ACTION == 'status'
+        env:
+          GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- 'set -a; if [ -f "$HOME/.config/opencode-server.env" ]; then . "$HOME/.config/opencode-server.env"; fi; set +a; python3 - local' < scripts/diagnose-model-connectivity.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/diagnose-model-connectivity.py external | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Close the window inside the Codespace (works even if the API is down)
         if: env.ACTION == 'enforce'
         id: selfclose
