@@ -100,14 +100,17 @@ jobs:
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 - <<'PY' > "$RUNNER_TEMP/oc-web.json"
-          import base64, http.client, json, pathlib
-          def probe(host, port, path, auth=None, secure=False, forwarded=False):
+          import base64, http.client, json, pathlib, os
+          def probe(host, port, path, auth=None, secure=False, forwarded=False, github_token=None):
               conn = None
               try:
                   cls = http.client.HTTPSConnection if secure else http.client.HTTPConnection
                   conn = cls(host, port, timeout=12)
                   headers = {"Accept":"text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8", "User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1", "Accept-Encoding":"identity"}
                   if auth: headers["Authorization"] = auth
+                  if github_token:
+                      if not secure or host != public_host or port != 443: raise ValueError("refused token destination")
+                      headers["X-Github-Token"] = github_token
                   if forwarded:
                       headers.update({"Host":public_host,"X-Forwarded-Host":public_host,"X-Forwarded-Proto":"https"})
                   conn.request("GET",path,headers=headers)
@@ -139,6 +142,13 @@ jobs:
               result["local_root_auth"]=probe("127.0.0.1",4096,"/",auth)
               result["local_root_forwarded_headers"]=probe("127.0.0.1",4096,"/",auth,forwarded=True)
               result["local_root_cache_bypass"]=probe("127.0.0.1",4096,"/?diagnostic=web",auth)
+          token=os.environ.get("GITHUB_TOKEN","")
+          result["codespace_token_available"]=bool(token)
+          if token:
+              result["external_github_auth_only"]=probe(public_host,443,"/global/health",secure=True,github_token=token)
+              if len(candidates)==1:
+                  result["external_both_auth_health"]=probe(public_host,443,"/global/health",candidates[0],secure=True,github_token=token)
+                  result["external_both_auth_root"]=probe(public_host,443,"/",candidates[0],secure=True,github_token=token)
           print(json.dumps(result))
           PY
           jq -e 'type == "object"' "$RUNNER_TEMP/oc-web.json" >/dev/null
