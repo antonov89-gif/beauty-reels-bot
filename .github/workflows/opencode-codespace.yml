@@ -210,6 +210,74 @@ jobs:
           SAFE="$(printf '%s' "$SUMMARY" | tr -cd 'A-Za-z0-9 .,:/_=-')"
           echo "::notice title=OpenCode%20runtime%20snapshot::$SAFE"
 
+      - name: Read-only inventory existing tools and session directories
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tool-report"
+          gh codespace ssh -c "$CODESPACE_NAME" -- bash -s > "$RUNNER_TEMP/tool-report/inventory.json" <<'REMOTE'
+          set -u
+          ENV_FILE="$HOME/.config/opencode-server.env"
+          [ -r "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+          TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+          bin_info() {
+            name="$1"; cmd="$2"; path="$(command -v "$cmd" 2>/dev/null || true)"
+            if [ -n "$path" ]; then ver="$(timeout 5 "$cmd" --version 2>&1 | head -n1 | tr '\n' ' ' | cut -c1-160 || true)"; else ver="not-found"; fi
+            jq -n --arg name "$name" --arg path "$path" --arg version "$ver" '{name:$name,path:$path,version:$version}'
+          }
+          for pair in 'antigravity antigravity' 'gemini gemini' 'agy agy' 'freellmapi freellmapi' 'free-llm-api free-llm-api' 'opencode opencode' 'node node' 'python python3' 'ffmpeg ffmpeg' 'uv uv' 'npx npx' 'claude claude' 'codex codex' 'hyperframes hyperframes' 'yt-dlp yt-dlp' 'git git'; do
+            set -- $pair; bin_info "$1" "$2" >> "$TMP/bins.ndjson"
+          done
+          find_roots() {
+            find "$@" -maxdepth 5 -type d \( -iname '*freellmapi*' -o -iname '*free-llm-api*' -o -iname '*antigravity*' \) \
+              -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.git/*' -print 2>/dev/null | head -80
+          }
+          { find_roots /workspaces; find_roots /home/codespace; } | sort -u > "$TMP/roots"
+          # Search metadata/filenames only for factory roots, skill directories, and the Nov-30 Lantern checkpoint.
+          find /workspaces /home/codespace -maxdepth 7 \
+            \( -type d \( -iname '*youtube*factory*' -o -iname '*content*factory*' -o -iname '*studio*skill*' \) \
+            -o -type f \( -name 'SKILL.md' -o -iname '*lantern*' -o -iname '*2026-11-30*' \) \) \
+            -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.git/*' \
+            -not -path '*/.cache/*' -print 2>/dev/null | sort -u | head -200 > "$TMP/assets" || true
+          # Gemini/Antigravity auth locations: existence and metadata only, never file contents.
+          for f in "$HOME/.gemini/oauth_creds.json" "$HOME/.gemini/settings.json" "$HOME/.config/gemini/config.json" \
+                   "$HOME/.config/antigravity/config.json" "$HOME/.config/gcloud/application_default_credentials.json"; do
+            if [ -e "$f" ]; then stat -c '%n|present|%s bytes|%y' "$f" 2>/dev/null; else printf '%s|absent\n' "$f"; fi
+          done > "$TMP/auth-files"
+          while IFS= read -r root; do
+            [ -n "$root" ] || continue
+            if git -C "$root" rev-parse --show-toplevel >/dev/null 2>&1; then
+              top="$(git -C "$root" rev-parse --show-toplevel)"; branch="$(git -C "$top" branch --show-current 2>/dev/null || true)"
+              dirty="$(git -C "$top" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+              commit="$(git -C "$top" rev-parse --short HEAD 2>/dev/null || true)"
+            else top="$root"; branch=""; dirty="-1"; commit=""; fi
+            jq -n --arg path "$root" --arg top "$top" --arg branch "$branch" --arg commit "$commit" --argjson dirty "$dirty" '{path:$path,git_root:$top,branch:$branch,commit:$commit,dirty_entries:$dirty}' >> "$TMP/roots.ndjson"
+          done < "$TMP/roots"
+          # OpenCode session API metadata only: extract working directories; never inspect prompts/messages.
+          printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - --max-time 8 http://127.0.0.1:4096/session -o "$TMP/sessions" || printf '[]' > "$TMP/sessions"
+          jq -r 'if type=="array" then . elif (.data|type)=="array" then .data else [] end | .[] | (.directory // empty)' "$TMP/sessions" 2>/dev/null | sort -u > "$TMP/session-dirs" || true
+          jq -s '.' "$TMP/bins.ndjson" > "$TMP/bins.json"
+          jq -s '.' "$TMP/roots.ndjson" > "$TMP/roots.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/assets" > "$TMP/assets.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/auth-files" > "$TMP/auth-files.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/session-dirs" > "$TMP/sessions.json"
+          jq -n --slurpfile bins "$TMP/bins.json" --slurpfile roots "$TMP/roots.json" --slurpfile dirs "$TMP/sessions.json" \
+            --slurpfile assets "$TMP/assets.json" --slurpfile auth "$TMP/auth-files.json" \
+            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],auth_file_metadata:$auth[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
+          REMOTE
+          jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
+          jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '"::notice title=Read-only%20tool%20inventory::binaries=" + ([.binaries[]|"\(.name):\(.path // "missing")"]|join(",")) + "; session_dirs=" + (.session_directory_count|tostring) + "; candidate_roots=" + (.candidate_roots|length|tostring)' "$RUNNER_TEMP/tool-report/inventory.json"
+
+      - name: Upload bounded tool inventory
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codespace-tools-${{ github.run_id }}
+          path: ${{ runner.temp }}/tool-report/inventory.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload bounded runtime diagnostics
         if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
         uses: actions/upload-artifact@v4
