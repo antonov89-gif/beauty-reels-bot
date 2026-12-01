@@ -31,8 +31,9 @@ jobs:
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
           echo "$ports" | jq -e 'type=="array" and ([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
+          # A manually forwarded private 4097 is allowed. The starter refuses an occupied listener.
           if [ "$ACTION" = start ]; then
-            echo "$ports" | jq -e 'all(.[]; .sourcePort!=4097)' >/dev/null || { echo "::error::Port 4097 already registered; no existing gateway stopped"; exit 1; }
+            echo "Existing private forwarding is allowed; no running gateway will be replaced."
           fi
       - uses: actions/checkout@v4
         if: env.ACTION == 'start'
@@ -51,6 +52,24 @@ jobs:
           [[ "$pid" =~ ^[0-9]+$ ]]
           echo "GATEWAY_PID=$pid" >> "$GITHUB_ENV"
           echo "GATEWAY_DIR=$remote" >> "$GITHUB_ENV"
+      - name: Verify gateway after SSH startup session exits
+        if: env.ACTION == 'start'
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" <<'PY'
+          import os, pathlib, sys, http.client, json
+          pid=int(sys.argv[1]); expected=os.fsencode(sys.argv[2])
+          p=pathlib.Path("/proc")/str(pid)
+          assert p.stat().st_uid==os.getuid() and expected in (p/"cmdline").read_bytes().split(b"\0"), "Gateway process missing after startup SSH exits"
+          c=http.client.HTTPConnection("127.0.0.1",4097,timeout=5)
+          try:
+              c.request("GET","/__oc_gateway_health")
+              r=c.getresponse()
+              assert r.status==200 and json.loads(r.read(1024)).get("gateway") is True, "Gateway local health failed"
+          finally: c.close()
+          print("Gateway process and health confirmed in separate SSH connection")
+          PY
+          echo "Gateway survived startup SSH disconnect." >> "$GITHUB_STEP_SUMMARY"
       - name: Keep port 4097 private (no separate approval)
         if: env.ACTION == 'start'
         run: |
