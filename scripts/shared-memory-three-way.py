@@ -4,10 +4,29 @@
 Dictionaries merge recursively, other values (including arrays) are atomic. A
 conflict produces no output file. This is not an automated sync or privacy gate.
 """
-import json,os,sys,tempfile
+import json,math,os,sys,tempfile
 from pathlib import Path
 MISSING=object()
-def eq(a,b):return a is b if a is MISSING or b is MISSING else type(a) is type(b) and a==b
+def eq(a,b):
+ if a is MISSING or b is MISSING:return a is b
+ if type(a) is not type(b):return False
+ if isinstance(a,dict):return a.keys()==b.keys() and all(eq(a[k],b[k]) for k in a)
+ if isinstance(a,list):return len(a)==len(b) and all(eq(x,y) for x,y in zip(a,b))
+ return a==b
+
+def unique_pairs(pairs):
+ out={}
+ for k,v in pairs:
+  if k in out:raise ValueError('duplicate_json_key')
+  out[k]=v
+ return out
+
+def finite_float(value):
+ n=float(value)
+ if not math.isfinite(n):raise ValueError('nonfinite_json_number')
+ return n
+
+def reject_constant(value):raise ValueError('nonfinite_json_number')
 def merge(base,left,right,path=()):
  if eq(left,right):return left,[]
  if eq(left,base):return right,[]
@@ -22,7 +41,7 @@ def merge(base,left,right,path=()):
  return MISSING,[path]
 def read(path):
  if path.is_symlink() or not path.is_file() or path.stat().st_size>10000000:raise ValueError('unsafe_input')
- val=json.loads(path.read_bytes())
+ val=json.loads(path.read_bytes(),object_pairs_hook=unique_pairs,parse_float=finite_float,parse_constant=reject_constant)
  if not isinstance(val,dict):raise ValueError('expected_object')
  return val
 def main(args):
@@ -34,7 +53,7 @@ def main(args):
  if conflicts:return 2
  fd,tmp=tempfile.mkstemp(prefix='.merge-proposal-',dir=out.parent)
  try:
-  with os.fdopen(fd,'w') as f:json.dump(merged,f,ensure_ascii=False,sort_keys=True,indent=2);f.write('\n');f.flush();os.fsync(f.fileno())
+  with os.fdopen(fd,'w') as f:json.dump(merged,f,ensure_ascii=False,sort_keys=True,indent=2,allow_nan=False);f.write('\n');f.flush();os.fsync(f.fileno())
   # Hard link is an atomic no-overwrite publication within the same directory.
   os.link(tmp,out,follow_symlinks=False);os.unlink(tmp)
  finally:
@@ -43,5 +62,5 @@ def main(args):
 if __name__=='__main__':
  try:sys.exit(main(sys.argv[1:]))
  except Exception as e:
-  allowed={'unsafe_input','expected_object','expected_four_paths','unsafe_output'}
+  allowed={'unsafe_input','expected_object','expected_four_paths','unsafe_output','duplicate_json_key','nonfinite_json_number'}
   print('merge_error='+str(e) if str(e) in allowed else 'merge_error=other');sys.exit(1)

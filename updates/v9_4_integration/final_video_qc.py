@@ -59,6 +59,14 @@ def inspect(src,out,width=1080,height=1920,fps=30,min_duration=30,max_duration=4
     if abs(actual_fps-fps)>.05: failures.append('average_fps_mismatch')
     if not min_duration-.05<=duration<=max_duration+.05: failures.append('duration_out_of_range')
     if v.get('codec_name')!='h264': warnings.append('video_codec_not_h264')
+    # MP4 container duration can conceal unequal stream lengths.
+    video_duration=number(v.get('duration'))
+    audio_duration=number(a.get('duration')) if a else None
+    tolerance=max(0.1,2/fps)
+    if video_duration is None or video_duration<=0: failures.append('video_duration_unverified')
+    elif not min_duration-.05<=video_duration<=max_duration+.05: failures.append('video_duration_out_of_range')
+    if a and (audio_duration is None or audio_duration<=0): failures.append('audio_duration_unverified')
+    if a and video_duration is not None and audio_duration is not None and abs(video_duration-audio_duration)>tolerance: failures.append('audio_video_duration_mismatch')
     if not a: failures.append('missing_audio')
     elif a.get('codec_name')!='aac': warnings.append('audio_codec_not_aac')
     cmd=['ffmpeg','-hide_banner','-nostdin','-xerror','-i',str(src),'-map',f'0:{v["index"]}','-vf','blackdetect=d=0.35:pix_th=0.10,freezedetect=n=-50dB:d=1.5']
@@ -94,7 +102,7 @@ def inspect(src,out,width=1080,height=1920,fps=30,min_duration=30,max_duration=4
             x=(i%cols)*(tile_w+8)+4;y=(i//cols)*(tile_h+30)+4;sheet.paste(im,(x,y));draw.text((x,y+tile_h+5),f'{t:.2f}s',fill='white')
         sheet.save(out/'contact_sheet.jpg',quality=88)
     if before!=sha(src): failures.append('source_changed_during_qc')
-    report={'schema':'factory-final-mp4-qc/1','source_sha256':before,'technical_status':'FAIL' if failures else 'REVIEW_REQUIRED' if warnings else 'PASS','editorial_status':'NOT_REVIEWED','duration_seconds':duration,'video':{'width':v.get('width'),'height':v.get('height'),'average_fps':actual_fps,'codec':v.get('codec_name')},'audio':{'present':bool(a),'codec':a.get('codec_name') if a else None,'loudness':loudness},'subtitle_streams':sum(s.get('codec_type')=='subtitle' for s in streams),'decode_success':decoded,'failures':failures,'warnings':sorted(set(warnings)),'intervals':{'black':black,'freeze':freeze,'silence':silence},'contact_sheet':'contact_sheet.jpg' if thumbs else None,'sample_times_seconds':[round(t,3) for t,_ in thumbs],'unverified':['burned-in captions and timing','speech intelligibility and language','lip sync','storytelling and retention','visual quality and reference similarity','copyright and factual accuracy','constant frame pacing','all secondary streams']}
+    report={'schema':'factory-final-mp4-qc/1','source_sha256':before,'technical_status':'FAIL' if failures else 'REVIEW_REQUIRED' if warnings else 'PASS','editorial_status':'NOT_REVIEWED','duration_seconds':duration,'video_duration_seconds':video_duration,'audio_duration_seconds':audio_duration,'video':{'width':v.get('width'),'height':v.get('height'),'average_fps':actual_fps,'codec':v.get('codec_name')},'audio':{'present':bool(a),'codec':a.get('codec_name') if a else None,'loudness':loudness},'subtitle_streams':sum(s.get('codec_type')=='subtitle' for s in streams),'decode_success':decoded,'failures':failures,'warnings':sorted(set(warnings)),'intervals':{'black':black,'freeze':freeze,'silence':silence},'contact_sheet':'contact_sheet.jpg' if thumbs else None,'sample_times_seconds':[round(t,3) for t,_ in thumbs],'unverified':['burned-in captions and timing','speech intelligibility and language','lip sync','storytelling and retention','visual quality and reference similarity','copyright and factual accuracy','constant frame pacing','all secondary streams']}
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     return report
 
