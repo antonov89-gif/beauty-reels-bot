@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Acceptance checks for four project skills; never installs or calls an LLM."""
-import argparse
+"""Offline acceptance checks for four canonical skills and the existing router."""
 import json
 import re
-import shutil
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -15,57 +14,59 @@ TASKS = {
     "unslop": "дизайн интерфейса",
     "agent-reach": "исследование конкурентов",
 }
+LICENSE_MARKERS = {
+    "find-skills": "MIT License",
+    "ponytail": "MIT License",
+    "unslop": "Attribution 4.0 International",
+    "agent-reach": "MIT License",
+}
 
-def run(args, timeout=45):
-    return subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
-                          timeout=timeout, check=True).stdout
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--opencode", action="store_true",
-                        help="Run native OpenCode skill discovery; use only in an approved running workspace")
-    args = parser.parse_args()
-    registry = json.loads((ROOT / "GLOBAL_SKILL_REGISTRY.json").read_text())
-    result = {}
+def main() -> int:
+    registry = json.loads((ROOT / "GLOBAL_SKILL_REGISTRY.json").read_text(encoding="utf-8"))
+    results = {}
     for name, task in TASKS.items():
-        path = ROOT / ".agents" / "skills" / name / "SKILL.md"
-        entry = [s for s in registry["skills"] if s["name"] == name]
-        text = path.read_text(encoding="utf-8")
-        assert re.search(r"^name: " + re.escape(name) + r"$", text, re.M)
-        assert len(entry) == 1 and (ROOT / entry[0]["path"]) == path
-        assert (path.parent / "LICENSE").is_file()
-        routed = json.loads(run([sys.executable, "scripts/studio/router.py", "--task", task, "--json"]))
-        assert name in routed["skills"] and str(path.relative_to(ROOT)) in routed["paths"]
-        result[name] = {"registry_and_router": "PASS", "native_discovery": "NOT VERIFIED",
-                        "real_task": "NOT VERIFIED"}
-    for name in ("snapshot.mjs", "story-path.mjs", "story.mjs"):
-        path = ROOT / ".agents/skills/unslop/scripts" / name
-        assert path.is_file()
-        if shutil.which("node"):
-            run(["node", "--check", str(path)])
-    if args.opencode:
-        try:
-            # Native discovery only, no prompt, model request or server restart.
-            output = run(["opencode", "debug", "skill"], timeout=60)
-            items = json.loads(output)
-            if not isinstance(items, list):
-                raise ValueError("Unexpected native discovery output")
-            for name in TASKS:
-                matches = [x for x in items if isinstance(x, dict) and x.get("name") == name]
-                # Verify the actual loaded content, not only a matching name.
-                local = (ROOT / ".agents/skills" / name / "SKILL.md").read_text(encoding="utf-8")
-                result[name]["native_discovery"] = (
-                    "PASS" if len(matches) == 1 and
-                    isinstance(matches[0].get("content"), str) and
-                    matches[0]["content"].strip() in local and
-                    len(matches[0]["content"].strip()) > 100 and
-                    ("Mandatory factory policy" in matches[0]["content"] or
-                     "Local factory safety policy" in matches[0]["content"])
-                    else "NOT VERIFIED")
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pass
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(args.opencode and any(v["native_discovery"] != "PASS" for v in result.values()))
+        canonical = ROOT / ".agents/skills" / name / "SKILL.md"
+        entries = [item for item in registry["skills"] if item["name"] == name]
+        assert len(entries) == 1 and entries[0]["path"] == canonical.relative_to(ROOT).as_posix(), name
+        license_file = canonical.parent / "LICENSE"
+        assert canonical.is_file() and license_file.is_file(), name
+        assert LICENSE_MARKERS[name] in license_file.read_text(encoding="utf-8"), name
+        text = canonical.read_text(encoding="utf-8")
+        assert re.search(r"^name: " + re.escape(name) + r"$", text, re.M), name
+        adapter = (ROOT / ".claude/skills" / name / "SKILL.md").read_text(encoding="utf-8")
+        assert str(canonical.relative_to(ROOT)) in adapter, f"adapter does not point to canonical {name}"
+        completed = subprocess.run(
+            [sys.executable, "scripts/studio/router.py", "--task", task, "--json"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        )
+        routed = json.loads(completed.stdout)
+        assert name in routed["skills"], f"{name} not routed for {task!r}: {routed}"
+        assert str(canonical.relative_to(ROOT)) in routed["paths"], f"wrong canonical path: {routed}"
+        assert all(path.startswith(".agents/") or path.startswith(".claude/") for path in routed["paths"]), routed
+        assert len(routed["skills"]) <= int(json.loads((ROOT / "SKILL_ROUTER.json").read_text())["max_skills_per_task"])
+        source_metadata = " ".join((ROOT / "GLOBAL_SKILL_REGISTRY.json").read_text(encoding="utf-8").splitlines())
+        assert name in source_metadata
+        # Check all relative Markdown links in the skill and its referenced docs/assets.
+        for markdown in canonical.parent.rglob("*.md"):
+            for target in re.findall(r"\[[^]]*\]\(([^)]+)\)", markdown.read_text(encoding="utf-8")):
+                target = target.split("#", 1)[0]
+                if target and not re.match(r"(?:https?://|mailto:)", target):
+                    assert (markdown.parent / target).exists(), f"broken local link: {markdown}: {target}"
+        results[name] = {"routing": "PASS", "canonical_file_and_license": "PASS", "adapter": "PASS"}
+
+    # Exercise the existing Graphify builder in memory; do not generate graph.json.
+    graph = runpy.run_path(str(ROOT / "scripts/studio/graph.py"))["build"]()
+    graph_skills = {node["id"] for node in graph["nodes"] if node["kind"] == "skill"}
+    assert {f"skill:{name}" for name in TASKS} <= graph_skills
+    graph_edges = {(edge["from"], edge["to"]) for edge in graph["edges"]}
+    assert all(("registry:SKILL_ROUTER.json", f"skill:{name}") in graph_edges for name in TASKS)
+
+    for script in (ROOT / ".agents/skills/unslop/scripts").glob("*.mjs"):
+        subprocess.run(["node", "--check", str(script)], cwd=ROOT, check=True)
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+    return 0
+
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
