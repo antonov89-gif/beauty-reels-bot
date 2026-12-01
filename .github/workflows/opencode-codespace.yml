@@ -320,6 +320,43 @@ jobs:
             jq -c --arg path "$f" '{path:$path,top_keys:(keys|map(tostring)),checkpoint_fields:(with_entries(select(.key|test("^(project|name|title|status|phase|updated_at|last_updated|version|frames|fps|resolution|render_status|current_step|completed|scene_count)$";"i"))))}' "$f" 2>/dev/null >> "$TMP/lantern-state.ndjson" || true
           done
           jq -s '.' "$TMP/lantern-state.ndjson" > "$TMP/lantern-state.json"
+          {
+            printf 'env_file_keys='
+            for f in "$FACTORY/vendor/freellmapi/.env" "$FACTORY/vendor/freellmapi/server/.env"; do
+              [ -r "$f" ] || continue
+              printf '%s:' "$f"; sed -nE 's/^([[:space:]]*export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$f" | sort -u | paste -sd, -
+            done
+            printf 'server_package='; python3 - "$FREE_ROOT/server/package.json" <<'PY'
+          import json,sys,pathlib
+          p=pathlib.Path(sys.argv[1])
+          if p.exists():
+              d=json.loads(p.read_text()); print(str(d.get('name'))+'@'+str(d.get('version')))
+              print('scripts='+json.dumps(d.get('scripts',{}),sort_keys=True))
+              deps={**d.get('dependencies',{}),**d.get('devDependencies',{})}
+              print('dependencies='+','.join(k+'@'+str(v) for k,v in sorted(deps.items())))
+          PY
+            printf 'test_files='; find "$FREE_ROOT/server" -maxdepth 5 -type f \( -iname '*proxy*.test.*' -o -iname '*proxy*.spec.*' -o -iname '*paid*.test.*' \) -not -path '*/node_modules/*' -print 2>/dev/null | sort | paste -sd, -
+            printf 'guard_tests='; grep -RIl --include='*.test.ts' --include='*.spec.ts' 'paid_route_blocked' "$FREE_ROOT/server" 2>/dev/null | sort | paste -sd, -
+            printf 'node_modules_root=%s server_node_modules=%s\n' "$([ -d "$FREE_ROOT/node_modules" ] && echo present || echo absent)" "$([ -d "$FREE_ROOT/server/node_modules" ] && echo present || echo absent)"
+          } > "$TMP/server-runtime-config"
+          python3 - "$FREE_ROOT/server/data/freeapi.db" > "$TMP/database-audit" <<'PY'
+          import sqlite3,sys,os,json
+          p=sys.argv[1]
+          if not os.path.isfile(p): print('database=missing')
+          else:
+              c=sqlite3.connect('file:'+p+'?mode=ro',uri=True)
+              try:
+                  result=c.execute('PRAGMA integrity_check').fetchone()[0]
+                  tables=[r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+                  out={'db_bytes':os.path.getsize(p),'integrity_check':result,'tables':tables}
+                  if 'models' in tables:
+                      cols=[r[1] for r in c.execute('PRAGMA table_info(models)')]
+                      out['model_columns']=cols
+                      if 'paid_input_per_m' in cols and 'paid_output_per_m' in cols:
+                          out['model_counts']=c.execute('SELECT COUNT(*),SUM(CASE WHEN enabled=1 THEN 1 ELSE 0 END),SUM(CASE WHEN paid_input_per_m IS NOT NULL OR paid_output_per_m IS NOT NULL THEN 1 ELSE 0 END) FROM models').fetchone()
+                  print(json.dumps(out,sort_keys=True))
+              finally: c.close()
+          PY
           find /home/codespace /workspaces -maxdepth 9 -type f -name 'SKILL.md' \
             -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -print 2>/dev/null | sort -u > "$TMP/skill-paths" || true
           jq -Rn '[inputs | select(length>0)]' < "$TMP/skill-paths" > "$TMP/skill-paths.json"
@@ -340,6 +377,8 @@ jobs:
           jq -Rn '[inputs | select(length>0)]' < "$TMP/proxy-diff" > "$TMP/proxy-diff.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/paid-gates" > "$TMP/paid-gates.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/runtime-data-metadata" > "$TMP/runtime-data-metadata.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/server-runtime-config" > "$TMP/server-runtime-config.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/database-audit" > "$TMP/database-audit.json"
           while IFS= read -r root; do
             [ -n "$root" ] || continue
             if git -C "$root" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -364,27 +403,22 @@ jobs:
             --slurpfile free "$TMP/free-details.json" --slurpfile manifests "$TMP/manifests.json" \
             --slurpfile lantern "$TMP/lantern.json" --slurpfile lantern_state "$TMP/lantern-state.json" --slurpfile guards "$TMP/route-guard.json" --slurpfile skills "$TMP/skill-paths.json" \
             --slurpfile proxy_diff "$TMP/proxy-diff.json" --slurpfile paid_gates "$TMP/paid-gates.json" --slurpfile runtime_data "$TMP/runtime-data-metadata.json" \
-            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],lantern_checkpoint_state:$lantern_state[0],route_guard_source_matches:$guards[0],proxy_worktree_diff:$proxy_diff[0],paid_route_gate_lines:$paid_gates[0],runtime_data_metadata:$runtime_data[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
+            --slurpfile server_config "$TMP/server-runtime-config.json" --slurpfile database "$TMP/database-audit.json" \
+            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],lantern_checkpoint_state:$lantern_state[0],route_guard_source_matches:$guards[0],proxy_worktree_diff:$proxy_diff[0],paid_route_gate_lines:$paid_gates[0],runtime_data_metadata:$runtime_data[0],server_runtime_config:$server_config[0],database_audit:$database[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
           REMOTE
           jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
-          jq -r '"::notice title=Discovery%20array%20counts::sessions=" + (.unique_session_working_directories|length|tostring) + "; skills=" + (.skill_paths|length|tostring) + "; assets=" + (.candidate_assets|length|tostring) + "; FreeLLMAPI-details=" + (.freellmapi_inventory|length|tostring) + "; manifests=" + (.freellmapi_manifests|length|tostring) + "; route-guard-matches=" + (.route_guard_source_matches|length|tostring) + "; Lantern-candidates=" + (.lantern_checkpoint_candidates|length|tostring)' "$RUNNER_TEMP/tool-report/inventory.json"
           jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
           REPORT="$RUNNER_TEMP/tool-report/inventory.json"
           emit_notice() { title="$1"; expr="$2"; value="$(jq -r "$expr" "$REPORT" | paste -sd ' | ' - | cut -c1-3000)"; echo "::notice title=$title::$value"; }
           emit_notice 'Read-only%20tool%20versions' '.binaries[] | "\(.name)=\(.path // "missing") [\(.version)]"'
           emit_notice 'OpenCode%20session%20workdirs' '"count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))'
-          emit_notice 'Factory%20and%20tool%20roots' '.candidate_roots[] | "\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"'
-          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[]'
-          emit_notice 'FreeLLMAPI%20dependency%20manifests' '.freellmapi_manifests[]'
-          emit_notice 'FreeLLMAPI%20dirty%20proxy%20diff' '.proxy_worktree_diff[]'
-          emit_notice 'FreeLLMAPI%20paid%20route%20gates' '.paid_route_gate_lines[]'
-          emit_notice 'FreeLLMAPI%20runtime%20data%20metadata' '.runtime_data_metadata[]'
-          emit_notice 'Lantern%20Nov30%20candidate%20paths' '.lantern_checkpoint_candidates[]'
-          emit_notice 'Lantern%20checkpoint%20state%20metadata' '.lantern_checkpoint_state[] | tojson'
-          emit_notice 'Installed%20skill%20paths' '.skill_paths[]'
-          emit_notice 'Gemini%20Antigravity%20auth%20metadata' '.auth_file_metadata[], .auth_tree_metadata[]'
-          emit_notice 'Gemini%20Antigravity%20auth%20commands' '.cli_help[] | select(test("auth|Usage|Commands|unknown|Error";"i"))'
-          emit_notice 'Gemini%20Antigravity%20CLI%20help' '.cli_help[]'
+          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[], .candidate_roots[] | if type=="object" then "\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)" else . end'
+          emit_notice 'FreeLLMAPI%20dependencies%20and%20launch' '.freellmapi_manifests[]'
+          emit_notice 'FreeLLMAPI%20paid%20guard%20code' '.proxy_worktree_diff[], .paid_route_gate_lines[]'
+          emit_notice 'FreeLLMAPI%20config%20DB%20backups' '.server_runtime_config[], .database_audit[], .runtime_data_metadata[]'
+          emit_notice 'Lantern%20Nov30%20checkpoint' '.lantern_checkpoint_candidates[], (.lantern_checkpoint_state[]|tojson)'
+          emit_notice 'Installed%20skill%20paths' '"count=" + (.skill_paths|length|tostring) + " | " + (.skill_paths|join(" | "))'
+          emit_notice 'Gemini%20Antigravity%20auth%20status%20metadata' '.auth_file_metadata[], .auth_tree_metadata[], (.cli_help[]|select(test("auth|Usage|Commands|unknown|Error";"i")))'
 
       - name: Upload bounded tool inventory
         if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
