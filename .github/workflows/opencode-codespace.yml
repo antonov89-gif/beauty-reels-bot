@@ -259,7 +259,8 @@ jobs:
               printf 'git_head=%s|branch=%s\n' "$(git -C "$FREE_ROOT" rev-parse --short HEAD 2>/dev/null)" "$(git -C "$FREE_ROOT" branch --show-current 2>/dev/null)"
               git -C "$FREE_ROOT" status --porcelain=v1 | sed -E 's/^(.{3}).*/status=\1/'
               git -C "$FREE_ROOT" diff --stat | head -30
-              git -C "$FREE_ROOT" ls-files | head -100
+              git -C "$FREE_ROOT" diff --unified=2 -- server/src/routes/proxy.ts | grep -vE '(api.?key|token|secret|password|authorization)' | head -70
+              git -C "$FREE_ROOT" ls-files | grep -Ei '(package.json|pnpm-lock|docker|config|README|systemd|pm2|proxy.ts|migration|\.env)' | head -50
             fi
             find "$FREE_ROOT" -maxdepth 3 -type f \( -name 'package.json' -o -name 'pyproject.toml' -o -name 'requirements*.txt' -o -name '*.service' -o -name 'Dockerfile*' -o -name '.env*' \) \
               -not -name '.env*' -print 2>/dev/null | sort | head -100
@@ -273,16 +274,29 @@ jobs:
             done
           } > "$TMP/free-details"
           python3 - "$FREE_ROOT" > "$TMP/manifests" <<'PY'
-          import json, pathlib, sys
+          import json, pathlib, sys, os
           root=pathlib.Path(sys.argv[1])
           p=root/'package.json'
           if p.exists():
               try:
                   d=json.loads(p.read_text())
                   print('node_package='+str(d.get('name'))+'@'+str(d.get('version')))
-                  print('npm_scripts='+','.join(sorted((d.get('scripts') or {}).keys())))
+                  print('node_scripts='+','.join(sorted((d.get('scripts') or {}).keys())))
+                  for k,v in sorted((d.get('scripts') or {}).items()): print('script_'+k+'='+str(v)[:180])
                   print('npm_dependencies='+','.join(sorted((d.get('dependencies') or {}).keys())))
               except Exception as e: print('package_json_parse='+type(e).__name__)
+          package_files=[]
+          for dpath, dirs, files in os.walk(root):
+              dirs[:] = [x for x in dirs if x not in ('node_modules','.git','.next','dist','build')]
+              if 'package.json' in files and pathlib.Path(dpath)/'package.json' != root/'package.json': package_files.append(pathlib.Path(dpath)/'package.json')
+              if len(package_files) >= 35: break
+          for p in sorted(package_files):
+              try:
+                  d=json.loads(p.read_text())
+                  deps={**(d.get('dependencies') or {}),**(d.get('devDependencies') or {})}
+                  rel=str(p.parent.relative_to(root))
+                  print('workspace='+rel+'|'+str(d.get('name'))+'@'+str(d.get('version'))+'|deps='+','.join(k+'@'+str(v) for k,v in sorted(deps.items())))
+              except Exception as e: print('manifest_parse='+str(p.relative_to(root))+'|'+type(e).__name__)
           for p in [root/'pyproject.toml',root/'requirements.txt']:
               if p.exists(): print('python_manifest='+str(p))
           PY
@@ -300,9 +314,22 @@ jobs:
               -not -path '*/node_modules/*' -not -path '*/vendor/*' -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null >> "$TMP/lantern-files"
           done
           { cat "$TMP/lantern-matches" "$TMP/lantern-files"; } | sort -u > "$TMP/lantern.json-lines"
+          : > "$TMP/lantern-state.ndjson"
+          for f in /workspaces/.arena-lantern-film/film-draft-v03/state.json /workspaces/.arena-lantern-film/film-v01/state.json /home/codespace/youtube-factory/state/project_state.json; do
+            [ -r "$f" ] || continue
+            jq -c --arg path "$f" '{path:$path,top_keys:(keys|map(tostring)),checkpoint_fields:(with_entries(select(.key|test("^(project|name|title|status|phase|updated_at|last_updated|version|frames|fps|resolution|render_status|current_step|completed|scene_count)$";"i"))))}' "$f" 2>/dev/null >> "$TMP/lantern-state.ndjson" || true
+          done
+          jq -s '.' "$TMP/lantern-state.ndjson" > "$TMP/lantern-state.json"
           find /home/codespace /workspaces -maxdepth 9 -type f -name 'SKILL.md' \
             -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -print 2>/dev/null | sort -u > "$TMP/skill-paths" || true
           jq -Rn '[inputs | select(length>0)]' < "$TMP/skill-paths" > "$TMP/skill-paths.json"
+          git -C "$FREE_ROOT" diff --unified=4 -- server/src/routes/proxy.ts > "$TMP/proxy-diff" 2>/dev/null || true
+          grep -RInE --include='*.ts' '(free.?only|paid|billing|model_provider|provider.*freellmapi|allow.*fallback|fallback.*allow)' "$FREE_ROOT/server/src" 2>/dev/null \
+            | grep -vE '(api.?key|token|secret|password|authorization|node_modules)' | head -50 | cut -c1-220 > "$TMP/paid-gates" || true
+          { find "$FACTORY" /workspaces/.freellmapi-* -maxdepth 7 -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
+              -not -path '*/node_modules/*' -not -path '*/.git/*' -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null; \
+            find "$FREE_ROOT" -maxdepth 4 -type f -name '.env*' -not -name '.env.example' \
+              -printf '%p|present|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null; } | head -80 > "$TMP/runtime-data-metadata" || true
           grep -RInE --include='*.js' --include='*.ts' --include='*.py' --include='*.go' --include='*.rs' \
             '(paid|billing|price|cost|free.only|openrouter|fallback|provider)' \
             "$FREE_ROOT" 2>/dev/null | grep -vE '(node_modules|vendor/.*/test|test/|__pycache__|api.?key|token|secret|password|authorization)' | head -80 | cut -c1-220 > "$TMP/route-guard-lines" || true
@@ -310,6 +337,9 @@ jobs:
           jq -Rn '[inputs | select(length>0)]' < "$TMP/manifests" > "$TMP/manifests.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/lantern.json-lines" > "$TMP/lantern.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/route-guard-lines" > "$TMP/route-guard.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/proxy-diff" > "$TMP/proxy-diff.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/paid-gates" > "$TMP/paid-gates.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/runtime-data-metadata" > "$TMP/runtime-data-metadata.json"
           while IFS= read -r root; do
             [ -n "$root" ] || continue
             if git -C "$root" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -332,8 +362,9 @@ jobs:
           jq -n --slurpfile bins "$TMP/bins.json" --slurpfile roots "$TMP/roots.json" --slurpfile dirs "$TMP/sessions.json" \
             --slurpfile assets "$TMP/assets.json" --slurpfile auth "$TMP/auth-files.json" --slurpfile auth_tree "$TMP/auth-tree.json" --slurpfile help "$TMP/cli-help.json" \
             --slurpfile free "$TMP/free-details.json" --slurpfile manifests "$TMP/manifests.json" \
-            --slurpfile lantern "$TMP/lantern.json" --slurpfile guards "$TMP/route-guard.json" --slurpfile skills "$TMP/skill-paths.json" \
-            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],route_guard_source_matches:$guards[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
+            --slurpfile lantern "$TMP/lantern.json" --slurpfile lantern_state "$TMP/lantern-state.json" --slurpfile guards "$TMP/route-guard.json" --slurpfile skills "$TMP/skill-paths.json" \
+            --slurpfile proxy_diff "$TMP/proxy-diff.json" --slurpfile paid_gates "$TMP/paid-gates.json" --slurpfile runtime_data "$TMP/runtime-data-metadata.json" \
+            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],lantern_checkpoint_state:$lantern_state[0],route_guard_source_matches:$guards[0],proxy_worktree_diff:$proxy_diff[0],paid_route_gate_lines:$paid_gates[0],runtime_data_metadata:$runtime_data[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
           REMOTE
           jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
           jq -r '"::notice title=Discovery%20array%20counts::sessions=" + (.unique_session_working_directories|length|tostring) + "; skills=" + (.skill_paths|length|tostring) + "; assets=" + (.candidate_assets|length|tostring) + "; FreeLLMAPI-details=" + (.freellmapi_inventory|length|tostring) + "; manifests=" + (.freellmapi_manifests|length|tostring) + "; route-guard-matches=" + (.route_guard_source_matches|length|tostring) + "; Lantern-candidates=" + (.lantern_checkpoint_candidates|length|tostring)' "$RUNNER_TEMP/tool-report/inventory.json"
@@ -345,10 +376,14 @@ jobs:
           emit_notice 'Factory%20and%20tool%20roots' '.candidate_roots[] | "\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"'
           emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[]'
           emit_notice 'FreeLLMAPI%20dependency%20manifests' '.freellmapi_manifests[]'
-          emit_notice 'FreeLLMAPI%20route%20guard%20source' '.route_guard_source_matches[]'
+          emit_notice 'FreeLLMAPI%20dirty%20proxy%20diff' '.proxy_worktree_diff[]'
+          emit_notice 'FreeLLMAPI%20paid%20route%20gates' '.paid_route_gate_lines[]'
+          emit_notice 'FreeLLMAPI%20runtime%20data%20metadata' '.runtime_data_metadata[]'
           emit_notice 'Lantern%20Nov30%20candidate%20paths' '.lantern_checkpoint_candidates[]'
+          emit_notice 'Lantern%20checkpoint%20state%20metadata' '.lantern_checkpoint_state[] | tojson'
           emit_notice 'Installed%20skill%20paths' '.skill_paths[]'
           emit_notice 'Gemini%20Antigravity%20auth%20metadata' '.auth_file_metadata[], .auth_tree_metadata[]'
+          emit_notice 'Gemini%20Antigravity%20auth%20commands' '.cli_help[] | select(test("auth|Usage|Commands|unknown|Error";"i"))'
           emit_notice 'Gemini%20Antigravity%20CLI%20help' '.cli_help[]'
 
       - name: Upload bounded tool inventory
