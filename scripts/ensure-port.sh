@@ -33,11 +33,10 @@ ATTEMPTS="${ATTEMPTS:-24}"
 POLL_DELAY="${POLL_DELAY:-5}"
 FORWARD_SECONDS="${FORWARD_SECONDS:-40}"
 
-log() { echo "[$(date -u +%H:%M:%S)] $*" >&2; }
+log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 die() { log "ERROR: $*"; exit "${2:-1}"; }
 
-[ "$VIS" = private ] || exit 2
-[ "$PORT" = 4097 ] || exit 2
+case "$VIS" in private|public|org) ;; *) die "неверная видимость: $VIS" 2 ;; esac
 case "$PORT" in ''|*[!0-9]*) die "неверный порт: $PORT" 2 ;; esac
 
 port_visibility() {

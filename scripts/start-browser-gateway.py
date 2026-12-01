@@ -99,17 +99,52 @@ def unit_pid():
     return int(val) if val.isdigit() and int(val) > 1 else None
 
 
+NODE_NAMES = {"node", "nodejs", "node.exe"}
+GATEWAY_NAME = "opencode-browser-gateway.js"
+
+
 def scan_pid():
-    """Find a gateway process by cmdline (fallback when systemd is not used)."""
+    """Find OUR gateway process by exact executable + exact script path + owner.
+
+    Round 7: no substring/endswith matching on the command line. A process qualifies only
+    if it belongs to this uid, runs a Node.js binary, and has an absolute argument whose
+    basename is exactly `opencode-browser-gateway.js`, which exists, is a regular file,
+    is owned by this uid and lives under $HOME.
+    """
+    uid, me = os.getuid(), os.getpid()
+    home = os.path.realpath(str(HOME))
     for p in pathlib.Path("/proc").iterdir():
         if not p.name.isdigit():
             continue
+        pid = int(p.name)
+        if pid == me:
+            continue
         try:
-            cmd = (p / "cmdline").read_bytes().split(b"\0")
-            if any(x.endswith(b"opencode-browser-gateway.js") for x in cmd):
-                return int(p.name)
+            if p.stat().st_uid != uid:
+                continue
+            exe = os.path.realpath(os.readlink(p / "exe"))
+            if os.path.basename(exe) not in NODE_NAMES:
+                continue
+            argv = [a.decode("utf-8", "replace") for a in (p / "cmdline").read_bytes().split(b"\0") if a]
         except OSError:
             continue
+        if not argv:
+            continue
+        if os.path.isabs(argv[0]) and os.path.realpath(argv[0]) != exe:
+            continue
+        for arg in argv[1:]:
+            if not arg.startswith("/") or os.path.basename(arg) != GATEWAY_NAME:
+                continue
+            script = os.path.realpath(arg)
+            try:
+                st = os.stat(script)
+            except OSError:
+                break
+            if not os.path.isfile(script) or st.st_uid != uid:
+                break
+            if not script.startswith(home.rstrip("/") + "/"):
+                break
+            return pid
     return None
 
 
@@ -182,6 +217,11 @@ def launch_systemd(env, node):
     for args in (["daemon-reload"], ["start", UNIT]):
         if run([SYSTEMCTL, "--user", *args]).returncode != 0:
             raise ValueError("gateway systemd launch failed")
+    # Keep the user manager alive between SSH sessions; best effort (may need polkit).
+    try:
+        run([LOGINCTL, "enable-linger", os.environ.get("USER") or "codespace"], timeout=15)
+    except Exception:
+        pass
     return "systemd"
 
 
@@ -229,6 +269,9 @@ def check_opencode():
 def local_tests(user: bytes, pw: bytes):
     """Full in-place verification; returns the summary dict or raises."""
     auth = "Basic " + base64.b64encode(user + b":" + pw).decode()
+    # 4097 uses the front door when configured; 4096 always uses the OpenCode password.
+    front = (os.environ.get("GATEWAY_PASSWORD") or "").strip() or pw.decode()
+    front_auth = "Basic " + base64.b64encode(user + b":" + front.encode()).decode()
     s, _, b = request(4096, "/global/health", headers={"Authorization": auth})
     if s != 200 or json.loads(b).get("healthy") is not True:
         raise ValueError("OpenCode health not confirmed")
@@ -246,18 +289,18 @@ def local_tests(user: bytes, pw: bytes):
     if s == 401 and "basic" not in h.get("www-authenticate", "").lower():
         raise ValueError("wrong Basic lacks challenge")
     # Mobile app: valid Basic, no cookie.
-    s, h, b = request(4097, "/global/health", headers={"Authorization": auth})
+    s, h, b = request(4097, "/global/health", headers={"Authorization": front_auth})
     if s != 200 or json.loads(b).get("healthy") is not True:
         raise ValueError("mobile Basic health failed")
-    if request(4097, "/session", headers={"Authorization": auth})[0] != 200:
+    if request(4097, "/session", headers={"Authorization": front_auth})[0] != 200:
         raise ValueError("mobile Basic session failed")
-    s, h, first = sse_probe(4097, "/event", {"Authorization": auth, "Accept": "text/event-stream"})
+    s, h, first = sse_probe(4097, "/event", {"Authorization": front_auth, "Accept": "text/event-stream"})
     if s != 200 or "text/event-stream" not in h.get("content-type", "") or b"data:" not in first:
         raise ValueError("mobile SSE failed")
     # Browser form path.
     s, h, b = request(4097, "/__oc_login", "POST",
                       {"Origin": ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
-                      urlencode({"password": pw.decode()}))
+                      urlencode({"password": front}))
     if s != 303 or "set-cookie" not in h:
         raise ValueError("login failed")
     cookie = h["set-cookie"].split(";")[0]
@@ -314,6 +357,17 @@ def main():
     if scan_pid() is not None:
         raise ValueError("GATEWAY_EXISTS")
     safe_stale_config()
+    # A public window that is already over must not block a private start. The marker is
+    # only removed when the deadline has passed, so an active window stays enforced.
+    expiry = HOME / ".config" / "opencode-browser-gateway" / "public_until"
+    try:
+        if expiry.exists():
+            raw = expiry.read_text().strip().split("=")[-1]
+            if raw.isdigit() and int(raw) <= int(time.time()):
+                expiry.unlink()
+                print("expired public window marker removed (window already finished)", file=sys.stderr)
+    except OSError:
+        pass
     # Dedicated unit and credentials for this invocation, no stale-file replacement.
     import re
     tag=ROOT.parent.name
@@ -322,7 +376,18 @@ def main():
     UNIT=tag+".service"
     SECRETS=ROOT/"gateway.env"
     env={"GATEWAY_PORT":"4097","GATEWAY_ORIGIN":ORIGIN,
-         "OPENCODE_SERVER_USERNAME":user.decode(),"OPENCODE_SERVER_PASSWORD":pw.decode()}
+         "OPENCODE_SERVER_USERNAME":user.decode(),"OPENCODE_SERVER_PASSWORD":pw.decode(),
+         "GATEWAY_EXPIRY_FILE":str(HOME/".config"/"opencode-browser-gateway"/"public_until")}
+    # Optional front door: phones authenticate with GATEWAY_PASSWORD, never with the
+    # OpenCode password. Passed in via the remote shell env (not argv, not logs).
+    front_pw=os.environ.get("GATEWAY_PASSWORD","").strip()
+    if front_pw:
+        if front_pw==pw.decode(): raise ValueError("GATEWAY_PASSWORD_EQUALS_UPSTREAM")
+        if len(front_pw)<24: raise ValueError("GATEWAY_PASSWORD_TOO_SHORT")
+        env["GATEWAY_PASSWORD"]=front_pw
+    # X-Forwarded-For is NOT trusted by default; the operator may opt in explicitly.
+    if os.environ.get("GATEWAY_TRUST_XFF") in ("0","1"):
+        env["GATEWAY_TRUST_XFF"]=os.environ["GATEWAY_TRUST_XFF"]
     launcher="setsid"
     systemd_result="UNAVAILABLE"
     child=None
@@ -370,7 +435,8 @@ def main():
         summary=local_tests(user,pw)
         summary.update({"status":"LOCAL_GATEWAY_PASS","gateway_pid":pid,"port":4097,
                          "launcher":launcher,"unit":UNIT if launcher=="systemd" else "",
-                         "systemd_result":systemd_result})
+                         "systemd_result":systemd_result,
+                         "front_door":"gateway_password" if front_pw else "opencode_password"})
         print(json.dumps(summary))
     except BaseException:
         if child is not None and child.poll() is None:

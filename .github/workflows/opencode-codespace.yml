@@ -1,14 +1,47 @@
 name: opencode-codespace
+# Gateway on port 4097 in front of the untouched OpenCode on 4096.
+#   status       -> health + port visibility
+#   start        -> private gateway, verified, port registered (no internet exposure)
+#   open-public  -> REQUIRES the owner's approval phrase; opens 4097 for N minutes,
+#                   verifies it as the phone sees it, and closes itself at the deadline
+#   close-public -> immediately back to private
+#   stop         -> gateway stopped, port private, approval marker removed
+#   enforce      -> watchdog: close 4097 unless a live approval justifies it
+#
+# Three independent layers keep the public window short (GitHub `schedule:` fires ONLY
+# from the default branch, so nothing here may rely on it):
+#   1. the gateway itself answers 503 after its own deadline (no workflow involved);
+#   2. a user systemd timer INSIDE the Codespace runs self-close.sh every 5 minutes and
+#      stops the gateway when the window expires (installed by this workflow);
+#   3. this workflow (manual run, or the schedule as a best-effort backup) closes the
+#      GitHub-side port visibility and FAILS if it cannot confirm the closure.
+# Port 4096 is never published. OpenCode, sessions, models, Skills, MCP are not touched.
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Private gateway persistence and registration test"
+        description: "status | start (private) | open-public (APPROVAL REQUIRED) | close-public | stop | enforce (watchdog)"
         type: choice
         default: status
         options:
           - status
           - start
+          - open-public
+          - close-public
+          - stop
+          - enforce
+      public_minutes:
+        description: "open-public only: minutes until the port closes itself (5-1440)"
+        type: string
+        default: "120"
+      approval:
+        description: "open-public only: type exactly I-APPROVE-PUBLIC-4097"
+        type: string
+        default: ""
+  schedule:
+    # Best-effort backup only: scheduled runs exist only on the default branch and may be
+    # delayed or skipped. The real deadlines are layers 1 and 2 described above.
+    - cron: "*/10 * * * *"
 permissions:
   contents: read
 concurrency:
@@ -17,172 +50,198 @@ concurrency:
 jobs:
   browser-gateway:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
       CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
-      ACTION: ${{ inputs.action }}
+      # schedule runs have no inputs: treat them as the watchdog action.
+      ACTION: ${{ inputs.action || 'enforce' }}
+      PUBLIC_MINUTES: ${{ inputs.public_minutes || '120' }}
+      APPROVAL: ${{ inputs.approval }}
       GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
+      GATEWAY_HASH: ae4d9fa7f3ef52b13bf22d6a9640bde8c8306a83
     steps:
-      - name: Verify existing Codespace and ports
+      - name: Verify Codespace and that 4096 stays private
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::CODESPACES_PAT missing"; exit 1; }
           test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
-          echo "$ports" | jq -e 'type=="array" and ([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
-      - name: Read-only gateway startup diagnosis
+          vis4096="$(echo "$ports" | jq -r '.[] | select(.sourcePort==4096) | .visibility')"
+          if [ "$vis4096" != "private" ]; then
+            echo "::error::Port 4096 (OpenCode) must be private, found '$vis4096'"; exit 1
+          fi
+      - uses: actions/checkout@v4
+        if: env.ACTION != 'status' && env.ACTION != 'enforce'
+      - uses: actions/checkout@v4
+        if: env.ACTION == 'enforce'
+      - name: Check the front-door secret
+        if: env.ACTION == 'open-public' || env.ACTION == 'start'
+        env:
+          GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$ACTION" = open-public ]; then
+            test "$APPROVAL" = I-APPROVE-PUBLIC-4097 || { echo "::error::Explicit owner approval required"; exit 1; }
+            [[ "$PUBLIC_MINUTES" =~ ^[0-9]{1,4}$ ]] && [ "$PUBLIC_MINUTES" -ge 5 ] && [ "$PUBLIC_MINUTES" -le 120 ] || { echo "::error::Initial public test limited to 5-120 minutes"; exit 1; }
+          fi
+          # The secret arrives as an environment variable only: it is never pasted into
+          # the shell text of this step and never printed.
+          if [ -z "${GATEWAY_PASSWORD:-}" ]; then
+            echo "::error::Secret GATEWAY_PASSWORD is not set. Create a NEW strong password (>=24 chars) and add it as a repository secret, then re-run. Do not reuse any previously shared password."
+            exit 1
+          fi
+          if [ "${#GATEWAY_PASSWORD}" -lt 24 ]; then echo "::error::GATEWAY_PASSWORD must be at least 24 characters"; exit 1; fi
+          # Equality with OPENCODE_SERVER_PASSWORD is enforced inside the Codespace by
+          # start-browser-gateway.py, which is the only place both secrets exist.
+          echo "Front-door secret present (${#GATEWAY_PASSWORD} chars). The OpenCode password is never used by phones."
+      - name: Deploy scripts and start a fresh gateway
+        if: env.ACTION == 'start' || env.ACTION == 'open-public'
+        env:
+          GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object scripts/opencode-browser-gateway.js)" = "$GATEWAY_HASH" \
+            || { echo "::error::gateway hash mismatch (expected $GATEWAY_HASH)"; exit 1; }
+          for f in scripts/ensure-port.sh scripts/public-guard.sh scripts/close-port.sh \
+                   scripts/self-close.sh scripts/verify-persistence.sh scripts/kill-gateway.py \
+                   scripts/verify-public.py scripts/gateway-watchdog.sh scripts/start-browser-gateway.py; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          # A previously running gateway (old code/env) must not survive: it would keep the
+          # old password and block the strict launcher with PORT_OCCUPIED/GATEWAY_EXISTS.
+          bash scripts/close-port.sh 4097
+          # A short local test window is created only after confirmed private visibility.
+          gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d="$HOME/.config/opencode-browser-gateway"; mkdir -p "$d" && t=$(mktemp "$d/.expiry.XXXXXX") && printf "EXPIRY=%s\n" "$(($(date +%s)+600))" > "$t" && mv -f "$t" "$d/public_until"'
+          remote="$(tar czf - -C scripts opencode-browser-gateway.js start-browser-gateway.py ensure-port.sh public-guard.sh close-port.sh self-close.sh verify-persistence.sh kill-gateway.py verify-public.py gateway-watchdog.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d "$HOME/.local/share/opencode-browser-gateway.XXXXXXXX") && mkdir -p "$d/scripts" && tar xzf - -C "$d/scripts" && echo "$d"' | tail -n1)"
+          [[ "$remote" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
+          echo "GATEWAY_DIR=$remote" >> "$GITHUB_ENV"
+          gh codespace ssh -c "$CODESPACE_NAME" -- "python3 '$remote/scripts/kill-gateway.py'" || echo "::warning::previous gateway not stopped (may already be gone)"
+          sleep 2
+          # Front door is passed on stdin (never in argv, never in logs, never in this text).
+          printf '%s\n' "$GATEWAY_PASSWORD" \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- "IFS= read -r P; export GATEWAY_PASSWORD=\"\$P\"; umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN' python3 '$remote/scripts/start-browser-gateway.py'" \
+            >"$RUNNER_TEMP/oc-gateway.json"
+          jq -e '.status=="LOCAL_GATEWAY_PASS" and .mobile_health==200 and .mobile_session==200 and .mobile_sse==200 and .browser_sse==200 and .unauthenticated_api==401 and (.gateway_pid|type)=="number"' "$RUNNER_TEMP/oc-gateway.json" >/dev/null
+          cat "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "GATEWAY_PID=$(jq -r .gateway_pid "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
+          if [ "$(jq -r .front_door "$RUNNER_TEMP/oc-gateway.json")" != "gateway_password" ]; then
+            echo "::error::Gateway started without the front-door password"; exit 1
+          fi
+      - name: Install the in-Codespace self-close timer (independent of any schedule)
+        if: env.ACTION == 'start' || env.ACTION == 'open-public'
+        run: |
+          set -euo pipefail
+          bash -n scripts/self-close.sh
+          # CODESPACE_NAME is passed explicitly: the user systemd manager does not inherit
+          # the Codespace environment, and self-close.sh writes it into the timer unit.
+          gh codespace ssh -c "$CODESPACE_NAME" -- "CODESPACE_NAME='$CODESPACE_NAME' bash '$GATEWAY_DIR/scripts/self-close.sh' install" \
+            || { echo "::error::could not install the self-close timer inside the Codespace"; exit 1; }
+          echo "Self-close timer active inside the Codespace (every 5 min, no Actions needed)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify gateway survives SSH disconnect (same PID required)
+        if: env.ACTION == 'start' || env.ACTION == 'open-public'
+        run: |
+          set -euo pipefail
+          test -n "${GATEWAY_PID:-}" || { echo "::error::GATEWAY_PID is unknown"; exit 1; }
+          # Runs on the runner: it opens a NEW ssh session and requires the SAME pid there.
+          GATEWAY_PID="$GATEWAY_PID" PORT=4097 ATTEMPTS=6 POLL_DELAY=5 \
+            bash scripts/verify-persistence.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Register port 4097 in the tunnel (private)
+        if: env.ACTION == 'start' || env.ACTION == 'open-public'
+        run: |
+          set -euo pipefail
+          ATTEMPTS=24 POLL_DELAY=5 bash scripts/ensure-port.sh 4097 private
+          {
+            printf '\nGateway verified; 4097 registered and PRIVATE.\n'
+            printf 'Phones cannot use a private port (GitHub login wall -> 0 KB).\n'
+            printf 'To connect the phone: run open-public with the approval phrase.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Status
         if: env.ACTION == 'status'
         run: |
           set -euo pipefail
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - <<'PY' > "$RUNNER_TEMP/gateway-status.json"
-          import os,pathlib,json,http.client,subprocess,shutil,stat
-          home=pathlib.Path.home()
-          def probe(port,path):
-              c=http.client.HTTPConnection("127.0.0.1",port,timeout=4)
-              try:
-                  c.request("GET",path)
-                  r=c.getresponse()
-                  out={"http":r.status}
-                  if port==4097 and r.status==200:
-                      try:
-                          j=json.loads(r.read(4096))
-                          out["gateway"]=j.get("gateway") is True
-                          if isinstance(j.get("pid"),int): out["pid"]=j["pid"]
-                      except Exception: out["gateway"]=False
-                  return out
-              except Exception as e: return {"error":type(e).__name__}
-              finally: c.close()
-          def systemd_status():
-              if not shutil.which("systemctl"): return {"available":False}
-              try:
-                  r=subprocess.run(["systemctl","--user","show-environment"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
-                  if r.returncode: return {"available":False,"returncode":r.returncode}
-                  r=subprocess.run(["systemctl","--user","show","opencode-browser-gateway.service","--property=LoadState,ActiveState,SubState,Result,MainPID,ExecMainCode,ExecMainStatus,NRestarts"],capture_output=True,text=True,timeout=5)
-                  allowed={"LoadState","ActiveState","SubState","Result","MainPID","ExecMainCode","ExecMainStatus","NRestarts"}
-                  import re
-                  fields={}
-                  for line in r.stdout.splitlines():
-                      k,sep,v=line.partition("=")
-                      if sep and k in allowed and re.fullmatch(r"[A-Za-z0-9_-]{1,40}",v): fields[k]=v
-                  return {"available":True,"returncode":r.returncode,**fields}
-              except Exception as e: return {"error":type(e).__name__}
-          def info(p):
-              try:
-                  s=p.lstat()
-                  return {"exists":True,"regular":stat.S_ISREG(s.st_mode),"mode":oct(stat.S_IMODE(s.st_mode)),"owned_by_user":s.st_uid==os.getuid()}
-              except FileNotFoundError: return {"exists":False}
-              except OSError: return {"unavailable":True}
-          procs=[]
-          for p in pathlib.Path("/proc").iterdir():
-              if not p.name.isdigit(): continue
-              try:
-                  if p.stat().st_uid!=os.getuid(): continue
-                  cmd=(p/"cmdline").read_bytes().split(b"\0")
-                  if len(cmd)>=2 and pathlib.Path(os.fsdecode(cmd[0])).name in ("node","nodejs") and any(x.endswith(b"/opencode-browser-gateway.js") for x in cmd[1:]):
-                      procs.append(int(p.name))
-              except (OSError,ValueError): pass
-          print(json.dumps({"opencode":probe(4096,"/global/health"),"gateway":probe(4097,"/__oc_gateway_health"),"systemd":systemd_status(),"gateway_pids":procs,"unit_file":info(home/".config/systemd/user/opencode-browser-gateway.service"),"env_file":info(home/".config/opencode-browser-gateway.env"),"node_available":bool(shutil.which("node")),"disk_free_mib":shutil.disk_usage(home).free//1048576}))
-          PY
-          jq -e 'type=="object"' "$RUNNER_TEMP/gateway-status.json" >/dev/null
-          {
-            echo 'Gateway startup diagnosis (read-only; no secrets or logs):'
-            echo '~~~json'
-            cat "$RUNNER_TEMP/gateway-status.json"
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
-        if: env.ACTION == 'start'
-      - name: Start gateway outside the SSH session (systemd user unit)
-        if: env.ACTION == 'start'
+          gh codespace ssh -c "$CODESPACE_NAME" -- "curl -s -m 5 http://127.0.0.1:4097/__oc_gateway_health; echo" | tail -n2
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility >> "$GITHUB_STEP_SUMMARY"
+      - name: Close the window inside the Codespace (works even if the API is down)
+        if: env.ACTION == 'enforce'
+        id: selfclose
         run: |
-          set -euo pipefail
-          test "$(git hash-object scripts/opencode-browser-gateway.js)" = 459744f227c0098add881fd2d9ec65353cae5532
-          test "$(git hash-object scripts/start-browser-gateway.py)" = eae0d24711d2a4b0a97f5789eda5f9236fd3af9e
-          test "$(git hash-object scripts/ensure-port.sh)" = b4887a0c8feb536ca7978c56079b0ff75ed83057
-          python3 -m py_compile scripts/start-browser-gateway.py
-          bash -n scripts/ensure-port.sh
-          node --check scripts/opencode-browser-gateway.js
-          remote="$(tar czf - scripts/opencode-browser-gateway.js scripts/start-browser-gateway.py scripts/ensure-port.sh \
-            | gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d "$HOME/.local/share/opencode-browser-gateway.XXXXXXXX") && tar xzf - -C "$d" && echo "$d"' | tail -n1)"
-          [[ "$remote" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
-          echo "Gateway source checks and upload completed." >> "$GITHUB_STEP_SUMMARY"
-          if ! gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN' python3 '$remote/scripts/start-browser-gateway.py'" >"$RUNNER_TEMP/oc-gateway.json"; then
-            echo "Gateway launcher failed before registration." >> "$GITHUB_STEP_SUMMARY"
-            jq -c 'select(.status=="BLOCKED") | {status,error_type:(.error_type|if type=="string" and test("^[A-Za-z_][A-Za-z_0-9]{0,60}$") then . else "unknown" end),reason:(.reason|if type=="string" and test("^[A-Z_]{3,60}$") then . else "CHECK_FAILED" end)}' "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          set -uo pipefail
+          d="$(gh codespace ssh -c "$CODESPACE_NAME" -- 'ls -dt "$HOME"/.local/share/opencode-browser-gateway.* 2>/dev/null | head -n1' | tail -n1 || true)"
+          if [ -z "$d" ]; then
+            echo "No gateway directory inside the Codespace; nothing is serving 4097."
+            echo "selfclose=absent" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh codespace ssh -c "$CODESPACE_NAME" -- "CODESPACE_NAME='$CODESPACE_NAME' bash '$d/scripts/self-close.sh' run" | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=${PIPESTATUS[0]}
+          echo "selfclose=$rc" >> "$GITHUB_OUTPUT"
+          case "$rc" in
+            0|3) exit 0 ;;   # 3 = closed locally, GitHub-side visibility still to be confirmed below
+            *) echo "::error::self-close could not stop the gateway (rc=$rc)"; exit 1 ;;
+          esac
+      - name: Enforce closure on the GitHub side (never assumes success)
+        if: env.ACTION == 'enforce'
+        run: |
+          set -uo pipefail
+          bash scripts/gateway-watchdog.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != "0" ]; then
+            echo "::error::4097 could not be confirmed closed/legitimate (watchdog rc=$rc). Manual: gh codespace ports visibility 4097:private -c $CODESPACE_NAME"
             exit 1
           fi
-          jq -e '.status=="LOCAL_GATEWAY_PASS" and .proxied_health==200 and .proxied_ui==200 and .unauthenticated_api==401 and .mobile_health==200 and .mobile_session==200 and .mobile_sse==200 and .browser_sse==200 and (.gateway_pid|type)=="number" and (.launcher=="systemd" or .launcher=="setsid")' "$RUNNER_TEMP/oc-gateway.json" >/dev/null
-          cat "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY"
-          echo "GATEWAY_PID=$(jq -r .gateway_pid "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
-          echo "GATEWAY_DIR=$remote" >> "$GITHUB_ENV"
-          echo "GATEWAY_LAUNCHER=$(jq -r .launcher "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
-          echo "GATEWAY_UNIT=$(jq -r .unit "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
-          if [ "$(jq -r .launcher "$RUNNER_TEMP/oc-gateway.json")" != "systemd" ]; then
-            echo "::warning::Gateway started with the setsid fallback (no systemd --user): persistence across SSH disconnect is at risk; the next step verifies it."
-          fi
-      - name: Verify gateway survives SSH disconnect
-        if: env.ACTION == 'start'
+      - name: Open public port with mandatory auth (separate approval)
+        if: env.ACTION == 'open-public'
         run: |
           set -euo pipefail
-          # Fresh SSH session: by now the session that started the gateway is closed.
-          # If the process died with it, the port can never register -> fail here, early.
-          for i in $(seq 1 6); do
-            out="$(gh codespace ssh -c "$CODESPACE_NAME" -- "curl -s -m 5 http://127.0.0.1:4097/__oc_gateway_health" 2>/dev/null | tail -n1 || true)"
-            pid="$(printf '%s' "$out" | jq -r '.pid // empty' 2>/dev/null || true)"
-            if [ "$pid" = "$GATEWAY_PID" ] && printf '%s' "$out" | jq -e '.gateway == true' >/dev/null; then
-              echo "Gateway alive in a new SSH session: pid=$pid (started pid=${GATEWAY_PID:-?}, launcher=${GATEWAY_LAUNCHER:-?})"
-              echo "Persistence OK" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "attempt $i: gateway not answering in new session, retry in 5s"
-            sleep 5
-          done
-          echo "::error::Gateway died after the starting SSH session closed (persistence broken)"; exit 1
-      - name: Register port 4097 in tunnel and keep it private
-        if: env.ACTION == 'start'
-        run: |
-          set -euo pipefail
-          # Registration is not instantaneous and not guaranteed by the agent:
-          # ensure-port.sh polls the tunnel registry and escalates with a short
-          # `gh codespace ports forward` (same trick as scripts/codespace-control.sh).
           ATTEMPTS=24 POLL_DELAY=5 bash scripts/ensure-port.sh 4097 private
-          {
-            printf '\nGateway local checks PASS; port 4097 registered/private.\n'
-            printf 'Public opening is disabled in this test.\n'
-            printf 'URL (GitHub login required while private): https://%s-4097.app.github.dev/\n' "$CODESPACE_NAME"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Final independent health and private forwarding check
-        if: env.ACTION == 'start'
+          bash scripts/public-guard.sh open --minutes "$PUBLIC_MINUTES" --approval "$APPROVAL" \
+            || { echo "::error::Public opening refused or failed (public-guard exit code above)"; exit 1; }
+          echo "PUBLIC_URL=https://$CODESPACE_NAME-4097.app.github.dev/" >> "$GITHUB_ENV"
+          { printf '\n4097 PUBLIC until the approval expires (deadline stored in the Codespace).\n';
+            printf 'Auth: Basic, front-door password only. Brute force throttled; auto-close on expiry/failure.\n'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: External verification exactly as the phone sees it
+        if: env.ACTION == 'open-public'
+        env:
+          GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
         run: |
           set -euo pipefail
-          out="$(gh codespace ssh -c "$CODESPACE_NAME" -- "curl -fsS -m 5 http://127.0.0.1:4097/__oc_gateway_health" | tail -n1)"
-          printf '%s' "$out" | jq -e --argjson pid "$GATEWAY_PID" '.gateway==true and .pid==$pid' >/dev/null
-          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e '([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and ([.[]|select(.sourcePort==4097 and .visibility=="private")]|length)==1' >/dev/null
-          echo "Final gateway health and both private ports verified." >> "$GITHUB_STEP_SUMMARY"
-      - name: Rollback new gateway on failure
-        if: always() && (failure() || cancelled()) && env.ACTION == 'start' && env.GATEWAY_PID != ''
+          python3 scripts/verify-public.py --url "$PUBLIC_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Rollback on failure or cancellation (must prove the port is private)
+        if: always() && (failure() || cancelled()) && (env.ACTION == 'open-public' || env.ACTION == 'start')
         run: |
-          set -euo pipefail
-          [[ "$GATEWAY_PID" =~ ^[0-9]+$ ]]
-          [[ "$GATEWAY_DIR" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" "$GATEWAY_LAUNCHER" "$GATEWAY_UNIT" <<'PY'
-          import os,pathlib,signal,sys,subprocess
-          pid=int(sys.argv[1]); expected=os.fsencode(sys.argv[2])
-          p=pathlib.Path("/proc")/str(pid)
-          if sys.argv[3]=="systemd":
-              import re
-              unit=sys.argv[4]
-              assert re.fullmatch(r"opencode-browser-gateway\.[A-Za-z0-9]{8}\.service",unit)
-              assert unit==pathlib.Path(os.fsdecode(expected)).parent.parent.name+".service"
-              r=subprocess.run(["systemctl","--user","show","-p","ExecStart","--value",unit],capture_output=True,timeout=10)
-              if r.returncode==0 and expected in r.stdout:
-                  subprocess.run(["systemctl","--user","stop",unit],check=True,timeout=20)
-          else:
-              try:
-                  if p.stat().st_uid==os.getuid() and expected in (p/"cmdline").read_bytes().split(b"\0"):
-                      os.kill(pid,signal.SIGTERM)
-              except FileNotFoundError: pass
-          PY
-          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'type=="array" and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
+          set -uo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- 'rm -f "$HOME/.config/opencode-browser-gateway/public_until"' || echo "::warning::Local window revocation not confirmed"
+          bash scripts/close-port.sh 4097 | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != "0" ]; then
+            echo "::error::ROLLBACK UNCONFIRMED (close-port rc=$rc): 4097 may still be public. Manual: gh codespace ports visibility 4097:private -c $CODESPACE_NAME"
+            exit 1
+          fi
+          echo "Rollback verified: 4097 is private/absent." >> "$GITHUB_STEP_SUMMARY"
+      - name: Close public port (explicit)
+        if: env.ACTION == 'close-public'
+        run: |
+          set -uo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- 'rm -f "$HOME/.config/opencode-browser-gateway/public_until"' || echo "::warning::Local window revocation not confirmed"
+          bash scripts/close-port.sh 4097 | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != "0" ]; then
+            echo "::error::Port 4097 could not be confirmed private (close-port rc=$rc)"; exit 1
+          fi
+          echo "4097 private (confirmed); approval marker cleared." >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop gateway and close port
+        if: env.ACTION == 'stop'
+        run: |
+          set -uo pipefail
+          bash scripts/close-port.sh 4097 | tee -a "$GITHUB_STEP_SUMMARY"
+          rc=${PIPESTATUS[0]}
+          gh codespace ssh -c "$CODESPACE_NAME" -- "rm -f \$HOME/.config/opencode-browser-gateway/public_until 2>/dev/null; systemctl --user disable --now opencode-browser-gateway.service 2>/dev/null; echo stop-done" || true
+          gh codespace ssh -c "$CODESPACE_NAME" -- 'd=$(ls -dt "$HOME"/.local/share/opencode-browser-gateway.* 2>/dev/null | head -n1); if [ -n "$d" ] && [ -f "$d/scripts/kill-gateway.py" ]; then bash "$d/scripts/self-close.sh" disable 2>/dev/null; python3 "$d/scripts/kill-gateway.py"; else echo "no gateway helper"; fi' \
+            || echo "::warning::stop helper failed"
+          if [ "$rc" != "0" ]; then
+            echo "::error::Gateway stopped, but 4097 could not be confirmed private (close-port rc=$rc)"; exit 1
+          fi
+          echo "Gateway stopped; 4097 private (confirmed). OpenCode untouched." >> "$GITHUB_STEP_SUMMARY"

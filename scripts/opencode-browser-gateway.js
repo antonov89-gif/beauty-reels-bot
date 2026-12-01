@@ -1,132 +1,305 @@
 'use strict';
-// Browser + mobile gateway; no external dependencies.
-// Fixes vs experimental browser-only version (e58f509):
-//  - Basic Auth passthrough for OpenCode mobile app (valid Basic -> proxy, invalid -> 401 + WWW-Authenticate)
-//  - SSE: per-connection timeouts disabled only for /event (normal requests keep timeouts)
-//  - Per-IP rate limiting (5/min/IP + 30/min global) for BOTH form login and Basic Auth
-//  - X-Forwarded-For trusted only from loopback (Codespaces tunnel); otherwise ignored
-//  - Basic CSRF: browser POST with wrong Origin -> 403; mobile POST without Origin allowed
-//  - Proxied responses get nosniff/referrer-policy/x-accel-buffering (were missing)
-//  - GET /__oc_login with valid cookie redirects to / (UX)
-//  - SSE keep-alive comment every 20s of silence (mobile app connection survives idle)
-//  - /__oc_gateway_health reports pid/uptime (lets CI prove the process survived SSH)
+// OpenCode browser/mobile gateway (no external dependencies).
+//
+// Security model for a possibly PUBLIC edge (Codespaces port 4097):
+//  - Front door: GATEWAY_PASSWORD (>=24 chars, must differ from OPENCODE_SERVER_PASSWORD).
+//    Phones never hold the OpenCode password; the gateway injects it upstream only.
+//  - Hard public window: the gateway itself refuses every request once the deadline in
+//    GATEWAY_EXPIRY_FILE (or GATEWAY_PUBLIC_UNTIL) has passed. This does not depend on
+//    GitHub Actions, the watchdog, or any network API.
+//  - Brute force: failed attempts only, per client key and globally; a correct credential
+//    is never limited (the owner's phone can never lock itself out). All counters are
+//    bounded in memory (max keys, max samples per key, capped global ring buffer).
+//  - FAIL CLOSED: a request that came through the tunnel (non-loopback peer, or a peer
+//    that presents forwarding headers) is refused with 503 when the approval marker is
+//    missing, corrupt or expired. A local request from this machine (loopback peer with
+//    no forwarding headers) keeps working so start/verify/watchdog can run in private mode.
+//  - X-Forwarded-For is NOT trusted by default (GATEWAY_TRUST_XFF=1 opts in). Even then it
+//    must come from a loopback peer and be a syntactically valid IP. The mere *presence*
+//    of forwarding headers only classifies a request as coming from the tunnel.
+//  - Existing connections are terminated when the window closes: SSE streams and proxied
+//    requests are tracked and destroyed at the deadline (never left open past it).
+//  - SSE: per-connection timeouts disabled only for GET /event, keep-alive comment every
+//    20s of silence, headers flushed immediately.
+//  - /__oc_gateway_health: pid/uptime only to loopback peers; everyone else sees flags.
 const http = require('node:http');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
 const password = process.env.OPENCODE_SERVER_PASSWORD;
+const frontPassword = process.env.GATEWAY_PASSWORD;
 const username = process.env.OPENCODE_SERVER_USERNAME || 'opencode';
 const origin = process.env.GATEWAY_ORIGIN;
 const port = Number(process.env.GATEWAY_PORT || 4097);
+const bindHost = process.env.GATEWAY_BIND || '0.0.0.0';
 const upstreamPort = Number(process.env.OPENCODE_PORT || 4096);
 const upstreamHost = `127.0.0.1:${upstreamPort}`;
 const upstreamOrigin = `http://${upstreamHost}`;
+const keepaliveMs = Number(process.env.GATEWAY_SSE_KEEPALIVE_MS || 20000);
+const expiryFile = process.env.GATEWAY_EXPIRY_FILE
+  || path.join(os.homedir(), '.config', 'opencode-browser-gateway', 'public_until');
+// Deadline is always read from the owner's on-disk marker.
+const trustXff = process.env.GATEWAY_TRUST_XFF === '1';   // opt-in, never default
+
 if (!password || !origin || new URL(origin).protocol !== 'https:') throw Error('Missing gateway configuration');
-const basic = 'Basic ' + Buffer.from(username+':'+password).toString('base64');
-const expectedCred = username+':'+password;
+if (!frontPassword) throw Error('Separate gateway password required');
+if (process.env.GATEWAY_PASSWORD) {
+  if (String(process.env.GATEWAY_PASSWORD).length < 24) throw Error('GATEWAY_PASSWORD too short (min 24 chars)');
+  if (process.env.GATEWAY_PASSWORD === password) throw Error('GATEWAY_PASSWORD must differ from OPENCODE_SERVER_PASSWORD');
+}
+
+const basic = 'Basic ' + Buffer.from(username + ':' + password).toString('base64');
+const expectedCred = username + ':' + frontPassword;
 const key = crypto.randomBytes(32);
 const hash = s => crypto.createHash('sha256').update(s).digest();
-const equal = (a,b) => crypto.timingSafeEqual(hash(a),hash(b));
-const sign = s => crypto.createHmac('sha256',key).update(s).digest('hex');
+const equal = (a, b) => crypto.timingSafeEqual(hash(a), hash(b));
+const sign = s => crypto.createHmac('sha256', key).update(s).digest('hex');
 const cookie = '__Host-oc_browser';
-const age = 8*3600;
-const keepaliveMs = Number(process.env.GATEWAY_SSE_KEEPALIVE_MS || 20000);
-const failedByIp = new Map();
-let failedGlobal = [];
+const age = 8 * 3600;
+
+// ---------------------------------------------------------------- public window
+// 0 means "no usable approval marker": the file is absent, unreadable or corrupt.
+// Such a state is NOT an open window - for anything that arrives from outside the
+// machine it is closed (fail-closed).
+let expiryCache = { at: 0, value: 0 };
+function publicDeadline() {
+  const now = Date.now();
+  if (now - expiryCache.at < 2000) return expiryCache.value;
+  let value = 0;
+  try {
+    const m = String(fs.readFileSync(expiryFile, 'utf8')).match(/^EXPIRY=([0-9]{10})\n?$/);
+    if (m) {
+      const candidate = Number(m[1]);
+      // A sane deadline is a real epoch in seconds; anything else is corruption.
+      if (Number.isFinite(candidate) && candidate > 1600000000 && candidate <= Math.floor(now / 1000) + 86400) value = candidate;
+    }
+  } catch { value = 0; }
+  expiryCache = { at: now, value };
+  return value;
+}
+function isExpired() {
+  const deadline = publicDeadline();
+  return deadline > 0 && Math.floor(Date.now() / 1000) >= deadline;
+}
+// window: 'active' | 'expired' | 'absent' (absent == missing/corrupt marker)
+function windowState() {
+  const deadline = publicDeadline();
+  if (deadline <= 0) return 'absent';
+  return Math.floor(Date.now() / 1000) >= deadline ? 'expired' : 'active';
+}
+function forwardingHeaders(req) {
+  return Boolean(
+    req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] ||
+    req.headers['x-forwarded-proto'] || req.headers['x-real-ip'] ||
+    req.headers['forwarded'] || req.headers['x-github-token'] || req.headers['x-github-request-id']);
+}
+// A request is "from outside" when it does not come from this machine, or when it came
+// through the Codespaces tunnel (which always adds forwarding headers from loopback).
+function isPublicRequest(req) {
+  const peer = String(req.socket.remoteAddress || '');
+  if (!isLoopback(peer)) return true;
+  return forwardingHeaders(req);
+}
+
+// ---------------------------------------------------------------- limits
+// Bounded on purpose: an attacker must not be able to grow memory without limit.
+const MINUTE = 60000, HOUR = 3600000;
+const FAIL_PER_MIN = 5, FAIL_PER_HOUR = 10, BLOCK_MS = 15 * 60000;
+const GLOBAL_FAIL_PER_MIN = 60;
+const MAX_KEYS = 1024, MAX_SAMPLES = 64, MAX_GLOBAL_SAMPLES = GLOBAL_FAIL_PER_MIN * 3;
+const failures = new Map();   // key -> { hops: number[], until: number }
+let globalHops = [];          // capped ring of recent failures (all keys)
+
 function isLoopback(addr) {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 function looksLikeIp(s) {
-  // Loose IPv4/IPv6 check (no DNS names); prevents XFF injection.
   return /^[0-9a-fA-F:.]+$/.test(s) && s.length >= 3 && s.length <= 45;
 }
-function clientIp(req) {
-  // X-Forwarded-For is trusted ONLY when the direct peer is loopback
-  // (Codespaces tunnel). Direct (non-loopback) peers can spoof XFF,
-  // so it is ignored there and remoteAddress is used instead.
+function clientKey(req) {
   const remote = String(req.socket.remoteAddress || 'unknown');
-  if (isLoopback(remote)) {
+  // XFF is only meaningful behind the local tunnel; anything else is untrusted.
+  if (trustXff && isLoopback(remote)) {
     const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    if (fwd && looksLikeIp(fwd)) return fwd.slice(0, 64);
+    if (fwd && looksLikeIp(fwd)) return 'xff:' + fwd.slice(0, 64);
   }
-  return remote.slice(0, 64);
+  return 'peer:' + remote.slice(0, 64);
 }
-function rateLimited(ip) {
-  const now = Date.now();
-  const arr = (failedByIp.get(ip) || []).filter(t => now - t < 60000);
-  failedGlobal = failedGlobal.filter(t => now - t < 60000);
-  if (arr.length >= 5 || failedGlobal.length >= 30) {
-    failedByIp.set(ip, arr);
-    return true;
-  }
-  return false;
+function dropOldSamples(arr, now) {
+  const cutoff = now - HOUR;
+  return arr.filter(t => t > cutoff);
 }
-function recordFailure(ip) {
+function pruneKey(keyNow, entry, now) {
+  entry.hops = dropOldSamples(entry.hops, now).slice(-MAX_SAMPLES);
+  if (entry.until <= now && entry.hops.length === 0) failures.delete(keyNow);
+  else failures.set(keyNow, entry);
+}
+function evictIfNeeded(now) {
+  if (failures.size <= MAX_KEYS) return;
+  // Drop the least recently active keys first; keeps memory strictly bounded.
+  const ordered = [...failures.entries()].sort((a, b) => {
+    const la = a[1].hops.length ? a[1].hops[a[1].hops.length - 1] : 0;
+    const lb = b[1].hops.length ? b[1].hops[b[1].hops.length - 1] : 0;
+    return la - lb;
+  });
+  const excess = failures.size - MAX_KEYS;
+  for (let i = 0; i < excess; i++) failures.delete(ordered[i][0]);
+}
+function retryAfter(ckey) {
   const now = Date.now();
-  const arr = (failedByIp.get(ip) || []).filter(t => now - t < 60000);
-  arr.push(now);
-  failedByIp.set(ip, arr);
-  failedGlobal.push(now);
-  // Prevent unbounded Map growth: drop empty/old entries
-  if (failedByIp.size > 1000) {
-    for (const [k, v] of failedByIp) {
-      const fresh = v.filter(t => now - t < 60000);
-      if (fresh.length === 0) failedByIp.delete(k);
-      else failedByIp.set(k, fresh);
+  const entry = failures.get(ckey);
+  const globalRecent = globalHops.filter(t => now - t < MINUTE).length;
+  if (entry) {
+    if (entry.until > now) return Math.ceil((entry.until - now) / 1000);
+    const hops = dropOldSamples(entry.hops, now);
+    if (hops.length >= FAIL_PER_HOUR) {
+      entry.hops = hops; entry.until = now + BLOCK_MS;
+      failures.set(ckey, entry);
+      return BLOCK_MS / 1000;
     }
+    if (hops.filter(t => now - t < MINUTE).length >= FAIL_PER_MIN) return 60;
   }
+  if (globalRecent >= GLOBAL_FAIL_PER_MIN) return 60;   // safety net against XFF rotation
+  return 0;
 }
+function recordFailure(ckey) {
+  const now = Date.now();
+  const entry = failures.get(ckey) || { hops: [], until: 0 };
+  entry.hops = dropOldSamples(entry.hops, now);
+  entry.hops.push(now);
+  if (entry.hops.length > MAX_SAMPLES) entry.hops = entry.hops.slice(-MAX_SAMPLES);
+  failures.set(ckey, entry);
+  globalHops.push(now);
+  if (globalHops.length > MAX_GLOBAL_SAMPLES) globalHops = globalHops.slice(-MAX_GLOBAL_SAMPLES);
+  evictIfNeeded(now);
+  const secs = retryAfter(ckey);
+  if (secs > 60) {
+    const tag = crypto.createHash('sha256').update(ckey).digest('hex').slice(0, 10);
+    console.error(`gateway: brute-force lockout key=${tag} samples=${entry.hops.length} for=${secs}s`);
+  }
+  return secs;
+}
+function clearFailures(ckey) { failures.delete(ckey); }
+
+// ---------------------------------------------------------------- auth helpers
 function basicValid(req) {
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Basic ')) return false;
   try {
     const decoded = Buffer.from(auth.slice(6), 'base64').toString('utf8');
-    // Reject malformed (no colon) without leaking details
     if (!decoded.includes(':')) return false;
     return equal(decoded, expectedCred);
   } catch { return false; }
 }
-function hasBasic(req) {
-  return String(req.headers.authorization || '').startsWith('Basic ');
-}
+function hasBasic(req) { return String(req.headers.authorization || '').startsWith('Basic '); }
 function valid(req) {
-  const matches = (req.headers.cookie || '').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookie+'='));
+  const matches = (req.headers.cookie || '').split(';').map(s => s.trim()).filter(s => s.startsWith(cookie + '='));
   if (matches.length !== 1) return false;
-  const parts = matches[0].slice(cookie.length+1).split('.');
+  const parts = matches[0].slice(cookie.length + 1).split('.');
   if (parts.length !== 2 || !/^\d{10}$/.test(parts[0])) return false;
-  const now = Math.floor(Date.now()/1000), expires = Number(parts[0]);
-  return expires>now && expires<=now+age && equal(parts[1],sign(parts[0]));
+  const now = Math.floor(Date.now() / 1000), expires = Number(parts[0]);
+  return expires > now && expires <= now + age && equal(parts[1], sign(parts[0]));
 }
-function send(res,status,body,type='text/plain; charset=utf-8',extra={}) {
-  res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...extra}); res.end(body);
+const baseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+function send(res, status, body, type = 'text/plain; charset=utf-8', extra = {}) {
+  res.writeHead(status, { 'Content-Type': type, ...baseHeaders, ...extra });
+  res.end(body);
 }
-function login(res,status=200) {
-  send(res,status,'<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p>Введите существующий пароль OpenCode.</p><form method="post" action="/__oc_login"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>','text/html; charset=utf-8',{'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"});
+function login(res, status = 200) {
+  send(res, status, '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p>Введите пароль шлюза.</p><form method="post" action="/__oc_login"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>',
+    'text/html; charset=utf-8',
+    { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
 }
-const hop = new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade','host','authorization','cookie','x-github-token','forwarded','referer']);
-function proxy(req,res) {
-  const headers={};
-  const connectionTokens=(req.headers.connection||'').toLowerCase().split(',').map(s=>s.trim());
-  for(const [k,v] of Object.entries(req.headers)) if(!hop.has(k)&&!connectionTokens.includes(k)&&!k.startsWith('x-forwarded-')&&!k.startsWith('x-github-')) headers[k]=v;
-  headers.host=upstreamHost; headers.authorization=basic;
-  if(headers.origin) headers.origin=upstreamOrigin;
-  // SSE (/event) is long-lived: no upstream timeout. Normal requests: 30s.
+
+// ---------------------------------------------------------------- live connections
+// Everything that can outlive a single request is tracked, so closing the window also
+// closes open SSE streams and in-flight proxied requests instead of waiting for them.
+const live = new Set();
+let sweeps = 0;
+function track(entry) {
+  live.add(entry);
+  return entry;
+}
+function untrack(entry) { live.delete(entry); }
+function sweep(reason) {
+  if (live.size === 0) return 0;
+  let closed = 0;
+  for (const c of live) {
+    try {
+      if (!c.res.writableEnded && !c.res.destroyed) {
+        if (!c.res.headersSent) {
+          send(c.res, 503, 'Gateway public window closed. Reconnect after the owner re-opens it.',
+            'text/plain; charset=utf-8', { 'X-Oc-Gateway-Expired': '1', 'Retry-After': '60' });
+        } else if (c.sse) {
+          // Tell the mobile client why the stream stops, then end it cleanly.
+          try { c.res.end(': oc-window-closed\n\n'); } catch { c.res.destroy(); }
+        } else {
+          c.res.destroy();
+        }
+        closed++;
+      }
+    } catch { /* ignore */ }
+    try { if (c.up) c.up.destroy(); } catch { /* ignore */ }
+    try { if (c.socket) c.socket.destroy(); } catch { /* ignore */ }
+    live.delete(c);
+  }
+  if (closed) console.error(`gateway: closed ${closed} live connection(s) at ${reason}`);
+  sweeps++;
+  return closed;
+}
+let expiryTimer = null, lastArmedDeadline = 0;
+function armExpiry() {
+  const deadline = publicDeadline();
+  if (deadline === lastArmedDeadline && expiryTimer) return;
+  lastArmedDeadline = deadline;
+  if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
+  if (deadline <= 0) return;
+  const ms = deadline * 1000 - Date.now();
+  if (ms <= 0) return;
+  expiryTimer = setTimeout(() => {
+    expiryTimer = null;
+    lastArmedDeadline = 0;
+    if (isExpired() || windowState() !== 'active') sweep('deadline');
+    armExpiry();
+  }, Math.min(ms + 50, 2 ** 31 - 1));
+  if (expiryTimer.unref) expiryTimer.unref();
+}
+// Backstop: catches a marker edited to the past, or removed, while streams are open.
+const expiryGuard = setInterval(() => {
+  if (windowState() !== 'active' && live.size > 0) sweep('window-' + windowState());
+  armExpiry();
+}, 2000);
+if (expiryGuard.unref) expiryGuard.unref();
+
+// ---------------------------------------------------------------- proxy
+const hop = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'authorization', 'cookie', 'x-github-token', 'forwarded', 'referer']);
+function proxy(req, res) {
+  const headers = {};
+  const connectionTokens = (req.headers.connection || '').toLowerCase().split(',').map(s => s.trim());
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (!hop.has(k) && !connectionTokens.includes(k) && !k.startsWith('x-forwarded-') && !k.startsWith('x-github-')) headers[k] = v;
+  }
+  headers.host = upstreamHost;
+  headers.authorization = basic;
+  if (headers.origin) headers.origin = upstreamOrigin;
+
   let isSSE = false;
   try { isSSE = new URL(req.url, origin).pathname === '/event' && req.method === 'GET'; } catch { isSSE = false; }
-  const up=http.request({hostname:'127.0.0.1',port:upstreamPort,path:req.url,method:req.method,headers},r=>{
-    const h={...r.headers};
-    for(const k of ['connection','keep-alive','transfer-encoding','upgrade','set-cookie','www-authenticate','proxy-authenticate',...(h.connection||'').split(',').map(x=>x.trim().toLowerCase())]) delete h[k];
-    h['cache-control']='no-store';
-    h['x-content-type-options']='nosniff';
-    h['referrer-policy']='no-referrer';
-    h['x-accel-buffering']='no';
-    if (r.statusCode===401) {r.resume();send(res,502,'OpenCode upstream authorization failed');return;}
-    if(h.location && h.location.startsWith(upstreamOrigin+'/')) h.location=h.location.slice(upstreamOrigin.length);
-    res.writeHead(r.statusCode,h);
-    // Flush SSE headers immediately: an idle upstream must not delay the 200 to the client.
+
+  const up = http.request({ hostname: '127.0.0.1', port: upstreamPort, path: req.url, method: req.method, headers }, r => {
+    const h = { ...r.headers };
+    for (const k of ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'set-cookie', 'www-authenticate', 'proxy-authenticate', ...(h.connection || '').split(',').map(x => x.trim().toLowerCase())]) delete h[k];
+    h['cache-control'] = 'no-store';
+    h['x-content-type-options'] = 'nosniff';
+    h['referrer-policy'] = 'no-referrer';
+    h['x-accel-buffering'] = 'no';
+    if (r.statusCode === 401) { r.resume(); send(res, 502, 'OpenCode upstream authorization failed'); return; }
+    if (h.location && h.location.startsWith(upstreamOrigin + '/')) h.location = h.location.slice(upstreamOrigin.length);
+    res.writeHead(r.statusCode, h);
     if (isSSE && r.statusCode === 200 && typeof res.flushHeaders === 'function') { try { res.flushHeaders(); } catch { /* ignore */ } }
     r.pipe(res);
-    // SSE keep-alive: OpenCode stays silent while idle; GitHub proxy and iOS drop
-    // idle connections. Inject a spec-valid comment line after 20s of silence so the
-    // mobile app keeps its event stream. Clients ignore ": ..." comments.
     if (isSSE && r.statusCode === 200) {
       let idle = Date.now();
       const beat = setInterval(() => {
@@ -140,63 +313,113 @@ function proxy(req,res) {
       const stop = () => clearInterval(beat);
       r.on('end', stop); r.on('error', stop); res.on('close', stop);
     }
-    r.on('error',()=>res.destroy());
+    r.on('error', () => res.destroy());
   });
   if (!isSSE) up.setTimeout(30000, () => up.destroy(new Error('upstream timeout')));
-  up.on('error',()=>{if(!res.headersSent)send(res,502,'OpenCode unavailable');else res.destroy();});
-  req.on('aborted',()=>up.destroy());res.on('close',()=>up.destroy());req.pipe(up);
+  up.on('error', () => { if (!res.headersSent) send(res, 502, 'OpenCode unavailable'); else res.destroy(); });
+  req.on('aborted', () => up.destroy());
+  res.on('close', () => up.destroy());
+  // Registered so that closing the public window also kills an open SSE stream or a
+  // long-running proxied request instead of letting it live past the deadline.
+  const entry = track({ res, up, socket: req.socket, sse: isSSE });
+  const untrackEntry = () => untrack(entry);
+  res.on('close', untrackEntry);
+  res.on('finish', untrackEntry);
+  up.on('close', untrackEntry);
+  req.pipe(up);
 }
-const server=http.createServer(async(req,res)=>{
+
+// ---------------------------------------------------------------- server
+function expiredResponse(res, reason = 'expired') {
+  // reason 'expired'  -> the approval existed and ran out (deadline passed);
+  // reason 'absent'   -> no usable approval marker at all (missing or corrupt): also closed.
+  const extra = reason === 'absent'
+    ? { 'X-Oc-Gateway-Closed': 'no-window', 'Retry-After': '60' }
+    : { 'X-Oc-Gateway-Expired': '1', 'Retry-After': '60' };
+  const body = reason === 'absent'
+    ? 'Gateway has no valid public window. Access is denied until an owner opens it.'
+    : 'Gateway public window expired. Access is denied until an owner re-opens it.';
+  send(res, 503, body, 'text/plain; charset=utf-8', extra);
+}
+
+const server = http.createServer(async (req, res) => {
   try {
-    if(!req.url.startsWith('/')||req.url.startsWith('//')) return send(res,400,'Invalid path');
-    const pathname=new URL(req.url,origin).pathname;
-    // SSE: disable per-connection timeouts only for streaming (normal requests keep server timeouts).
+    if (!req.url.startsWith('/') || req.url.startsWith('//')) return send(res, 400, 'Invalid path');
+    const pathname = new URL(req.url, origin).pathname;
+
+    // Health is deliberately available even when the window is expired (CI/watchdog need it),
+    // and it never leaks pid/uptime to non-loopback peers.
+    if (pathname === '/__oc_gateway_health' && req.method === 'GET') {
+      const loop = isLoopback(String(req.socket.remoteAddress || '')) && !forwardingHeaders(req);
+      const state = windowState();
+      const body = loop
+        ? { gateway: true, pid: process.pid, uptime: Math.floor(process.uptime()), expired: state === 'expired', window: state, deadline: publicDeadline(), live: live.size }
+        : { gateway: true, expired: state === 'expired', closed: state !== 'active' };
+      return send(res, 200, JSON.stringify(body), 'application/json');
+    }
+
+    // HARD EXPIRY: every other path is refused once the public window closed, including
+    // requests that carry a valid password or cookie. No external service is involved.
+    const state = windowState();
+    if (state === 'expired') return expiredResponse(res, 'expired');
+
+    // FAIL CLOSED: a missing or corrupt approval marker is not an open window. Anything
+    // that arrived through the tunnel is refused, even with a correct password. Only a
+    // request from this machine without forwarding headers (start/verify/watchdog in
+    // private mode) may proceed without a marker.
+    if (state === 'absent') return expiredResponse(res, 'absent');
+    armExpiry();
+
     if (pathname === '/event' && req.method === 'GET') {
       try { req.socket.setTimeout(0); res.setTimeout(0); } catch { /* ignore */ }
     }
-    if(pathname==='/__oc_gateway_health'&&req.method==='GET') return send(res,200,JSON.stringify({gateway:true,pid:process.pid,uptime:Math.floor(process.uptime())}),'application/json');
-    if(pathname==='/__oc_login'&&req.method==='GET') {
-      if (valid(req)) return send(res,303,'','text/plain',{'Location':'/'});
+    if (pathname === '/__oc_login' && req.method === 'GET') {
+      if (valid(req)) return send(res, 303, '', 'text/plain', { Location: '/' });
       return login(res);
     }
-    if(pathname==='/__oc_login'&&req.method==='POST') {
-      if(req.headers.origin!==origin||!String(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded')) return send(res,403,'Invalid login origin');
-      const ip = clientIp(req);
-      if(rateLimited(ip)) return send(res,429,'Too many attempts','text/plain; charset=utf-8',{'Retry-After':'60'});
-      let data='';for await(const chunk of req){data+=chunk.toString();if(data.length>4096){req.destroy();return;}}
-      const pw=new URLSearchParams(data).get('password')||'';
-      if(!equal(pw,password)){recordFailure(ip);return login(res,403);}
-      const exp=String(Math.floor(Date.now()/1000)+age);
-      return send(res,303,'','text/plain',{'Location':'/','Set-Cookie':`${cookie}=${exp}.${sign(exp)}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict`});
+    if (pathname === '/__oc_login' && req.method === 'POST') {
+      if (req.headers.origin !== origin || !String(req.headers['content-type'] || '').startsWith('application/x-www-form-urlencoded')) return send(res, 403, 'Invalid login origin');
+      const ckey = clientKey(req);
+      let data = '';
+      for await (const chunk of req) { data += chunk.toString(); if (data.length > 4096) { req.destroy(); return; } }
+      const pw = new URLSearchParams(data).get('password') || '';
+      if (!equal(pw, frontPassword)) {
+        const secs = recordFailure(ckey);
+        if (secs) return send(res, 429, 'Too many attempts', 'text/plain; charset=utf-8', { 'Retry-After': String(secs) });
+        return login(res, 403);
+      }
+      clearFailures(ckey);
+      const exp = String(Math.floor(Date.now() / 1000) + age);
+      return send(res, 303, '', 'text/plain', { Location: '/', 'Set-Cookie': `${cookie}=${exp}.${sign(exp)}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict` });
     }
-    // Mobile app: Basic Auth passthrough (no cookie needed)
+    // Mobile app: Basic passthrough, no cookie.
     if (hasBasic(req)) {
-      const ip = clientIp(req);
-      if(rateLimited(ip)) return send(res,429,'Too many attempts','text/plain; charset=utf-8',{'Retry-After':'60','WWW-Authenticate':'Basic realm="OpenCode"'});
+      const ckey = clientKey(req);
       if (!basicValid(req)) {
-        recordFailure(ip);
-        return send(res,401,'Unauthorized','text/plain; charset=utf-8',{'WWW-Authenticate':'Basic realm="OpenCode"'});
+        const secs = recordFailure(ckey);
+        if (secs) return send(res, 429, 'Too many attempts', 'text/plain; charset=utf-8', { 'Retry-After': String(secs), 'WWW-Authenticate': 'Basic realm="OpenCode"' });
+        return send(res, 401, 'Unauthorized', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="OpenCode"' });
       }
-      if(req.headers['sec-fetch-site']==='cross-site') return send(res,403,'Cross-site request refused');
-      // CSRF for Basic in browsers: browsers always send Origin on POST.
-      // Mobile app sends no Origin -> allow. Wrong Origin -> block.
-      if(!['GET','HEAD','OPTIONS'].includes(req.method)) {
+      clearFailures(ckey);
+      if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, 'Cross-site request refused');
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
         const o = req.headers.origin;
-        if (o !== undefined && o !== origin) return send(res,403,'Invalid request origin');
+        if (o !== undefined && o !== origin) return send(res, 403, 'Invalid request origin');
       }
-      return proxy(req,res);
+      return proxy(req, res);
     }
-    if(!valid(req)) {
-      if(req.method==='GET' && String(req.headers.accept||'').includes('text/html')) return login(res);
-      return send(res,401,'Gateway login required');
+    if (!valid(req)) {
+      if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) return login(res);
+      return send(res, 401, 'Gateway login required', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="OpenCode"' });
     }
-    if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==origin) return send(res,403,'Invalid request origin');
-    if(req.headers['sec-fetch-site']==='cross-site') return send(res,403,'Cross-site request refused');
-    proxy(req,res);
-  } catch {if(!res.headersSent)send(res,400,'Request failed');else res.destroy();}
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== origin) return send(res, 403, 'Invalid request origin');
+    if (req.headers['sec-fetch-scheme'] === 'cross-site' || req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, 'Cross-site request refused');
+    proxy(req, res);
+  } catch {
+    if (!res.headersSent) send(res, 400, 'Request failed'); else res.destroy();
+  }
 });
-server.on('upgrade',(req,socket)=>socket.end('HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n'));
-// Normal requests keep timeouts (Slowloris protection). SSE disables per-connection above.
+server.on('upgrade', (req, socket) => socket.end('HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n'));
 server.requestTimeout = 300000;
 server.headersTimeout = 60000;
-server.listen(port,'0.0.0.0');
+server.listen(port, bindHost);
