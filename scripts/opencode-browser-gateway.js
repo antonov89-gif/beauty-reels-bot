@@ -210,7 +210,7 @@ function send(res, status, body, type = 'text/plain; charset=utf-8', extra = {})
 function login(res, status = 200) {
   send(res, status, '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p>Введите пароль шлюза.</p><form method="post" action="/__oc_login"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>',
     'text/html; charset=utf-8',
-    { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
+    { 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
 }
 
 // ---------------------------------------------------------------- live connections

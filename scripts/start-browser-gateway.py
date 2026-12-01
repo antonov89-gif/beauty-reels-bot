@@ -278,6 +278,15 @@ def local_tests(user: bytes, pw: bytes):
     s, h, b = request(4097, "/", headers={"Accept": "text/html"})
     if s != 200 or b"__oc_login" not in b:
         raise ValueError("login page failed")
+    if h.get("referrer-policy", "").lower() != "same-origin":
+        raise ValueError("LOGIN_REFERRER_POLICY_INVALID")
+    # Do not relax the cross-origin gate to fix browser navigation.
+    for invalid_origin in ("null", "https://invalid.example"):
+        status, _, _ = request(4097, "/__oc_login", "POST",
+                               {"Origin": invalid_origin, "Content-Type": "application/x-www-form-urlencoded"},
+                               urlencode({"password": "not-a-real-password"}))
+        if status != 403:
+            raise ValueError("LOGIN_ORIGIN_GUARD_FAILED")
     if request(4097, "/global/health")[0] != 401:
         raise ValueError("unauthenticated API not denied")
     # Client errors must not be able to lock the owner out of the mobile path:
