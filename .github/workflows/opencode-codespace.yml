@@ -147,6 +147,65 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Read-only runtime diagnostics (no model calls)
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/runtime-report"
+          gh codespace ssh -c "$CODESPACE_NAME" -- bash -s > "$RUNNER_TEMP/runtime-report/runtime.json" <<'REMOTE'
+          set -u
+          ENV_FILE="$HOME/.config/opencode-server.env"
+          if [ ! -r "$ENV_FILE" ]; then
+            jq -n '{environment_config:"missing"}'
+            exit 0
+          fi
+          set -a
+          . "$ENV_FILE"
+          set +a
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          version="$(opencode --version 2>/dev/null | head -n1 || echo unavailable)"
+          process_count="$(ps -eo comm= | grep -Eic '^(opencode|free-llm-api|FreeLLMAPI)$' || true)"
+          listener_count="$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Ec ':(4096|3001)$' || true)"
+          watchdog_systemd="$(systemctl --user is-enabled opencode-guardian.service 2>/dev/null || echo unavailable)"
+          watchdog_active="$(systemctl --user is-active opencode-guardian.service 2>/dev/null || echo unavailable)"
+          watchdog_cron="false"
+          crontab -l 2>/dev/null | grep -q 'opencode-guardian.sh' && watchdog_cron="true"
+          noauth="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:4096/global/health 2>/dev/null || true)"
+          auth="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:4096/global/health 2>/dev/null || true)"
+          sse="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -N -K - -o "$TMP/sse" -w '%{http_code}' --max-time 8 http://127.0.0.1:4096/event 2>/dev/null || true)"
+          sse_bytes="$(wc -c < "$TMP/sse" 2>/dev/null || echo 0)"
+          sessions_http="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - -o "$TMP/sessions" -w '%{http_code}' --max-time 8 http://127.0.0.1:4096/session 2>/dev/null || true)"
+          sessions_count="$(jq -r 'if type=="array" then length elif (.data|type)=="array" then (.data|length) else -1 end' "$TMP/sessions" 2>/dev/null || echo -1)"
+          missing_directory="$(jq -r 'if type=="array" then . elif (.data|type)=="array" then .data else [] end | map(select((.directory // "") == "")) | length' "$TMP/sessions" 2>/dev/null || echo -1)"
+          free_llm_health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3001/health 2>/dev/null || true)"
+          gemini_config_refs="$(grep -RilE --include='*.json' --include='*.jsonc' --include='*.yaml' --include='*.yml' 'gemini' "$HOME/.config/opencode" 2>/dev/null | wc -l | tr -d ' ')"
+          memory_files="$(find "${OPENCODE_PROJECT_DIR:-/workspaces/youtube-content-factory}" -maxdepth 5 -type f \( -iname '*memory*' -o -iname '*shared-state*' \) 2>/dev/null | wc -l | tr -d ' ')"
+          jq -n \
+            --arg version "$version" --arg watchdog_systemd "$watchdog_systemd" --arg watchdog_active "$watchdog_active" \
+            --argjson process_count "$process_count" --argjson listener_count "$listener_count" \
+            --argjson watchdog_cron "$watchdog_cron" --arg noauth "$noauth" --arg auth "$auth" \
+            --arg sse "$sse" --argjson sse_bytes "$sse_bytes" --arg sessions_http "$sessions_http" \
+            --argjson sessions_count "$sessions_count" --argjson missing_directory "$missing_directory" \
+            --arg free_llm_health "$free_llm_health" --argjson gemini_config_refs "$gemini_config_refs" \
+            --argjson memory_files "$memory_files" \
+            '{opencode_version:$version,process_count:$process_count,listener_count_4096_or_3001:$listener_count,watchdog:{systemd_enabled:$watchdog_systemd,systemd_active:$watchdog_active,cron_entry:$watchdog_cron},auth:{without_credentials:$noauth,with_basic_auth:$auth},sse:{http:$sse,bytes_received:$sse_bytes},sessions:{http:$sessions_http,count:$sessions_count,records_without_directory:$missing_directory},free_llm_api_health:$free_llm_health,gemini_config_reference_files:$gemini_config_refs,memory_candidate_files:$memory_files,model_requests_made:false}'
+          REMOTE
+          jq -e . "$RUNNER_TEMP/runtime-report/runtime.json" >/dev/null
+          SUMMARY="$(jq -r '"OpenCode \(.opencode_version); auth \(.auth.without_credentials)/\(.auth.with_basic_auth); SSE \(.sse.http), bytes=\(.sse.bytes_received); sessions \(.sessions.http), count=\(.sessions.count); FreeLLMAPI health \(.free_llm_api_health); Gemini config files=\(.gemini_config_reference_files); memory candidates=\(.memory_candidate_files)"' "$RUNNER_TEMP/runtime-report/runtime.json")"
+          echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          SAFE="$(printf '%s' "$SUMMARY" | tr -cd 'A-Za-z0-9 .,:/_=-')"
+          echo "::notice title=OpenCode%20runtime%20snapshot::$SAFE"
+
+      - name: Upload bounded runtime diagnostics
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-runtime-${{ github.run_id }}
+          path: ${{ runner.temp }}/runtime-report/runtime.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Checkout скриптов настройки
         if: ${{ env.ACTION != 'status' }}
         uses: actions/checkout@v4
