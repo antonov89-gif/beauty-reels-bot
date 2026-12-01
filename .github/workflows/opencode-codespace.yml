@@ -267,7 +267,11 @@ jobs:
           REMOTE
           jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
           jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -r '"::notice title=Read-only%20tool%20inventory::binaries=" + ([.binaries[]|"\(.name):\(.path // "missing")"]|join(",")) + "; session_dirs=" + (.session_directory_count|tostring) + "; candidate_roots=" + (.candidate_roots|length|tostring)' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '"::notice title=Read-only%20tool%20versions::" + ([.binaries[]|"\(.name)=\(.path // "missing") [\(.version)]"]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '"::notice title=OpenCode%20session%20workdirs::count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '"::notice title=Factory%20and%20tool%20roots::" + ([.candidate_roots[]|"\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '"::notice title=Lantern%20checkpoint%20and%20skills::" + ([.candidate_assets[]|select(test("lantern|2026-11-30|SKILL.md|factory";"i"))]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '"::notice title=Gemini%20Antigravity%20config%20metadata::" + (.auth_file_metadata|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
 
       - name: Upload bounded tool inventory
         if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
