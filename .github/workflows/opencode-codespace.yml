@@ -76,8 +76,66 @@ jobs:
           echo "Codespace state: $state" >> "$GITHUB_STEP_SUMMARY"
           if [ "$state" != Available ]; then echo "::error::Codespace state is $state, expected Available"; exit 1; fi
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
+          echo "$ports" | jq -e 'type=="array" and all(.[]; (.sourcePort|type)=="number" and (.visibility|type)=="string")' >/dev/null
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
           vis4096="$(echo "$ports" | jq -r '.[] | select(.sourcePort==4096) | .visibility')"
+          if [ "$ACTION" = start ] && [ -z "$vis4096" ]; then
+            echo "Port 4096 absent from tunnel: checking existing local OpenCode."
+            gh codespace ssh -c "$CODESPACE_NAME" -- bash -s <<'REMOTE'
+          set -euo pipefail
+          envfile="$HOME/.config/opencode-server.env"
+          guardian="$HOME/.local/bin/opencode-guardian.sh"
+          test -f "$envfile" || { echo "BLOCKED: saved OpenCode configuration missing"; exit 1; }
+          code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:4096/global/health || true)"
+          if [ "$code" = 000 ]; then
+            test -x "$guardian" || { echo "BLOCKED: existing guardian missing; no install attempted"; exit 1; }
+            # Do not invoke the guardian if any OpenCode server or port listener already exists.
+            python3 - <<'PY'
+          import os, pathlib, socket
+          with socket.socket() as s:
+              s.settimeout(2)
+              if s.connect_ex(("127.0.0.1",4096))==0:
+                  raise SystemExit("BLOCKED: port became occupied")
+          for p in pathlib.Path("/proc").iterdir():
+              if not p.name.isdigit(): continue
+              try:
+                  if p.stat().st_uid!=os.getuid(): continue
+                  a=(p/"cmdline").read_bytes().split(b"\0")
+                  if len(a)>1 and pathlib.Path(os.fsdecode(a[0])).name=="opencode" and a[1]==b"serve":
+                      raise SystemExit("BLOCKED: existing OpenCode server detected; no restart attempted")
+              except (OSError,ValueError): pass
+          PY
+            echo "Starting installed OpenCode using existing guardian and saved configuration."
+            "$guardian" >/dev/null 2>&1 || { echo "BLOCKED: existing guardian failed"; exit 1; }
+          elif [ "$code" != 401 ]; then
+            echo "BLOCKED: local OpenCode unexpected HTTP $code; no restart attempted"; exit 1
+          fi
+          set -a; . "$envfile"; set +a
+          python3 - <<'PY'
+          import os,base64,http.client,json
+          pw=os.environ.get("OPENCODE_SERVER_PASSWORD")
+          if not pw: raise SystemExit("BLOCKED: saved password unavailable")
+          def probe(auth=None):
+              c=http.client.HTTPConnection("127.0.0.1",4096,timeout=8)
+              try:
+                  c.request("GET","/global/health",headers={"Authorization":auth} if auth else {})
+                  r=c.getresponse()
+                  return r.status,r.read(4096)
+              finally: c.close()
+          if probe()[0]!=401: raise SystemExit("BLOCKED: local unauthenticated request not denied")
+          auth="Basic "+base64.b64encode(("opencode:"+pw).encode()).decode()
+          status,body=probe(auth)
+          if status!=200 or json.loads(body).get("healthy") is not True:
+              raise SystemExit("BLOCKED: local authenticated health not confirmed")
+          print("Local OpenCode auth verified: 401/200; no reinstall")
+          PY
+          REMOTE
+            bash scripts/codespace-control.sh port-wait 4096
+            bash scripts/codespace-control.sh port-set 4096 private --require
+            test "$(bash scripts/codespace-control.sh port-status 4096)" = "PRESENT private"
+            vis4096=private
+            echo "OpenCode port 4096 registered and confirmed private." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$vis4096" != "private" ]; then
             echo "::error::Port 4096 (OpenCode) must be private, found '$vis4096'"; exit 1
           fi
