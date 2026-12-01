@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git hash-object scripts/opencode-browser-gateway.js)" = 459744f227c0098add881fd2d9ec65353cae5532
-          test "$(git hash-object scripts/start-browser-gateway.py)" = af28f0a5bb40004fdbc3fd3e5aeacb7393f5a717
+          test "$(git hash-object scripts/start-browser-gateway.py)" = eae0d24711d2a4b0a97f5789eda5f9236fd3af9e
           test "$(git hash-object scripts/ensure-port.sh)" = b4887a0c8feb536ca7978c56079b0ff75ed83057
           python3 -m py_compile scripts/start-browser-gateway.py
           bash -n scripts/ensure-port.sh
@@ -110,7 +110,7 @@ jobs:
           echo "Gateway source checks and upload completed." >> "$GITHUB_STEP_SUMMARY"
           if ! gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN' python3 '$remote/scripts/start-browser-gateway.py'" >"$RUNNER_TEMP/oc-gateway.json"; then
             echo "Gateway launcher failed before registration." >> "$GITHUB_STEP_SUMMARY"
-            jq -c 'select(.status=="BLOCKED") | {status,error_type:(.error_type|if type=="string" and test("^[A-Za-z_][A-Za-z_0-9]{0,60}$") then . else "unknown" end)}' "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+            jq -c 'select(.status=="BLOCKED") | {status,error_type:(.error_type|if type=="string" and test("^[A-Za-z_][A-Za-z_0-9]{0,60}$") then . else "unknown" end),reason:(.reason|if type=="string" and test("^[A-Z_]{3,60}$") then . else "CHECK_FAILED" end)}' "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
             exit 1
           fi
           jq -e '.status=="LOCAL_GATEWAY_PASS" and .proxied_health==200 and .proxied_ui==200 and .unauthenticated_api==401 and .mobile_health==200 and .mobile_session==200 and .mobile_sse==200 and .browser_sse==200 and (.gateway_pid|type)=="number" and (.launcher=="systemd" or .launcher=="setsid")' "$RUNNER_TEMP/oc-gateway.json" >/dev/null
@@ -118,6 +118,7 @@ jobs:
           echo "GATEWAY_PID=$(jq -r .gateway_pid "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
           echo "GATEWAY_DIR=$remote" >> "$GITHUB_ENV"
           echo "GATEWAY_LAUNCHER=$(jq -r .launcher "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
+          echo "GATEWAY_UNIT=$(jq -r .unit "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
           if [ "$(jq -r .launcher "$RUNNER_TEMP/oc-gateway.json")" != "systemd" ]; then
             echo "::warning::Gateway started with the setsid fallback (no systemd --user): persistence across SSH disconnect is at risk; the next step verifies it."
           fi
@@ -166,12 +167,15 @@ jobs:
           set -euo pipefail
           [[ "$GATEWAY_PID" =~ ^[0-9]+$ ]]
           [[ "$GATEWAY_DIR" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" "$GATEWAY_LAUNCHER" <<'PY'
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" "$GATEWAY_LAUNCHER" "$GATEWAY_UNIT" <<'PY'
           import os,pathlib,signal,sys,subprocess
           pid=int(sys.argv[1]); expected=os.fsencode(sys.argv[2])
           p=pathlib.Path("/proc")/str(pid)
           if sys.argv[3]=="systemd":
-              unit="opencode-browser-gateway.service"
+              import re
+              unit=sys.argv[4]
+              assert re.fullmatch(r"opencode-browser-gateway\.[A-Za-z0-9]{8}\.service",unit)
+              assert unit==pathlib.Path(os.fsdecode(expected)).parent.parent.name+".service"
               r=subprocess.run(["systemctl","--user","show","-p","ExecStart","--value",unit],capture_output=True,timeout=10)
               if r.returncode==0 and expected in r.stdout:
                   subprocess.run(["systemctl","--user","stop",unit],check=True,timeout=20)

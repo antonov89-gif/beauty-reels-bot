@@ -277,75 +277,115 @@ def local_tests(user: bytes, pw: bytes):
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--launcher", choices=["auto", "systemd", "setsid"], default="auto",
-                    help="auto: systemd user unit when usable, else detached setsid")
-    args = ap.parse_args()
+def safe_stale_config():
+    """Only recognize our own abandoned unit; never read or print old credentials."""
+    import stat, re
+    unit = HOME / ".config" / "systemd" / "user" / UNIT
+    if not unit.exists() and not SECRETS.exists():
+        return
+    for f in (unit, SECRETS):
+        s = f.lstat()
+        if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != 0o600:
+            raise ValueError("FOREIGN_CONFIG")
+    text = unit.read_text()
+    if ("Description=OpenCode browser/mobile gateway" not in text or
+        f"EnvironmentFile={SECRETS}\n" not in text or
+        not re.search(r"^ExecStart=[^\n]+ /home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}/scripts/opencode-browser-gateway\.js$", text, re.M)):
+        raise ValueError("FOREIGN_UNIT")
+    if unit_state() in ("active","activating","reloading","deactivating"):
+        raise ValueError("UNIT_BUSY")
+    # Leave these original files alone. A new private test uses its own transient unit.
+    print("Recognized inactive configuration; retained unchanged", file=sys.stderr)
 
+
+def main():
+    global UNIT, SECRETS
     user, pw = check_opencode()
     node = shutil.which("node")
-    if not node:
-        raise ValueError("Node missing")
-    env = {
-        "GATEWAY_PORT": "4097",
-        "GATEWAY_ORIGIN": ORIGIN,
-        "OPENCODE_SERVER_USERNAME": user.decode(),
-        "OPENCODE_SERVER_PASSWORD": pw.decode(),
-    }
-
-    launcher = args.launcher
-    if launcher == "auto":
-        launcher = "systemd" if systemd_available() else "setsid"
-
-    # Fresh private test only. Never replace a pre-existing listener or unit.
+    if not node: raise ValueError("NODE_MISSING")
+    auth = "Basic " + base64.b64encode(user+b":"+pw).decode()
+    s, _, body = request(4096,"/global/health",headers={"Authorization":auth})
+    if s!=200 or json.loads(body).get("healthy") is not True:
+        raise ValueError("UPSTREAM_UNHEALTHY")
     with socket.socket() as sock:
         sock.settimeout(1)
-        if sock.connect_ex(("127.0.0.1", 4097)) == 0:
-            raise ValueError("port 4097 occupied; no replacement")
-    if scan_pid() is not None or unit_state() in ("active", "activating", "reloading"):
-        raise ValueError("existing gateway detected; no replacement")
-    if (HOME / ".config" / "systemd" / "user" / UNIT).exists() or SECRETS.exists():
-        raise ValueError("existing gateway configuration; no replacement")
-    reused = False
-    if launcher == "systemd":
-        if not systemd_available():
-            raise ValueError("systemd --user unavailable")
-        launch_systemd(env, node)
-    else:
-        launch_setsid(env, node)
-    if not wait_listen(25.0):
-        stop_gateway()
-        raise ValueError("gateway unavailable")
-
-    pid = unit_pid() if launcher == "systemd" else scan_pid()
-    if not pid or not gateway_healthy(expect_pid=pid):
-        stop_gateway()
-        raise ValueError("gateway pid/health mismatch")
-    if launcher == "systemd" and unit_state() != "active":
-        stop_gateway()
-        raise ValueError("systemd unit not active")
-
+        if sock.connect_ex(("127.0.0.1",4097))==0:
+            raise ValueError("PORT_OCCUPIED")
+    if scan_pid() is not None:
+        raise ValueError("GATEWAY_EXISTS")
+    safe_stale_config()
+    # Dedicated unit and credentials for this invocation, no stale-file replacement.
+    import re
+    tag=ROOT.parent.name
+    if not re.fullmatch(r"opencode-browser-gateway\.[A-Za-z0-9]{8}",tag):
+        raise ValueError("INVALID_RUN_DIRECTORY")
+    UNIT=tag+".service"
+    SECRETS=ROOT/"gateway.env"
+    env={"GATEWAY_PORT":"4097","GATEWAY_ORIGIN":ORIGIN,
+         "OPENCODE_SERVER_USERNAME":user.decode(),"OPENCODE_SERVER_PASSWORD":pw.decode()}
+    launcher="setsid"
+    systemd_result="UNAVAILABLE"
+    child=None
+    unit_created=False
+    def cleanup_unit():
+        nonlocal unit_created
+        if unit_created:
+            r=run([SYSTEMCTL,"--user","stop",UNIT])
+            if r.returncode!=0 or gateway_healthy():
+                raise ValueError("UNIT_STOP_NOT_CONFIRMED")
+            unit_created=False
     try:
-        summary = local_tests(user, pw)
+        if systemd_available():
+            unit_created=True
+            try:
+                launch_systemd(env,node)
+                # A successful command alone is insufficient: require real process/HTTP.
+                if wait_listen(8.0):
+                    pid=unit_pid()
+                    if pid and gateway_healthy(expect_pid=pid):
+                        launcher="systemd"
+                        systemd_result="LISTENING"
+                    else:
+                        systemd_result="PID_NOT_CONFIRMED"
+                else:
+                    systemd_result="NO_LISTENER"
+            except (OSError,ValueError,subprocess.TimeoutExpired):
+                systemd_result="START_FAILED"
+            if launcher!="systemd":
+                cleanup_unit()
+        if launcher=="setsid":
+            # Use the same detached launch pattern as the existing OpenCode guardian.
+            nohup=shutil.which("nohup")
+            if not nohup: raise ValueError("NOHUP_MISSING")
+            if gateway_healthy() or scan_pid() is not None:
+                raise ValueError("PORT_NOT_FREE_AFTER_UNIT")
+            with (ROOT/"gateway.log").open("ab") as log:
+                child=subprocess.Popen([nohup,node,str(ROOT/"opencode-browser-gateway.js")],
+                     env={"HOME":str(HOME),"PATH":os.environ["PATH"],**env},
+                     stdin=subprocess.DEVNULL,stdout=log,stderr=log,
+                     start_new_session=True,cwd=ROOT)
+            pid=child.pid
+            if not wait_listen(12.0) or not gateway_healthy(expect_pid=pid):
+                raise ValueError("DETACHED_LAUNCH_FAILED")
+        summary=local_tests(user,pw)
+        summary.update({"status":"LOCAL_GATEWAY_PASS","gateway_pid":pid,"port":4097,
+                         "launcher":launcher,"unit":UNIT if launcher=="systemd" else "",
+                         "systemd_result":systemd_result})
+        print(json.dumps(summary))
     except BaseException:
-        stop_gateway()
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try: child.wait(timeout=5)
+            except subprocess.TimeoutExpired: child.kill(); child.wait()
+        if unit_created: cleanup_unit()
         raise
-    summary.update({
-        "status": "LOCAL_GATEWAY_PASS",
-        "gateway_pid": pid,
-        "port": 4097,
-        "launcher": launcher,
-        "unit": UNIT if launcher == "systemd" else "",
-        "reused": reused,
-        "origin": ORIGIN,
-    })
-    print(json.dumps(summary))
 
 
-if __name__ == "__main__":
-    try:
-        main()
+if __name__=="__main__":
+    try: main()
     except Exception as e:
-        print(json.dumps({"status": "BLOCKED", "error_type": type(e).__name__}))
+        import re
+        code=str(e)
+        print(json.dumps({"status":"BLOCKED","error_type":type(e).__name__,
+                          "reason":code if re.fullmatch(r"[A-Z_]{3,60}",code) else "CHECK_FAILED"}))
         raise SystemExit(2)
