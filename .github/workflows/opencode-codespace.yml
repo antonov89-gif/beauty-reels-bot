@@ -55,7 +55,61 @@ jobs:
               ts status --json 2>/dev/null | python3 -c 'import json,sys; print("Tunnel backend:",json.load(sys.stdin).get("BackendState","unknown"))' || echo "Tunnel status unavailable"
             else echo "Dedicated tunnel not running"; fi
           }
-          if [ "$MODE" = status ]; then status; exit 0; fi
+          if [ "$MODE" = status ]; then
+            status
+            printf 'Local OpenCode HTTP without password: '
+            curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4096/global/health || true
+            if [ -x "$root/tailscale" ] && [ -S "$socket" ]; then
+              # Do not print raw tailnet records, credentials, or log files.
+              ts status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print("DNS name:",d.get("Self",{}).get("DNSName","unknown")); print("Peer count:",len(d.get("Peer") or {}))' || true
+              ts serve status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin) or {}; print("HTTPS 443 configured:",bool((d.get("TCP") or {}).get("443",{}).get("HTTPS"))); print("Funnel enabled:",any((d.get("AllowFunnel") or {}).values())); print("Root proxy matches OpenCode:",any((v.get("Handlers") or {}).get("/",{}).get("Proxy") in ("http://127.0.0.1:4096","http://localhost:4096") for v in (d.get("Web") or {}).values()))' || true
+              if timeout 12 "$root/tailscale" --socket="$socket" ping --c 1 --timeout=5s 100.108.249.32 >/dev/null 2>&1; then
+                echo "Tailscale ping to iPhone: PASS"
+              else
+                echo "Tailscale ping to iPhone: NOT CONFIRMED"
+              fi
+              # An optional self HTTPS probe through the daemon's userspace dialer.
+              # A failed self probe is inconclusive; it is not a remote iPhone test.
+              python3 - "$root/tailscale" "$socket" <<'PY'
+          import os, select, ssl, subprocess, sys, time
+          binpath, sock = sys.argv[1:]
+          host = "opencode-studio.tailbd0ff4.ts.net"
+          proc = subprocess.Popen([binpath, "--socket="+sock, "nc", host, "443"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+          incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+          tls = ssl.create_default_context().wrap_bio(incoming, outgoing, server_hostname=host)
+          deadline = time.monotonic()+12
+          def exchange():
+              data = outgoing.read()
+              if data:
+                  proc.stdin.write(data); proc.stdin.flush()
+              remaining = deadline-time.monotonic()
+              if remaining <= 0 or not select.select([proc.stdout],[],[],remaining)[0]:
+                  raise TimeoutError()
+              data = os.read(proc.stdout.fileno(),65536)
+              if not data: raise EOFError()
+              incoming.write(data)
+          try:
+              while True:
+                  try: tls.do_handshake(); break
+                  except ssl.SSLWantReadError: exchange()
+              tls.write(("GET /global/health HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n").encode())
+              response=b""
+              while b"\r\n" not in response and len(response)<4096:
+                  try: response+=tls.read(4096)
+                  except ssl.SSLWantReadError: exchange()
+              line=response.split(b"\r\n",1)[0].split()
+              code=line[1].decode("ascii") if len(line)>1 and line[1].isdigit() else "unknown"
+              print("Self HTTPS probe: valid TLS, HTTP "+code)
+          except Exception as exc:
+              print("Self HTTPS probe: NOT CONFIRMED ("+type(exc).__name__+"); client test still required")
+          finally:
+              proc.terminate()
+              try: proc.wait(timeout=2)
+              except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+          PY
+            fi
+            exit 0
+          fi
           if [ "$MODE" = disconnect ]; then
             if [ -x "$root/tailscale" ] && [ -S "$socket" ]; then ts down >"$root/down.log" 2>&1; fi
             echo "Dedicated tunnel disconnected; OpenCode unchanged"; exit 0
