@@ -442,7 +442,7 @@ jobs:
           emit_notice() { title="$1"; expr="$2"; value="$(jq -r "$expr" "$REPORT" | paste -sd ' | ' - | cut -c1-3000)"; echo "::notice title=$title::$value"; }
           emit_notice 'Read-only%20tool%20versions' '.binaries[] | "\(.name)=\(.path // "missing") [\(.version)]"'
           emit_notice 'OpenCode%20session%20workdirs' '"count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))'
-          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[] | select(test("factory_root|freellmapi_root|git_head|status=|recovery_candidate|database|freeapi.db|\.env"))'
+          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[] | select(test("factory_root|freellmapi_root|git_head|status=|recovery_candidate|database|freeapi.db|env"))'
           emit_notice 'FreeLLMAPI%20dependencies%20and%20launch' '.freellmapi_manifests[] | select(test("node_package|server@|server_package|node_scripts|script_dev=|script_test=|workspace=server|npm_dependencies|guard_tests|test_files|node_modules"))'
           emit_notice 'FreeLLMAPI%20paid%20guard%20code' '.proxy_worktree_diff[], .paid_route_gate_lines[]'
           emit_notice 'FreeLLMAPI%20DB%20backups%20and%20config' '.database_audit[], .runtime_data_metadata[], (.server_runtime_config[]|select(startswith("env_file_keys=") or startswith("node_modules_root=")))'
