@@ -16,7 +16,7 @@ concurrency:
 jobs:
   diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
       CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -95,6 +95,82 @@ jobs:
             cat "$RUNNER_TEMP/oc-health.json"
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect web UI response headers without exposing contents
+        if: env.AVAILABLE == 'true'
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - <<'PY' > "$RUNNER_TEMP/oc-web.json"
+          import base64, http.client, json, pathlib
+          def probe(host, port, path, auth=None, secure=False, forwarded=False):
+              conn = None
+              try:
+                  cls = http.client.HTTPSConnection if secure else http.client.HTTPConnection
+                  conn = cls(host, port, timeout=12)
+                  headers = {"Accept":"text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8", "User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1", "Accept-Encoding":"identity"}
+                  if auth: headers["Authorization"] = auth
+                  if forwarded:
+                      headers.update({"Host":public_host,"X-Forwarded-Host":public_host,"X-Forwarded-Proto":"https"})
+                  conn.request("GET",path,headers=headers)
+                  r=conn.getresponse()
+                  body=r.read(65536)
+                  loc=r.getheader("Location","")
+                  from urllib.parse import urlsplit
+                  target=urlsplit(loc)
+                  redirect_kind=("github" if target.hostname and (target.hostname=="github.com" or target.hostname.endswith(".github.com")) else "other_absolute" if target.hostname else "relative") if loc else None
+                  return {"http":r.status,"content_type":r.getheader("Content-Type","").split(";")[0],"content_length":r.getheader("Content-Length"),"attachment": "attachment" in r.getheader("Content-Disposition","").lower(),"sample_bytes":len(body),"looks_html":body.lstrip().lower().startswith((b"<!doctype html",b"<html")),"redirect_kind":redirect_kind,"basic_challenge":"basic" in r.getheader("WWW-Authenticate","").lower()}
+              except Exception as e:
+                  return {"error":type(e).__name__}
+              finally:
+                  if conn: conn.close()
+          public_host="special-halibut-777qqxv64w662xqgv-4096.app.github.dev"
+          candidates=[]
+          for p in pathlib.Path("/proc").iterdir():
+              if not p.name.isdigit(): continue
+              try:
+                  if (p/"comm").read_text().strip()!="opencode": continue
+                  if not any(x in (b"serve",b"web") for x in (p/"cmdline").read_bytes().split(b"\0")): continue
+                  env=dict(x.split(b"=",1) for x in (p/"environ").read_bytes().split(b"\0") if b"=" in x)
+                  pw=env.get(b"OPENCODE_SERVER_PASSWORD") or env.get(b"OPENCODE_PASSWORD")
+                  if pw: candidates.append("Basic "+base64.b64encode(env.get(b"OPENCODE_SERVER_USERNAME",b"opencode")+b":"+pw).decode())
+              except (OSError,ValueError): continue
+          result={"local_root_noauth":probe("127.0.0.1",4096,"/"),"auth_candidates":len(candidates)}
+          if len(candidates)==1:
+              auth=candidates[0]
+              result["local_root_auth"]=probe("127.0.0.1",4096,"/",auth)
+              result["local_root_forwarded_headers"]=probe("127.0.0.1",4096,"/",auth,forwarded=True)
+              result["local_root_cache_bypass"]=probe("127.0.0.1",4096,"/?diagnostic=web",auth)
+          print(json.dumps(result))
+          PY
+          jq -e 'type == "object"' "$RUNNER_TEMP/oc-web.json" >/dev/null
+          {
+            echo 'Web interface response (no bodies or credentials):'
+            echo '~~~json'
+            cat "$RUNNER_TEMP/oc-web.json"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect external private tunnel from runner without credentials
+        if: env.AVAILABLE == 'true'
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import http.client,json
+          from urllib.parse import urlsplit
+          host="special-halibut-777qqxv64w662xqgv-4096.app.github.dev"
+          results={}
+          for path in ("/","/global/health"):
+              c=http.client.HTTPSConnection(host,timeout=12)
+              try:
+                  c.request("GET",path,headers={"Accept":"text/html,application/json","Accept-Encoding":"identity"})
+                  r=c.getresponse()
+                  loc=r.getheader("Location","")
+                  h=urlsplit(loc).hostname
+                  results[path]={"http":r.status,"content_type":r.getheader("Content-Type","").split(";")[0],"content_length":r.getheader("Content-Length"),"attachment":"attachment" in r.getheader("Content-Disposition","").lower(),"redirect_kind":("github" if h and (h=="github.com" or h.endswith(".github.com")) else "other_absolute" if h else "relative") if loc else None,"basic_challenge":"basic" in r.getheader("WWW-Authenticate","").lower()}
+              except Exception as e: results[path]={"error":type(e).__name__}
+              finally: c.close()
+          print("External tunnel (unauthenticated; does not reproduce Safari cookies):")
+          print("~~~json")
+          print(json.dumps(results))
+          print("~~~")
+          PY
       - name: Result
         if: always()
         run: |
