@@ -12,3 +12,11 @@ Candidate scope: abort one inactive SSE connection after 35 seconds without even
 Files are REVIEW ONLY. The helper and its six deterministic Node 22 tests were executed locally (6 pass); the full upstream application was not built or browser-tested. edits.json defines exact old/new text anchors. To review/apply in a disposable original upstream checkout at the pinned commit, verify the original file blob, make a separate copy, apply each anchor once, add the helper at packages/app/src/context/event-stream-recovery.ts, run typechecking and the upstream app tests, then simulate a stalled stream, background/foreground and network changes in real WebKit/iPhone. Never patch the production OpenCode binary or UI assets in place. Do not deploy until end-to-end recovery and absence of duplicate model calls have been verified. No package installs or paid APIs were used.
 
 Run helper regression locally: node --experimental-strip-types --test event-stream-recovery.test.mjs.
+
+## Additional transport verification (2026-12-01)
+
+Actual Node v22.16.0 local test execution: 9/9 passed (six deterministic timer tests, three new real HTTP loopback fixture tests). A silent SSE response was aborted; a new GET connection and explicit fixture snapshot read retrieved changed state; a partial frame did not reset the watchdog; normal heartbeat traffic did not reconnect. Fixture uses 250 ms timeout to accelerate tests, not the production 35 s. No POST requests or model calls. This is not an upstream OpenCode application or WebKit test.
+
+Pinned upstream server-sync.tsx (blob 13a0b74bc6f3a3e1156787e9facc17ba3241d53a) handles global server.connected by refetching bootstrap and queuing active directories, subject to its recent-bootstrap guard. event-reducer.ts also invokes refresh on server.connected. Existing upstream resync is preserved; whether actual session messages catch up after backgrounding still requires a full app test.
+
+Run both suites: node --experimental-strip-types --test *.test.mjs
