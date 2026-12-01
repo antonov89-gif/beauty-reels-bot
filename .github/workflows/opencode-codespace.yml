@@ -248,6 +248,36 @@ jobs:
             [ -d "$d" ] || continue
             find "$d" -maxdepth 3 -type f -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\\n' 2>/dev/null
           done > "$TMP/auth-tree"
+          python3 - "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" >> "$TMP/auth-tree" <<'PY'
+          import sys,json,base64,datetime,pathlib
+          p=pathlib.Path(sys.argv[1])
+          if not p.exists(): print('antigravity_oauth_blob=absent')
+          else:
+              raw=p.read_bytes(); d=None
+              try: d=json.loads(raw)
+              except Exception: pass
+              keys=sorted(d.keys()) if isinstance(d,dict) else []
+              exp=None
+              if isinstance(d,dict): exp=d.get('expires_at') or d.get('expiry') or d.get('expiresAt')
+              if exp is None:
+                  try:
+                      parts=raw.decode().split('.')
+                      if len(parts)>=2:
+                          payload=json.loads(base64.urlsafe_b64decode(parts[1]+'==='))
+                          exp=payload.get('exp')
+                  except Exception: pass
+              try:
+                  if isinstance(exp,str):
+                      dt=datetime.datetime.fromisoformat(exp.replace('Z','+00:00'))
+                      valid=dt.timestamp()>datetime.datetime.now(datetime.timezone.utc).timestamp()
+                      exp=dt.isoformat()
+                  elif isinstance(exp,(int,float)):
+                      valid=exp>datetime.datetime.now(datetime.timezone.utc).timestamp()
+                      exp=datetime.datetime.fromtimestamp(exp,datetime.timezone.utc).isoformat()
+                  else: valid=None
+              except Exception: valid=None
+              print('antigravity_oauth_blob=present|bytes='+str(len(raw))+'|format_keys='+','.join(keys)+'|local_expiry='+str(exp)+'|locally_unexpired='+str(valid))
+          PY
           { timeout 5 gemini --help 2>&1 | head -20 | sed 's/^/gemini_help: /'; timeout 5 agy --help 2>&1 | head -20 | sed 's/^/agy_help: /'; timeout 5 gemini auth --help 2>&1 | head -20 | sed 's/^/gemini_auth_help: /'; timeout 5 agy auth --help 2>&1 | head -20 | sed 's/^/agy_auth_help: /'; } > "$TMP/cli-help" || true
           # Read-only factory/FreeLLMAPI inventory; never print env values or prompt/session content.
           FACTORY=/home/codespace/youtube-factory
@@ -317,7 +347,7 @@ jobs:
           : > "$TMP/lantern-state.ndjson"
           for f in /workspaces/.arena-lantern-film/film-draft-v03/state.json /workspaces/.arena-lantern-film/film-v01/state.json /home/codespace/youtube-factory/state/project_state.json; do
             [ -r "$f" ] || continue
-            jq -c --arg path "$f" '{path:$path,top_keys:(keys|map(tostring)),checkpoint_fields:(with_entries(select(.key|test("^(project|name|title|status|phase|updated_at|last_updated|version|frames|fps|resolution|render_status|current_step|completed|scene_count)$";"i"))))}' "$f" 2>/dev/null >> "$TMP/lantern-state.ndjson" || true
+            jq -c --arg path "$f" '{path:$path,top_keys:(keys|map(tostring)),checkpoint_fields:(with_entries(select(.key|test("^(project|name|title|status|phase|updated_at|last_updated|version|frames|fps|resolution|render_status|current_step|completed|scene_count|topic|reference|E2E_VERIFIED|paid_calls)$";"i")))),stage_statuses:((.stages // {})|to_entries|map({stage:.key,status:(.value.status // .value.state // .value.result // null)}))}' "$f" 2>/dev/null >> "$TMP/lantern-state.ndjson" || true
           done
           jq -s '.' "$TMP/lantern-state.ndjson" > "$TMP/lantern-state.json"
           {
@@ -412,13 +442,14 @@ jobs:
           emit_notice() { title="$1"; expr="$2"; value="$(jq -r "$expr" "$REPORT" | paste -sd ' | ' - | cut -c1-3000)"; echo "::notice title=$title::$value"; }
           emit_notice 'Read-only%20tool%20versions' '.binaries[] | "\(.name)=\(.path // "missing") [\(.version)]"'
           emit_notice 'OpenCode%20session%20workdirs' '"count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))'
-          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[], .candidate_roots[] | if type=="object" then "\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)" else . end'
-          emit_notice 'FreeLLMAPI%20dependencies%20and%20launch' '.freellmapi_manifests[]'
+          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[] | select(test("factory_root|freellmapi_root|git_head|status=|recovery_candidate|database|freeapi.db|\.env"))'
+          emit_notice 'FreeLLMAPI%20dependencies%20and%20launch' '.freellmapi_manifests[] | select(test("node_package|server@|server_package|node_scripts|script_dev=|script_test=|workspace=server|npm_dependencies|guard_tests|test_files|node_modules"))'
           emit_notice 'FreeLLMAPI%20paid%20guard%20code' '.proxy_worktree_diff[], .paid_route_gate_lines[]'
-          emit_notice 'FreeLLMAPI%20config%20DB%20backups' '.server_runtime_config[], .database_audit[], .runtime_data_metadata[]'
+          emit_notice 'FreeLLMAPI%20DB%20backups%20and%20config' '.database_audit[], .runtime_data_metadata[], (.server_runtime_config[]|select(startswith("env_file_keys=") or startswith("node_modules_root=")))'
           emit_notice 'Lantern%20Nov30%20checkpoint' '.lantern_checkpoint_candidates[], (.lantern_checkpoint_state[]|tojson)'
           emit_notice 'Installed%20skill%20paths' '"count=" + (.skill_paths|length|tostring) + " | " + (.skill_paths|join(" | "))'
-          emit_notice 'Gemini%20Antigravity%20auth%20status%20metadata' '.auth_file_metadata[], .auth_tree_metadata[], (.cli_help[]|select(test("auth|Usage|Commands|unknown|Error";"i")))'
+          emit_notice 'Gemini%20Antigravity%20auth%20metadata' '.auth_file_metadata[], .auth_tree_metadata[] | select(test("oauth_blob|antigravity-oauth-token|oauth_creds|settings|antigravity_state"))'
+          emit_notice 'Gemini%20Antigravity%20auth%20commands' '.cli_help[] | select(test("auth|Usage|Commands|unknown|Error";"i"))'
 
       - name: Upload bounded tool inventory
         if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
