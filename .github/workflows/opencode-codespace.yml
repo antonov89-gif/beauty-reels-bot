@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           if [ "$ACTION" = open-public ]; then
             test "$APPROVAL" = I-APPROVE-PUBLIC-4097 || { echo "::error::Explicit owner approval required"; exit 1; }
-            [[ "$PUBLIC_MINUTES" =~ ^[0-9]{1,4}$ ]] && [ "$PUBLIC_MINUTES" -ge 5 ] && [ "$PUBLIC_MINUTES" -le 120 ] || { echo "::error::Initial public test limited to 5-120 minutes"; exit 1; }
+            [[ "$PUBLIC_MINUTES" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$PUBLIC_MINUTES" -ge 5 ] && [ "$PUBLIC_MINUTES" -le 1440 ] || { echo "::error::Public access limited to 5-1440 minutes"; exit 1; }
           fi
           # The secret arrives as an environment variable only: it is never pasted into
           # the shell text of this step and never printed.
