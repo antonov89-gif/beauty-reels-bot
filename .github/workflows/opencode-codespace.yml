@@ -186,9 +186,10 @@ jobs:
           sessions_http="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - -o "$TMP/sessions" -w '%{http_code}' --max-time 8 http://127.0.0.1:4096/session 2>/dev/null || true)"
           sessions_count="$(jq -r 'if type=="array" then length elif (.data|type)=="array" then (.data|length) else -1 end' "$TMP/sessions" 2>/dev/null || echo -1)"
           missing_directory="$(jq -r 'if type=="array" then . elif (.data|type)=="array" then .data else [] end | map(select((.directory // "") == "")) | length' "$TMP/sessions" 2>/dev/null || echo -1)"
-          free_llm_health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3001/health 2>/dev/null || true)"
+          free_llm_ping="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3001/api/ping 2>/dev/null || true)"
+          free_llm_ready="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3001/readyz 2>/dev/null || true)"
           gemini_config_refs="$(grep -RilE --include='*.json' --include='*.jsonc' --include='*.yaml' --include='*.yml' 'gemini' "$HOME/.config/opencode" 2>/dev/null | wc -l | tr -d ' ')"
-          PROJECT_DIR="${OPENCODE_PROJECT_DIR:-/workspaces/youtube-content-factory}"
+          PROJECT_DIR="${OPENCODE_PROJECT_DIR:-/home/codespace/youtube-factory}"
           project_present="false"
           [ -d "$PROJECT_DIR" ] && project_present="true"
           memory_files="$(find "$PROJECT_DIR" -maxdepth 5 -type f \( -iname '*memory*' -o -iname '*shared-state*' \) 2>/dev/null | wc -l | tr -d ' ')"
@@ -200,12 +201,12 @@ jobs:
             --arg noauth "$noauth" --arg auth "$auth" \
             --arg sse "$sse" --argjson sse_bytes "$sse_bytes" --arg sessions_http "$sessions_http" \
             --argjson sessions_count "$sessions_count" --argjson missing_directory "$missing_directory" \
-            --arg free_llm_health "$free_llm_health" --argjson gemini_config_refs "$gemini_config_refs" \
+            --arg free_llm_ping "$free_llm_ping" --arg free_llm_ready "$free_llm_ready" --argjson gemini_config_refs "$gemini_config_refs" \
             --argjson memory_files "$memory_files" --argjson project_present "$project_present" \
-            '{opencode_version:$version,factory_project_present:$project_present,processes:{opencode:$opencode_processes,free_llm_api:$free_llm_processes},listeners:{port_4096:$listeners_4096,port_3001:$listeners_3001},watchdog:{systemd_enabled:$watchdog_systemd,systemd_active:$watchdog_active,cron_entry:$watchdog_cron,bashrc_hook:$watchdog_bashrc},auth:{without_credentials:$noauth,with_basic_auth:$auth},sse:{http:$sse,bytes_received:$sse_bytes},sessions:{http:$sessions_http,count:$sessions_count,records_without_directory:$missing_directory},free_llm_api_health:$free_llm_health,gemini_config_reference_files:$gemini_config_refs,memory_candidate_files:$memory_files,model_requests_made:false}'
+            '{opencode_version:$version,factory_project_present:$project_present,processes:{opencode:$opencode_processes,free_llm_api:$free_llm_processes},listeners:{port_4096:$listeners_4096,port_3001:$listeners_3001},watchdog:{systemd_enabled:$watchdog_systemd,systemd_active:$watchdog_active,cron_entry:$watchdog_cron,bashrc_hook:$watchdog_bashrc},auth:{without_credentials:$noauth,with_basic_auth:$auth},sse:{http:$sse,bytes_received:$sse_bytes},sessions:{http:$sessions_http,count:$sessions_count,records_without_directory:$missing_directory},free_llm_api:{api_ping:$free_llm_ping,readyz:$free_llm_ready},gemini_config_reference_files:$gemini_config_refs,memory_candidate_files:$memory_files,model_requests_made:false}'
           REMOTE
           jq -e . "$RUNNER_TEMP/runtime-report/runtime.json" >/dev/null
-          SUMMARY="$(jq -r '"OpenCode \(.opencode_version); process=\(.processes.opencode)/FreeLLMAPI=\(.processes.free_llm_api); listeners=4096:\(.listeners.port_4096),3001:\(.listeners.port_3001); watchdog=systemd:\(.watchdog.systemd_enabled)/\(.watchdog.systemd_active),cron:\(.watchdog.cron_entry),bashrc:\(.watchdog.bashrc_hook); auth=\(.auth.without_credentials)/\(.auth.with_basic_auth); SSE=\(.sse.http):\(.sse.bytes_received)B; sessions=\(.sessions.http):\(.sessions.count), no-directory=\(.sessions.records_without_directory); FreeLLMAPI health=\(.free_llm_api_health); Gemini config files=\(.gemini_config_reference_files); factory project=\(.factory_project_present), memory candidates=\(.memory_candidate_files)"' "$RUNNER_TEMP/runtime-report/runtime.json")"
+          SUMMARY="$(jq -r '"OpenCode \(.opencode_version); process=\(.processes.opencode)/FreeLLMAPI=\(.processes.free_llm_api); listeners=4096:\(.listeners.port_4096),3001:\(.listeners.port_3001); watchdog=systemd:\(.watchdog.systemd_enabled)/\(.watchdog.systemd_active),cron:\(.watchdog.cron_entry),bashrc:\(.watchdog.bashrc_hook); auth=\(.auth.without_credentials)/\(.auth.with_basic_auth); SSE=\(.sse.http):\(.sse.bytes_received)B; sessions=\(.sessions.http):\(.sessions.count), no-directory=\(.sessions.records_without_directory); FreeLLMAPI ping/readyz=\(.free_llm_api.api_ping)/\(.free_llm_api.readyz); Gemini config files=\(.gemini_config_reference_files); factory project=\(.factory_project_present), memory candidates=\(.memory_candidate_files)"' "$RUNNER_TEMP/runtime-report/runtime.json")"
           echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
           SAFE="$(printf '%s' "$SUMMARY" | tr -cd 'A-Za-z0-9 .,:/_=-')"
           echo "::notice title=OpenCode%20runtime%20snapshot::$SAFE"
