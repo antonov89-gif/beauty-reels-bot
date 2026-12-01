@@ -102,6 +102,51 @@ jobs:
           gh codespace ports -c "$CODESPACE_NAME"
           echo "Статус выведен. Ничего не запускалось и не менялось."
 
+      - name: Создать обезличенный JSON-отчет статуса
+        if: ${{ env.ACTION == 'status' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/codespace-report"
+          REPORT="$RUNNER_TEMP/codespace-report/status.json"
+          MONTH="$(date -u +%Y-%m)"
+          gh api "/user/codespaces/$CODESPACE_NAME" | jq --arg name "$CODESPACE_NAME" --arg month "$MONTH" '
+            {
+              generated_at: (now | todate),
+              codespace: $name,
+              billing_month: $month,
+              state: .state,
+              idle_timeout_minutes: .idle_timeout_minutes,
+              retention_period_minutes: .retention_period_minutes,
+              last_used_at: .last_used_at,
+              created_at: .created_at,
+              machine: (if .machine then {name: .machine.name, vcpus: .machine.vcpus, memory_in_bytes: .machine.memory_in_bytes, storage_in_bytes: .machine.storage_in_bytes} else null end),
+              quota: {available: false, note: "remaining free allowance is not provided by this endpoint"}
+            }' > "$REPORT"
+          gh codespace ports -c "$CODESPACE_NAME" --json port,visibility,protocol \
+            | jq --argjson target "$OPENCODE_PORT" '[.[] | select(.port == $target) | {port, visibility, protocol}]' \
+            > "$RUNNER_TEMP/codespace-report/ports.json"
+          jq --slurpfile ports "$RUNNER_TEMP/codespace-report/ports.json" '. + {ports: $ports[0]}' "$REPORT" > "$REPORT.tmp"
+          mv "$REPORT.tmp" "$REPORT"
+          jq -r '"Codespace: \(.state); machine: \(.machine.name // "unknown"); port 4096: " + (if (.ports|length)==0 then "not registered" else (.ports|map("\(.visibility) (\(.protocol))")|join(", ")) end)' "$REPORT" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "December Codespaces allowance is not exposed by this status API. Check the official billing page: https://github.com/settings/billing"
+            echo "No start/stop or port-visibility changes were made."
+          } >> "$GITHUB_STEP_SUMMARY"
+          STATE="$(jq -r '.state // "unknown" | gsub("[^A-Za-z0-9_-]"; "")' "$REPORT")"
+          MACHINE="$(jq -r '.machine.name // "unknown" | gsub("[^A-Za-z0-9._-]"; "")' "$REPORT")"
+          PORT_VISIBILITY="$(jq -r '[.ports[] | select(.port == 4096) | .visibility][0] // "not-registered" | gsub("[^A-Za-z0-9_-]"; "")' "$REPORT")"
+          echo "::notice title=Codespace%20read-only%20status::state=$STATE; machine=$MACHINE; port4096=$PORT_VISIBILITY"
+
+      - name: Upload обезличенный JSON отчет
+        if: ${{ env.ACTION == 'status' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codespace-status-${{ github.run_id }}
+          path: ${{ runner.temp }}/codespace-report/*.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Checkout скриптов настройки
         if: ${{ env.ACTION != 'status' }}
         uses: actions/checkout@v4
