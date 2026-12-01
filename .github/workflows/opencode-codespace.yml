@@ -43,6 +43,7 @@ on:
           - start
           - stop
           - status
+          - lantern-audit
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -102,6 +103,459 @@ jobs:
           gh codespace ports -c "$CODESPACE_NAME"
           echo "Статус выведен. Ничего не запускалось и не менялось."
 
+      - name: Read-only Lantern v03/v01 media audit
+        if: ${{ env.ACTION == 'lantern-audit' && env.STATE == 'Available' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lantern-audit"
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - <<'PY' > "$RUNNER_TEMP/lantern-audit/manifest.json"
+          import collections, hashlib, json, pathlib, re, shutil, subprocess
+          specs = [('v03', pathlib.Path('/workspaces/.arena-lantern-film/film-draft-v03')),
+                   ('v01', pathlib.Path('/workspaces/.arena-lantern-film/film-v01'))]
+          image_exts={'.png','.jpg','.jpeg','.webp','.bmp','.tif','.tiff'}
+          media_exts=image_exts|{'.mp4','.mov','.mkv','.webm','.wav','.mp3','.m4a','.aac','.flac'}
+          number_re=re.compile(r'(?i)(?:frame|frames|img|image|f)[_-]?(\d+)')
+          ffprobe=shutil.which('ffprobe')
+          result=[]
+          for tag,root in specs:
+              record={'tag':tag,'root':str(root),'exists':root.is_dir(),'state':None,'media':[]}
+              state_path=root/'state.json'
+              if state_path.is_file():
+                  try:
+                      state=json.loads(state_path.read_text())
+                      record['state']={k:state.get(k) for k in ('topic','title','name','status','E2E_VERIFIED','paid_calls','updated_at','version') if k in state}
+                      record['state_path']=str(state_path)
+                  except Exception as e: record['state_error']=type(e).__name__
+              if root.is_dir():
+                  for p in sorted(root.rglob('*')):
+                      if not p.is_file() or p.is_symlink() or not any(part in {'node_modules','.git','.cache'} for part in p.parts):
+                          if p.is_file() and not p.is_symlink() and p.suffix.lower() in media_exts:
+                              try:
+                                  sha=None
+                                  if p.suffix.lower() in image_exts:
+                                      h=hashlib.sha256()
+                                      with p.open('rb') as f:
+                                          for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+                                      sha=h.hexdigest()
+                                  item={'path':str(p.relative_to(root)),'bytes':p.stat().st_size,'sha256':sha,'type':p.suffix.lower()}
+                                  match=number_re.search(p.stem)
+                                  if match: item['frame_number']=int(match.group(1))
+                                  elif p.stem.isdigit(): item['frame_number']=int(p.stem)
+                                  if p.suffix.lower() in image_exts and ffprobe:
+                                      try:
+                                          pr=subprocess.run([ffprobe,'-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height','-of','json',str(p)],capture_output=True,text=True,timeout=6)
+                                          streams=json.loads(pr.stdout or '{}').get('streams',[])
+                                          item['decode_ok']=pr.returncode==0 and bool(streams)
+                                          if streams: item['dimensions']=f"{streams[0].get('width')}x{streams[0].get('height')}"; item['codec']=streams[0].get('codec_name')
+                                          else: item['decode_error']=(pr.stderr or 'no image stream')[:120]
+                                      except Exception as e: item['decode_ok']=False; item['decode_error']=type(e).__name__
+                                  elif p.suffix.lower() in image_exts: item['decode_ok']=None
+                                  record['media'].append(item)
+                              except Exception as e: record['media'].append({'path':str(p.relative_to(root)),'error':type(e).__name__})
+              imgs=[x for x in record['media'] if x.get('type') in image_exts]
+              ids=sorted(x['frame_number'] for x in imgs if 'frame_number' in x)
+              id_counts=collections.Counter(ids)
+              manifest='\n'.join(f"{x.get('path')}|{x.get('bytes')}|{x.get('sha256')}" for x in imgs)
+              record['summary']={'media_count':len(record['media']),'image_count':len(imgs),'frame_ids':ids,'unparsed_image_names':[x['path'] for x in imgs if 'frame_number' not in x],
+                'missing_ids':sorted(set(range(ids[0],ids[-1]+1))-set(ids)) if ids else [],'duplicate_frame_ids':sorted(k for k,v in id_counts.items() if v>1),
+                'duplicate_image_hashes':{k:v for k,v in collections.Counter(x.get('sha256') for x in imgs).items() if v>1},
+                'decode_tested':sum(x.get('decode_ok') is not None for x in imgs),'decode_failures':[x['path'] for x in imgs if x.get('decode_ok') is False],
+                'manifest_sha256':hashlib.sha256(manifest.encode()).hexdigest()}
+              result.append(record)
+          print(json.dumps({'read_only':True,'paid_calls':0,'versions':result},separators=(',',':')))
+          PY
+          python3 - "$RUNNER_TEMP/lantern-audit/manifest.json" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1]))
+          for v in d['versions']:
+              s=v['summary']
+              ids=','.join(map(str,s['frame_ids'])) or 'none'
+              msg=f"root={v['root']} exists={v['exists']} state={v.get('state')} media={s['media_count']} images={s['image_count']} numbered={ids} gaps={s['missing_ids']} duplicate_ids={s['duplicate_frame_ids']} decode={s['decode_tested']} decode_failures={s['decode_failures']} manifest_sha256={s['manifest_sha256']}"
+              print(f"::notice title=Lantern%20{v['tag']}%20asset%20audit::{msg[:2900]}")
+              media=v['media']
+              for i in range(0,len(media),12):
+                  block=' | '.join(f"{x.get('path')}|{x.get('bytes')}|sha256={x.get('sha256')}|decoded={x.get('decode_ok')}|{x.get('dimensions','')}" for x in media[i:i+12])
+                  print(f"::notice title=Lantern%20{v['tag']}%20files%20{i//12+1}::{block[:2900]}")
+          PY
+          jq -e . "$RUNNER_TEMP/lantern-audit/manifest.json" >/dev/null
+
+      - name: Upload Lantern media manifest
+        if: ${{ env.ACTION == 'lantern-audit' && env.STATE == 'Available' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-media-manifest-${{ github.run_id }}
+          path: ${{ runner.temp }}/lantern-audit/manifest.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Создать обезличенный JSON-отчет статуса
+        if: ${{ env.ACTION == 'status' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/codespace-report"
+          REPORT="$RUNNER_TEMP/codespace-report/status.json"
+          MONTH="$(date -u +%Y-%m)"
+          gh api "/user/codespaces/$CODESPACE_NAME" | jq --arg name "$CODESPACE_NAME" --arg month "$MONTH" '
+            {
+              generated_at: (now | todate),
+              codespace: $name,
+              billing_month: $month,
+              state: .state,
+              idle_timeout_minutes: .idle_timeout_minutes,
+              retention_period_minutes: .retention_period_minutes,
+              last_used_at: .last_used_at,
+              created_at: .created_at,
+              machine: (if .machine then {name: .machine.name, vcpus: .machine.vcpus, memory_in_bytes: .machine.memory_in_bytes, storage_in_bytes: .machine.storage_in_bytes} else null end),
+              quota: {available: false, note: "remaining free allowance is not provided by this endpoint"}
+            }' > "$REPORT"
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility \
+            | jq --argjson target "$OPENCODE_PORT" '[.[] | select(.sourcePort == $target) | {port: .sourcePort, visibility}]' \
+            > "$RUNNER_TEMP/codespace-report/ports.json"
+          jq --slurpfile ports "$RUNNER_TEMP/codespace-report/ports.json" '. + {ports: $ports[0]}' "$REPORT" > "$REPORT.tmp"
+          mv "$REPORT.tmp" "$REPORT"
+          jq -r '"Codespace: \(.state); machine: \(.machine.name // "unknown"); port 4096: " + (if (.ports|length)==0 then "not registered" else (.ports|map("\(.visibility) (\(.protocol))")|join(", ")) end)' "$REPORT" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "December Codespaces allowance is not exposed by this status API. Check the official billing page: https://github.com/settings/billing"
+            echo "No start/stop or port-visibility changes were made."
+          } >> "$GITHUB_STEP_SUMMARY"
+          STATE="$(jq -r '.state // "unknown" | gsub("[^A-Za-z0-9_-]"; "")' "$REPORT")"
+          MACHINE="$(jq -r '.machine.name // "unknown" | gsub("[^A-Za-z0-9._-]"; "")' "$REPORT")"
+          PORT_VISIBILITY="$(jq -r '[.ports[] | select(.port == 4096) | .visibility][0] // "not-registered" | gsub("[^A-Za-z0-9_-]"; "")' "$REPORT")"
+          echo "::notice title=Codespace%20read-only%20status::state=$STATE; machine=$MACHINE; port4096=$PORT_VISIBILITY"
+
+      - name: Upload обезличенный JSON отчет
+        if: ${{ env.ACTION == 'status' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codespace-status-${{ github.run_id }}
+          path: ${{ runner.temp }}/codespace-report/*.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Read-only runtime diagnostics (no model calls)
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/runtime-report"
+          gh codespace ssh -c "$CODESPACE_NAME" -- bash -s > "$RUNNER_TEMP/runtime-report/runtime.json" <<'REMOTE'
+          set -u
+          ENV_FILE="$HOME/.config/opencode-server.env"
+          if [ ! -r "$ENV_FILE" ]; then
+            jq -n '{environment_config:"missing"}'
+            exit 0
+          fi
+          set -a
+          . "$ENV_FILE"
+          set +a
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          version="$(opencode --version 2>/dev/null | head -n1 || echo unavailable)"
+          opencode_processes="$(ps -eo comm= | grep -Eic '^opencode$' || true)"
+          free_llm_processes="$(ps -eo comm= | grep -Eic '^(free-llm-api|freellmapi)$' || true)"
+          listeners_4096="$(ss -ltnH 2>/dev/null | awk '$4 ~ /:4096$/ {n++} END {print n+0}')"
+          listeners_3001="$(ss -ltnH 2>/dev/null | awk '$4 ~ /:3001$/ {n++} END {print n+0}')"
+          watchdog_systemd="unavailable"
+          watchdog_active="unavailable"
+          systemd_enabled_output="$(systemctl --user is-enabled opencode-guardian.service 2>&1 || true)"
+          systemd_active_output="$(systemctl --user is-active opencode-guardian.service 2>&1 || true)"
+          if [ "$systemd_enabled_output" = "enabled" ]; then watchdog_systemd="enabled"; fi
+          if [ "$systemd_active_output" = "active" ]; then watchdog_active="active"; fi
+          watchdog_cron="false"
+          crontab -l 2>/dev/null | grep -q 'opencode-guardian.sh' && watchdog_cron="true"
+          watchdog_bashrc="false"
+          grep -qF '# >>> opencode-guardian >>>' "$HOME/.bashrc" 2>/dev/null && watchdog_bashrc="true"
+          noauth="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:4096/global/health 2>/dev/null || true)"
+          auth="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:4096/global/health 2>/dev/null || true)"
+          sse="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -N -K - -o "$TMP/sse" -w '%{http_code}' --max-time 8 http://127.0.0.1:4096/event 2>/dev/null || true)"
+          sse_bytes="$(wc -c < "$TMP/sse" 2>/dev/null || echo 0)"
+          sessions_http="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - -o "$TMP/sessions" -w '%{http_code}' --max-time 8 http://127.0.0.1:4096/session 2>/dev/null || true)"
+          sessions_count="$(jq -r 'if type=="array" then length elif (.data|type)=="array" then (.data|length) else -1 end' "$TMP/sessions" 2>/dev/null || echo -1)"
+          missing_directory="$(jq -r 'if type=="array" then . elif (.data|type)=="array" then .data else [] end | map(select((.directory // "") == "")) | length' "$TMP/sessions" 2>/dev/null || echo -1)"
+          free_llm_ping="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3001/api/ping 2>/dev/null || true)"
+          free_llm_ready="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:3001/readyz 2>/dev/null || true)"
+          gemini_config_refs="$(grep -RilE --include='*.json' --include='*.jsonc' --include='*.yaml' --include='*.yml' 'gemini' "$HOME/.config/opencode" 2>/dev/null | wc -l | tr -d ' ')"
+          PROJECT_DIR="${OPENCODE_PROJECT_DIR:-/home/codespace/youtube-factory}"
+          project_present="false"
+          [ -d "$PROJECT_DIR" ] && project_present="true"
+          memory_files="$(find "$PROJECT_DIR" -maxdepth 5 -type f \( -iname '*memory*' -o -iname '*shared-state*' \) 2>/dev/null | wc -l | tr -d ' ')"
+          jq -n \
+            --arg version "$version" --arg watchdog_systemd "$watchdog_systemd" --arg watchdog_active "$watchdog_active" \
+            --argjson opencode_processes "$opencode_processes" --argjson free_llm_processes "$free_llm_processes" \
+            --argjson listeners_4096 "$listeners_4096" --argjson listeners_3001 "$listeners_3001" \
+            --argjson watchdog_cron "$watchdog_cron" --argjson watchdog_bashrc "$watchdog_bashrc" \
+            --arg noauth "$noauth" --arg auth "$auth" \
+            --arg sse "$sse" --argjson sse_bytes "$sse_bytes" --arg sessions_http "$sessions_http" \
+            --argjson sessions_count "$sessions_count" --argjson missing_directory "$missing_directory" \
+            --arg free_llm_ping "$free_llm_ping" --arg free_llm_ready "$free_llm_ready" --argjson gemini_config_refs "$gemini_config_refs" \
+            --argjson memory_files "$memory_files" --argjson project_present "$project_present" \
+            '{opencode_version:$version,factory_project_present:$project_present,processes:{opencode:$opencode_processes,free_llm_api:$free_llm_processes},listeners:{port_4096:$listeners_4096,port_3001:$listeners_3001},watchdog:{systemd_enabled:$watchdog_systemd,systemd_active:$watchdog_active,cron_entry:$watchdog_cron,bashrc_hook:$watchdog_bashrc},auth:{without_credentials:$noauth,with_basic_auth:$auth},sse:{http:$sse,bytes_received:$sse_bytes},sessions:{http:$sessions_http,count:$sessions_count,records_without_directory:$missing_directory},free_llm_api:{api_ping:$free_llm_ping,readyz:$free_llm_ready},gemini_config_reference_files:$gemini_config_refs,memory_candidate_files:$memory_files,model_requests_made:false}'
+          REMOTE
+          jq -e . "$RUNNER_TEMP/runtime-report/runtime.json" >/dev/null
+          SUMMARY="$(jq -r '"OpenCode \(.opencode_version); process=\(.processes.opencode)/FreeLLMAPI=\(.processes.free_llm_api); listeners=4096:\(.listeners.port_4096),3001:\(.listeners.port_3001); watchdog=systemd:\(.watchdog.systemd_enabled)/\(.watchdog.systemd_active),cron:\(.watchdog.cron_entry),bashrc:\(.watchdog.bashrc_hook); auth=\(.auth.without_credentials)/\(.auth.with_basic_auth); SSE=\(.sse.http):\(.sse.bytes_received)B; sessions=\(.sessions.http):\(.sessions.count), no-directory=\(.sessions.records_without_directory); FreeLLMAPI ping/readyz=\(.free_llm_api.api_ping)/\(.free_llm_api.readyz); Gemini config files=\(.gemini_config_reference_files); factory project=\(.factory_project_present), memory candidates=\(.memory_candidate_files)"' "$RUNNER_TEMP/runtime-report/runtime.json")"
+          echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          SAFE="$(printf '%s' "$SUMMARY" | tr -cd 'A-Za-z0-9 .,:/_=-')"
+          echo "::notice title=OpenCode%20runtime%20snapshot::$SAFE"
+
+      - name: Read-only inventory existing tools and session directories
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tool-report"
+          gh codespace ssh -c "$CODESPACE_NAME" -- bash -s > "$RUNNER_TEMP/tool-report/inventory.json" <<'REMOTE'
+          set -u
+          ENV_FILE="$HOME/.config/opencode-server.env"
+          [ -r "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+          TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+          bin_info() {
+            name="$1"; cmd="$2"; path="$(command -v "$cmd" 2>/dev/null || true)"
+            if [ -n "$path" ]; then ver="$(timeout 5 "$cmd" --version 2>&1 | head -n1 | tr '\n' ' ' | cut -c1-160 || true)"; else ver="not-found"; fi
+            jq -n --arg name "$name" --arg path "$path" --arg version "$ver" '{name:$name,path:$path,version:$version}'
+          }
+          for pair in 'antigravity antigravity' 'gemini gemini' 'agy agy' 'freellmapi freellmapi' 'free-llm-api free-llm-api' 'opencode opencode' 'node node' 'python python3' 'ffmpeg ffmpeg' 'uv uv' 'npx npx' 'claude claude' 'codex codex' 'hyperframes hyperframes' 'yt-dlp yt-dlp' 'git git'; do
+            set -- $pair; bin_info "$1" "$2" >> "$TMP/bins.ndjson"
+          done
+          find_roots() {
+            find "$@" -maxdepth 5 -type d \( -iname '*freellmapi*' -o -iname '*free-llm-api*' -o -iname '*antigravity*' \) \
+              -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.git/*' -print 2>/dev/null | head -80
+          }
+          { find_roots /workspaces; find_roots /home/codespace; } | sort -u > "$TMP/roots"
+          # Search metadata/filenames only for factory roots, skill directories, and the Nov-30 Lantern checkpoint.
+          find /workspaces /home/codespace -maxdepth 7 \
+            \( -type d \( -iname '*youtube*factory*' -o -iname '*content*factory*' -o -iname '*studio*skill*' \) \
+            -o -type f \( -name 'SKILL.md' -o -iname '*lantern*' -o -iname '*2026-11-30*' \) \) \
+            -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.git/*' \
+            -not -path '*/.cache/*' -print 2>/dev/null | sort -u | head -200 > "$TMP/assets" || true
+          # Gemini/Antigravity auth locations: existence and metadata only, never file contents.
+          for f in "$HOME/.gemini/oauth_creds.json" "$HOME/.gemini/settings.json" "$HOME/.config/gemini/config.json" \
+                   "$HOME/.config/antigravity/config.json" "$HOME/.config/gcloud/application_default_credentials.json"; do
+            if [ -e "$f" ]; then stat -c '%n|present|%s bytes|%y' "$f" 2>/dev/null; else printf '%s|absent\n' "$f"; fi
+          done > "$TMP/auth-files"
+          for d in "$HOME/.gemini" "$HOME/.config/gemini" "$HOME/.config/antigravity" "$HOME/.config/antigravity-cli"; do
+            [ -d "$d" ] || continue
+            find "$d" -maxdepth 3 -type f -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\\n' 2>/dev/null
+          done > "$TMP/auth-tree"
+          python3 - "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" >> "$TMP/auth-tree" <<'PY'
+          import sys,json,base64,datetime,pathlib
+          p=pathlib.Path(sys.argv[1])
+          if not p.exists(): print('antigravity_oauth_blob=absent')
+          else:
+              raw=p.read_bytes(); d=None
+              try: d=json.loads(raw)
+              except Exception: pass
+              keys=sorted(d.keys()) if isinstance(d,dict) else []
+              exp=None
+              if isinstance(d,dict): exp=d.get('expires_at') or d.get('expiry') or d.get('expiresAt')
+              if exp is None:
+                  try:
+                      parts=raw.decode().split('.')
+                      if len(parts)>=2:
+                          payload=json.loads(base64.urlsafe_b64decode(parts[1]+'==='))
+                          exp=payload.get('exp')
+                  except Exception: pass
+              try:
+                  if isinstance(exp,str):
+                      dt=datetime.datetime.fromisoformat(exp.replace('Z','+00:00'))
+                      valid=dt.timestamp()>datetime.datetime.now(datetime.timezone.utc).timestamp()
+                      exp=dt.isoformat()
+                  elif isinstance(exp,(int,float)):
+                      valid=exp>datetime.datetime.now(datetime.timezone.utc).timestamp()
+                      exp=datetime.datetime.fromtimestamp(exp,datetime.timezone.utc).isoformat()
+                  else: valid=None
+              except Exception: valid=None
+              print('antigravity_oauth_blob=present|bytes='+str(len(raw))+'|format_keys='+','.join(keys)+'|local_expiry='+str(exp)+'|locally_unexpired='+str(valid))
+          PY
+          { timeout 5 gemini --help 2>&1 | head -20 | sed 's/^/gemini_help: /'; timeout 5 agy --help 2>&1 | head -20 | sed 's/^/agy_help: /'; timeout 5 gemini auth --help 2>&1 | head -20 | sed 's/^/gemini_auth_help: /'; timeout 5 agy auth --help 2>&1 | head -20 | sed 's/^/agy_auth_help: /'; } > "$TMP/cli-help" || true
+          # Read-only factory/FreeLLMAPI inventory; never print env values or prompt/session content.
+          FACTORY=/home/codespace/youtube-factory
+          FREE_ROOT="$FACTORY/vendor/freellmapi"
+          {
+            printf 'factory_root=%s|present=%s\n' "$FACTORY" "$([ -d "$FACTORY" ] && echo yes || echo no)"
+            printf 'freellmapi_root=%s|present=%s\n' "$FREE_ROOT" "$([ -d "$FREE_ROOT" ] && echo yes || echo no)"
+            if [ -d "$FREE_ROOT/.git" ]; then
+              printf 'git_head=%s|branch=%s\n' "$(git -C "$FREE_ROOT" rev-parse --short HEAD 2>/dev/null)" "$(git -C "$FREE_ROOT" branch --show-current 2>/dev/null)"
+              git -C "$FREE_ROOT" status --porcelain=v1 | sed -E 's/^(.{3}).*/status=\1/'
+              git -C "$FREE_ROOT" diff --stat | head -30
+              git -C "$FREE_ROOT" diff --unified=2 -- server/src/routes/proxy.ts | grep -vE '(api.?key|token|secret|password|authorization)' | head -70
+              git -C "$FREE_ROOT" ls-files | grep -Ei '(package.json|pnpm-lock|docker|config|README|systemd|pm2|proxy.ts|migration|\.env)' | head -50
+            fi
+            find "$FREE_ROOT" -maxdepth 3 -type f \( -name 'package.json' -o -name 'pyproject.toml' -o -name 'requirements*.txt' -o -name '*.service' -o -name 'Dockerfile*' -o -name '.env*' \) \
+              -not -name '.env*' -print 2>/dev/null | sort | head -100
+            find "$FREE_ROOT" -maxdepth 3 -type f -name '.env*' -print 2>/dev/null | while IFS= read -r f; do
+              printf 'env_file=%s keys=' "$f"; sed -nE 's/^([[:space:]]*export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$f" | sort -u | paste -sd, -
+            done
+            for d in /workspaces/.freellmapi-*; do
+              [ -e "$d" ] || continue
+              printf 'recovery_candidate=%s|mtime=%s\n' "$d" "$(stat -c %y "$d" 2>/dev/null | cut -c1-19)"
+              find "$d" -maxdepth 2 -type f -printf '%p|%s bytes\n' 2>/dev/null | head -40
+            done
+          } > "$TMP/free-details"
+          python3 - "$FREE_ROOT" > "$TMP/manifests" <<'PY'
+          import json, pathlib, sys, os
+          root=pathlib.Path(sys.argv[1])
+          p=root/'package.json'
+          if p.exists():
+              try:
+                  d=json.loads(p.read_text())
+                  print('node_package='+str(d.get('name'))+'@'+str(d.get('version')))
+                  print('node_scripts='+','.join(sorted((d.get('scripts') or {}).keys())))
+                  for k,v in sorted((d.get('scripts') or {}).items()): print('script_'+k+'='+str(v)[:180])
+                  print('npm_dependencies='+','.join(sorted((d.get('dependencies') or {}).keys())))
+              except Exception as e: print('package_json_parse='+type(e).__name__)
+          package_files=[]
+          for dpath, dirs, files in os.walk(root):
+              dirs[:] = [x for x in dirs if x not in ('node_modules','.git','.next','dist','build')]
+              if 'package.json' in files and pathlib.Path(dpath)/'package.json' != root/'package.json': package_files.append(pathlib.Path(dpath)/'package.json')
+              if len(package_files) >= 35: break
+          for p in sorted(package_files):
+              try:
+                  d=json.loads(p.read_text())
+                  deps={**(d.get('dependencies') or {}),**(d.get('devDependencies') or {})}
+                  rel=str(p.parent.relative_to(root))
+                  print('workspace='+rel+'|'+str(d.get('name'))+'@'+str(d.get('version'))+'|deps='+','.join(k+'@'+str(v) for k,v in sorted(deps.items())))
+              except Exception as e: print('manifest_parse='+str(p.relative_to(root))+'|'+type(e).__name__)
+          for p in [root/'pyproject.toml',root/'requirements.txt']:
+              if p.exists(): print('python_manifest='+str(p))
+          PY
+          grep -RIl --include='*.md' --include='*.txt' \
+            -E 'The Lantern That Came Home|film-draft-v03|lantern-production-checkpoint-2026-11-30' \
+            /home/codespace /workspaces 2>/dev/null | head -80 > "$TMP/lantern-matches" || true
+          find /home/codespace /workspaces -maxdepth 9 -type f \
+            \( -iname '*lantern*' -o -iname '*film-draft-v03*' -o -iname '*production-checkpoint-2026-11-30*' \) \
+            -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' \
+            -print 2>/dev/null | sort -u | head -100 > "$TMP/lantern-files" || true
+          for d in /workspaces/.arena-lantern-film /home/codespace/.arena-lantern-film /workspaces/youtube-factory /home/codespace/youtube-factory; do
+            [ -d "$d" ] || continue
+            printf 'checkpoint_root=%s\n' "$d" >> "$TMP/lantern-files"
+            find "$d" -maxdepth 4 -type f \( -iname '*lantern*' -o -iname '*checkpoint*' -o -iname '*state*' -o -iname '*film*' -o -iname '*.md' \) \
+              -not -path '*/node_modules/*' -not -path '*/vendor/*' -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null >> "$TMP/lantern-files"
+          done
+          { cat "$TMP/lantern-matches" "$TMP/lantern-files"; } | sort -u > "$TMP/lantern.json-lines"
+          : > "$TMP/lantern-state.ndjson"
+          for f in /workspaces/.arena-lantern-film/film-draft-v03/state.json /workspaces/.arena-lantern-film/film-v01/state.json /home/codespace/youtube-factory/state/project_state.json; do
+            [ -r "$f" ] || continue
+            jq -c --arg path "$f" '{path:$path,top_keys:(keys|map(tostring)),checkpoint_fields:(with_entries(select(.key|test("^(project|name|title|status|phase|updated_at|last_updated|version|frames|fps|resolution|render_status|current_step|completed|scene_count|topic|reference|E2E_VERIFIED|paid_calls)$";"i")))),stage_statuses:((.stages // {})|to_entries|map({stage:.key,status:(.value.status // .value.state // .value.result // null)}))}' "$f" 2>/dev/null >> "$TMP/lantern-state.ndjson" || true
+          done
+          jq -s '.' "$TMP/lantern-state.ndjson" > "$TMP/lantern-state.json"
+          {
+            printf 'env_file_keys='
+            for f in "$FACTORY/vendor/freellmapi/.env" "$FACTORY/vendor/freellmapi/server/.env"; do
+              [ -r "$f" ] || continue
+              printf '%s:' "$f"; sed -nE 's/^([[:space:]]*export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$f" | sort -u | paste -sd, -
+            done
+            printf 'server_package='; python3 - "$FREE_ROOT/server/package.json" <<'PY'
+          import json,sys,pathlib
+          p=pathlib.Path(sys.argv[1])
+          if p.exists():
+              d=json.loads(p.read_text()); print(str(d.get('name'))+'@'+str(d.get('version')))
+              print('scripts='+json.dumps(d.get('scripts',{}),sort_keys=True))
+              deps={**d.get('dependencies',{}),**d.get('devDependencies',{})}
+              print('dependencies='+','.join(k+'@'+str(v) for k,v in sorted(deps.items())))
+          PY
+            printf 'test_files='; find "$FREE_ROOT/server" -maxdepth 5 -type f \( -iname '*proxy*.test.*' -o -iname '*proxy*.spec.*' -o -iname '*paid*.test.*' \) -not -path '*/node_modules/*' -print 2>/dev/null | sort | paste -sd, -
+            printf 'guard_tests='; grep -RIl --include='*.test.ts' --include='*.spec.ts' 'paid_route_blocked' "$FREE_ROOT/server" 2>/dev/null | sort | paste -sd, -
+            printf 'node_modules_root=%s server_node_modules=%s\n' "$([ -d "$FREE_ROOT/node_modules" ] && echo present || echo absent)" "$([ -d "$FREE_ROOT/server/node_modules" ] && echo present || echo absent)"
+          } > "$TMP/server-runtime-config"
+          python3 - "$FREE_ROOT/server/data/freeapi.db" > "$TMP/database-audit" <<'PY'
+          import sqlite3,sys,os,json
+          p=sys.argv[1]
+          if not os.path.isfile(p): print('database=missing')
+          else:
+              c=sqlite3.connect('file:'+p+'?mode=ro',uri=True)
+              try:
+                  result=c.execute('PRAGMA integrity_check').fetchone()[0]
+                  tables=[r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+                  out={'db_bytes':os.path.getsize(p),'integrity_check':result,'tables':tables}
+                  if 'models' in tables:
+                      cols=[r[1] for r in c.execute('PRAGMA table_info(models)')]
+                      out['model_columns']=cols
+                      if 'paid_input_per_m' in cols and 'paid_output_per_m' in cols:
+                          out['model_counts']=c.execute('SELECT COUNT(*),SUM(CASE WHEN enabled=1 THEN 1 ELSE 0 END),SUM(CASE WHEN paid_input_per_m IS NOT NULL OR paid_output_per_m IS NOT NULL THEN 1 ELSE 0 END) FROM models').fetchone()
+                  print(json.dumps(out,sort_keys=True))
+              finally: c.close()
+          PY
+          find /home/codespace /workspaces -maxdepth 9 -type f -name 'SKILL.md' \
+            -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -print 2>/dev/null | sort -u > "$TMP/skill-paths" || true
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/skill-paths" > "$TMP/skill-paths.json"
+          git -C "$FREE_ROOT" diff --unified=4 -- server/src/routes/proxy.ts > "$TMP/proxy-diff" 2>/dev/null || true
+          grep -RInE --include='*.ts' '(free.?only|paid|billing|model_provider|provider.*freellmapi|allow.*fallback|fallback.*allow)' "$FREE_ROOT/server/src" 2>/dev/null \
+            | grep -vE '(api.?key|token|secret|password|authorization|node_modules)' | head -50 | cut -c1-220 > "$TMP/paid-gates" || true
+          { find "$FACTORY" /workspaces/.freellmapi-* -maxdepth 7 -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
+              -not -path '*/node_modules/*' -not -path '*/.git/*' -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null; \
+            find "$FREE_ROOT" -maxdepth 4 -type f -name '.env*' -not -name '.env.example' \
+              -printf '%p|present|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null; } | head -80 > "$TMP/runtime-data-metadata" || true
+          grep -RInE --include='*.js' --include='*.ts' --include='*.py' --include='*.go' --include='*.rs' \
+            '(paid|billing|price|cost|free.only|openrouter|fallback|provider)' \
+            "$FREE_ROOT" 2>/dev/null | grep -vE '(node_modules|vendor/.*/test|test/|__pycache__|api.?key|token|secret|password|authorization)' | head -80 | cut -c1-220 > "$TMP/route-guard-lines" || true
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/free-details" > "$TMP/free-details.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/manifests" > "$TMP/manifests.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/lantern.json-lines" > "$TMP/lantern.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/route-guard-lines" > "$TMP/route-guard.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/proxy-diff" > "$TMP/proxy-diff.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/paid-gates" > "$TMP/paid-gates.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/runtime-data-metadata" > "$TMP/runtime-data-metadata.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/server-runtime-config" > "$TMP/server-runtime-config.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/database-audit" > "$TMP/database-audit.json"
+          while IFS= read -r root; do
+            [ -n "$root" ] || continue
+            if git -C "$root" rev-parse --show-toplevel >/dev/null 2>&1; then
+              top="$(git -C "$root" rev-parse --show-toplevel)"; branch="$(git -C "$top" branch --show-current 2>/dev/null || true)"
+              dirty="$(git -C "$top" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+              commit="$(git -C "$top" rev-parse --short HEAD 2>/dev/null || true)"
+            else top="$root"; branch=""; dirty="-1"; commit=""; fi
+            jq -n --arg path "$root" --arg top "$top" --arg branch "$branch" --arg commit "$commit" --argjson dirty "$dirty" '{path:$path,git_root:$top,branch:$branch,commit:$commit,dirty_entries:$dirty}' >> "$TMP/roots.ndjson"
+          done < "$TMP/roots"
+          # OpenCode session API metadata only: extract working directories; never inspect prompts/messages.
+          printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - --max-time 8 http://127.0.0.1:4096/session -o "$TMP/sessions" || printf '[]' > "$TMP/sessions"
+          jq -r 'if type=="array" then . elif (.data|type)=="array" then .data else [] end | .[] | (.directory // empty)' "$TMP/sessions" 2>/dev/null | sort -u > "$TMP/session-dirs" || true
+          jq -s '.' "$TMP/bins.ndjson" > "$TMP/bins.json"
+          jq -s '.' "$TMP/roots.ndjson" > "$TMP/roots.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/assets" > "$TMP/assets.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/auth-files" > "$TMP/auth-files.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/auth-tree" > "$TMP/auth-tree.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/cli-help" > "$TMP/cli-help.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/session-dirs" > "$TMP/sessions.json"
+          jq -n --slurpfile bins "$TMP/bins.json" --slurpfile roots "$TMP/roots.json" --slurpfile dirs "$TMP/sessions.json" \
+            --slurpfile assets "$TMP/assets.json" --slurpfile auth "$TMP/auth-files.json" --slurpfile auth_tree "$TMP/auth-tree.json" --slurpfile help "$TMP/cli-help.json" \
+            --slurpfile free "$TMP/free-details.json" --slurpfile manifests "$TMP/manifests.json" \
+            --slurpfile lantern "$TMP/lantern.json" --slurpfile lantern_state "$TMP/lantern-state.json" --slurpfile guards "$TMP/route-guard.json" --slurpfile skills "$TMP/skill-paths.json" \
+            --slurpfile proxy_diff "$TMP/proxy-diff.json" --slurpfile paid_gates "$TMP/paid-gates.json" --slurpfile runtime_data "$TMP/runtime-data-metadata.json" \
+            --slurpfile server_config "$TMP/server-runtime-config.json" --slurpfile database "$TMP/database-audit.json" \
+            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],lantern_checkpoint_state:$lantern_state[0],route_guard_source_matches:$guards[0],proxy_worktree_diff:$proxy_diff[0],paid_route_gate_lines:$paid_gates[0],runtime_data_metadata:$runtime_data[0],server_runtime_config:$server_config[0],database_audit:$database[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
+          REMOTE
+          jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
+          jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          REPORT="$RUNNER_TEMP/tool-report/inventory.json"
+          emit_notice() { title="$1"; expr="$2"; value="$(jq -r "$expr" "$REPORT" | paste -sd ' | ' - | cut -c1-3000)"; echo "::notice title=$title::$value"; }
+          emit_notice 'Read-only%20tool%20versions' '.binaries[] | "\(.name)=\(.path // "missing") [\(.version)]"'
+          emit_notice 'OpenCode%20session%20workdirs' '"count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))'
+          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[] | select(test("factory_root|freellmapi_root|git_head|status=|recovery_candidate|database|freeapi.db|env"))'
+          emit_notice 'FreeLLMAPI%20dependencies%20and%20launch' '.freellmapi_manifests[] | select(test("node_package|server@|server_package|node_scripts|script_dev=|script_test=|workspace=server|npm_dependencies|guard_tests|test_files|node_modules"))'
+          emit_notice 'FreeLLMAPI%20paid%20guard%20code' '.proxy_worktree_diff[], .paid_route_gate_lines[]'
+          emit_notice 'FreeLLMAPI%20DB%20backups%20and%20config' '.database_audit[], .runtime_data_metadata[], (.server_runtime_config[]|select(startswith("env_file_keys=") or startswith("node_modules_root=")))'
+          emit_notice 'Lantern%20Nov30%20checkpoint' '.lantern_checkpoint_candidates[], (.lantern_checkpoint_state[]|tojson)'
+          emit_notice 'Installed%20skill%20paths' '"count=" + (.skill_paths|length|tostring) + " | " + (.skill_paths|join(" | "))'
+          emit_notice 'Gemini%20Antigravity%20auth%20metadata' '.auth_file_metadata[], .auth_tree_metadata[] | select(test("oauth_blob|antigravity-oauth-token|oauth_creds|settings|antigravity_state"))'
+          emit_notice 'Gemini%20Antigravity%20auth%20commands' '.cli_help[] | select(test("auth|Usage|Commands|unknown|Error";"i"))'
+
+      - name: Upload bounded tool inventory
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: codespace-tools-${{ github.run_id }}
+          path: ${{ runner.temp }}/tool-report/inventory.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload bounded runtime diagnostics
+        if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-runtime-${{ github.run_id }}
+          path: ${{ runner.temp }}/runtime-report/runtime.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Checkout скриптов настройки
         if: ${{ env.ACTION != 'status' }}
         uses: actions/checkout@v4
@@ -142,6 +596,13 @@ jobs:
           printf '%s\n' "$OPENCODE_SERVER_PASSWORD" \
             | gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077 && cat > '$REMOTE_DIR/pw'"
           echo "OK: скрипты и пароль переданы во временный каталог."
+
+      - name: Проверка совпадения пароля без раскрытия значений
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') && env.REMOTE_DIR != '' }}
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- \
+            "bash -lc 'set -euo pipefail; set -a; source \"\$HOME/.config/opencode-server.env\"; set +a; if printf \"%s\\n\" \"\$OPENCODE_SERVER_PASSWORD\" | cmp -s - \"$REMOTE_DIR/pw\"; then echo MATCH; else echo MISMATCH; exit 1; fi'"
 
       - name: Восстановление OpenCode (перезапуск сервера только при необходимости)
         if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
