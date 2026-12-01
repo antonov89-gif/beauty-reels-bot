@@ -286,13 +286,19 @@ jobs:
           for p in [root/'pyproject.toml',root/'requirements.txt']:
               if p.exists(): print('python_manifest='+str(p))
           PY
-          grep -RIl --include='*.md' --include='*.txt' --include='*.json' --include='*.yaml' --include='*.yml' \
+          grep -RIl --include='*.md' --include='*.txt' \
             -E 'The Lantern That Came Home|film-draft-v03|lantern-production-checkpoint-2026-11-30' \
             /home/codespace /workspaces 2>/dev/null | head -80 > "$TMP/lantern-matches" || true
           find /home/codespace /workspaces -maxdepth 9 -type f \
             \( -iname '*lantern*' -o -iname '*film-draft-v03*' -o -iname '*production-checkpoint-2026-11-30*' \) \
             -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' \
             -print 2>/dev/null | sort -u | head -100 > "$TMP/lantern-files" || true
+          for d in /workspaces/.arena-lantern-film /home/codespace/.arena-lantern-film /workspaces/youtube-factory /home/codespace/youtube-factory; do
+            [ -d "$d" ] || continue
+            printf 'checkpoint_root=%s\n' "$d" >> "$TMP/lantern-files"
+            find "$d" -maxdepth 4 -type f \( -iname '*lantern*' -o -iname '*checkpoint*' -o -iname '*state*' -o -iname '*film*' -o -iname '*.md' \) \
+              -not -path '*/node_modules/*' -not -path '*/vendor/*' -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\n' 2>/dev/null >> "$TMP/lantern-files"
+          done
           { cat "$TMP/lantern-matches" "$TMP/lantern-files"; } | sort -u > "$TMP/lantern.json-lines"
           find /home/codespace /workspaces -maxdepth 9 -type f -name 'SKILL.md' \
             -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -print 2>/dev/null | sort -u > "$TMP/skill-paths" || true
