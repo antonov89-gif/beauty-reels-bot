@@ -8,12 +8,17 @@
 //  - Basic CSRF: browser POST with wrong Origin -> 403; mobile POST without Origin allowed
 //  - Proxied responses get nosniff/referrer-policy/x-accel-buffering (were missing)
 //  - GET /__oc_login with valid cookie redirects to / (UX)
+//  - SSE keep-alive comment every 20s of silence (mobile app connection survives idle)
+//  - /__oc_gateway_health reports pid/uptime (lets CI prove the process survived SSH)
 const http = require('node:http');
 const crypto = require('node:crypto');
 const password = process.env.OPENCODE_SERVER_PASSWORD;
 const username = process.env.OPENCODE_SERVER_USERNAME || 'opencode';
 const origin = process.env.GATEWAY_ORIGIN;
 const port = Number(process.env.GATEWAY_PORT || 4097);
+const upstreamPort = Number(process.env.OPENCODE_PORT || 4096);
+const upstreamHost = `127.0.0.1:${upstreamPort}`;
+const upstreamOrigin = `http://${upstreamHost}`;
 if (!password || !origin || new URL(origin).protocol !== 'https:') throw Error('Missing gateway configuration');
 const basic = 'Basic ' + Buffer.from(username+':'+password).toString('base64');
 const expectedCred = username+':'+password;
@@ -23,6 +28,7 @@ const equal = (a,b) => crypto.timingSafeEqual(hash(a),hash(b));
 const sign = s => crypto.createHmac('sha256',key).update(s).digest('hex');
 const cookie = '__Host-oc_browser';
 const age = 8*3600;
+const keepaliveMs = Number(process.env.GATEWAY_SSE_KEEPALIVE_MS || 20000);
 const failedByIp = new Map();
 let failedGlobal = [];
 function isLoopback(addr) {
@@ -100,12 +106,12 @@ function proxy(req,res) {
   const headers={};
   const connectionTokens=(req.headers.connection||'').toLowerCase().split(',').map(s=>s.trim());
   for(const [k,v] of Object.entries(req.headers)) if(!hop.has(k)&&!connectionTokens.includes(k)&&!k.startsWith('x-forwarded-')&&!k.startsWith('x-github-')) headers[k]=v;
-  headers.host='127.0.0.1:4096'; headers.authorization=basic;
-  if(headers.origin) headers.origin='http://127.0.0.1:4096';
+  headers.host=upstreamHost; headers.authorization=basic;
+  if(headers.origin) headers.origin=upstreamOrigin;
   // SSE (/event) is long-lived: no upstream timeout. Normal requests: 30s.
   let isSSE = false;
   try { isSSE = new URL(req.url, origin).pathname === '/event' && req.method === 'GET'; } catch { isSSE = false; }
-  const up=http.request({hostname:'127.0.0.1',port:4096,path:req.url,method:req.method,headers},r=>{
+  const up=http.request({hostname:'127.0.0.1',port:upstreamPort,path:req.url,method:req.method,headers},r=>{
     const h={...r.headers};
     for(const k of ['connection','keep-alive','transfer-encoding','upgrade','set-cookie','www-authenticate','proxy-authenticate',...(h.connection||'').split(',').map(x=>x.trim().toLowerCase())]) delete h[k];
     h['cache-control']='no-store';
@@ -113,8 +119,28 @@ function proxy(req,res) {
     h['referrer-policy']='no-referrer';
     h['x-accel-buffering']='no';
     if (r.statusCode===401) {r.resume();send(res,502,'OpenCode upstream authorization failed');return;}
-    if(h.location && h.location.startsWith('http://127.0.0.1:4096/')) h.location=h.location.slice('http://127.0.0.1:4096'.length);
-    res.writeHead(r.statusCode,h);r.pipe(res);r.on('error',()=>res.destroy());
+    if(h.location && h.location.startsWith(upstreamOrigin+'/')) h.location=h.location.slice(upstreamOrigin.length);
+    res.writeHead(r.statusCode,h);
+    // Flush SSE headers immediately: an idle upstream must not delay the 200 to the client.
+    if (isSSE && r.statusCode === 200 && typeof res.flushHeaders === 'function') { try { res.flushHeaders(); } catch { /* ignore */ } }
+    r.pipe(res);
+    // SSE keep-alive: OpenCode stays silent while idle; GitHub proxy and iOS drop
+    // idle connections. Inject a spec-valid comment line after 20s of silence so the
+    // mobile app keeps its event stream. Clients ignore ": ..." comments.
+    if (isSSE && r.statusCode === 200) {
+      let idle = Date.now();
+      const beat = setInterval(() => {
+        if (res.writableEnded || res.destroyed) { clearInterval(beat); return; }
+        if (Date.now() - idle >= keepaliveMs) {
+          try { res.write(': oc-keepalive\n\n'); idle = Date.now(); } catch { clearInterval(beat); }
+        }
+      }, Math.min(5000, keepaliveMs));
+      if (beat.unref) beat.unref();
+      r.on('data', () => { idle = Date.now(); });
+      const stop = () => clearInterval(beat);
+      r.on('end', stop); r.on('error', stop); res.on('close', stop);
+    }
+    r.on('error',()=>res.destroy());
   });
   if (!isSSE) up.setTimeout(30000, () => up.destroy(new Error('upstream timeout')));
   up.on('error',()=>{if(!res.headersSent)send(res,502,'OpenCode unavailable');else res.destroy();});
@@ -128,7 +154,7 @@ const server=http.createServer(async(req,res)=>{
     if (pathname === '/event' && req.method === 'GET') {
       try { req.socket.setTimeout(0); res.setTimeout(0); } catch { /* ignore */ }
     }
-    if(pathname==='/__oc_gateway_health'&&req.method==='GET') return send(res,200,'{"gateway":true}','application/json');
+    if(pathname==='/__oc_gateway_health'&&req.method==='GET') return send(res,200,JSON.stringify({gateway:true,pid:process.pid,uptime:Math.floor(process.uptime())}),'application/json');
     if(pathname==='/__oc_login'&&req.method==='GET') {
       if (valid(req)) return send(res,303,'','text/plain',{'Location':'/'});
       return login(res);

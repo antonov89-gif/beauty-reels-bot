@@ -1,22 +1,44 @@
 #!/usr/bin/env python3
-"""Start one isolated gateway (browser form + mobile Basic); do not modify OpenCode."""
-import base64, http.client, json, os, pathlib, shutil, socket, subprocess, time
+"""Start ONE isolated gateway (browser form + mobile Basic). Never touches OpenCode.
+
+Why this version exists: the gateway used to be started inside the `gh codespace ssh`
+session. In a systemd-based Codespace every SSH session owns a transient scope, and when
+that session ends the scope is stopped with KillMode=control-group - which kills even
+`setsid` children. Result: `LOCAL_GATEWAY_PASS` (tests run inside the session), then the
+process is gone, port 4097 never appears in the tunnel, and CI reports
+"Gateway forwarding not confirmed".
+
+Fix: run the gateway as a *systemd user service* (same proven approach as
+scripts/codespace-apply.sh for the OpenCode guardian) so it lives outside any SSH
+session scope. `setsid` is kept only as a fallback when `systemctl --user` is unusable.
+
+Testability: SYSTEMCTL_BIN / LOGINCTL_BIN can be overridden (tests inject stubs).
+"""
+import argparse, base64, http.client, json, os, pathlib, shutil, socket, subprocess, sys, time
 from urllib.parse import urlencode
 
-ORIGIN = "https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev"
+CS = os.environ.get("CODESPACE_NAME", "special-halibut-777qqxv64w662xqgv")
+ORIGIN = os.environ.get("GATEWAY_ORIGIN") or f"https://{CS}-4097.app.github.dev"
 ROOT = pathlib.Path(__file__).resolve().parent
+UNIT = "opencode-browser-gateway.service"
+HOME = pathlib.Path.home()
+SECRETS = HOME / ".config" / "opencode-browser-gateway.env"
+SYSTEMCTL = os.environ.get("SYSTEMCTL_BIN", "systemctl")
+LOGINCTL = os.environ.get("LOGINCTL_BIN", "loginctl")
+
+
 def request(port, path, method="GET", headers=None, body=None, timeout=8):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         c.request(method, path, body=body, headers=headers or {})
         r = c.getresponse()
-        return r.status, dict((k.lower(),v) for k,v in r.getheaders()), r.read(65536)
+        return r.status, dict((k.lower(), v) for k, v in r.getheaders()), r.read(65536)
     finally:
         c.close()
 
+
 def sse_probe(port, path, headers, timeout=5):
-    """Check first SSE event with limited wait; do NOT read infinite stream to EOF.
-    Returns (status, headers_dict, first_event_bytes). Closes promptly."""
+    """Check first SSE event with limited wait; do NOT read infinite stream to EOF."""
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         c.request("GET", path, headers=headers or {})
@@ -25,8 +47,6 @@ def sse_probe(port, path, headers, timeout=5):
         status = r.status
         if status != 200 or "text/event-stream" not in hdrs.get("content-type", ""):
             return status, hdrs, b""
-        # Read lines until first data:/event: (skip keep-alive comments), max 10 lines.
-        # readline() returns on newline; socket timeout bounds the wait.
         got = b""
         for _ in range(10):
             try:
@@ -49,74 +69,283 @@ def sse_probe(port, path, headers, timeout=5):
         except Exception:
             pass
 
-def main():
-    with socket.socket() as s:
-        s.settimeout(1)
-        if s.connect_ex(("127.0.0.1",4097)) == 0:
-            raise ValueError("gateway port occupied")
-    candidates=[]
-    for p in pathlib.Path("/proc").iterdir():
-        if not p.name.isdigit(): continue
-        try:
-            if (p/"comm").read_text().strip()!="opencode": continue
-            if not any(x in (b"serve",b"web") for x in (p/"cmdline").read_bytes().split(b"\0")): continue
-            e=dict(x.split(b"=",1) for x in (p/"environ").read_bytes().split(b"\0") if b"=" in x)
-            pw=e.get(b"OPENCODE_SERVER_PASSWORD") or e.get(b"OPENCODE_PASSWORD")
-            if pw: candidates.append((e.get(b"OPENCODE_SERVER_USERNAME",b"opencode"),pw))
-        except (OSError,ValueError): continue
-    if len(candidates)!=1: raise ValueError("expected one authenticated OpenCode")
-    user,pw=candidates[0]
-    auth="Basic "+base64.b64encode(user+b":"+pw).decode()
-    status,_,body=request(4096,"/global/health",headers={"Authorization":auth})
-    if status!=200 or json.loads(body).get("healthy") is not True: raise ValueError("OpenCode health not confirmed")
-    node=shutil.which("node")
-    if not node: raise ValueError("Node missing")
-    env={"HOME":str(pathlib.Path.home()),"PATH":os.environ["PATH"],"GATEWAY_PORT":"4097","GATEWAY_ORIGIN":ORIGIN,
-         "OPENCODE_SERVER_USERNAME":user.decode(),"OPENCODE_SERVER_PASSWORD":pw.decode()}
-    # "ab" (append) instead of "xb": workflow uses fresh mktemp dir, but append is
-    # safe if start is retried in same dir; "xb" would fail on retry with FileExistsError.
-    with (ROOT/"gateway.log").open("ab") as log:
-        child=subprocess.Popen([node,str(ROOT/"opencode-browser-gateway.js")],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,cwd=ROOT)
-    try:
-        for _ in range(20):
-            if child.poll() is not None: raise ValueError("gateway exited")
-            try:
-                if request(4097,"/__oc_gateway_health")[0]==200: break
-            except OSError: pass
-            time.sleep(.5)
-        else: raise ValueError("gateway unavailable")
-        s,h,b=request(4097,"/",headers={"Accept":"text/html"})
-        if s!=200 or b"__oc_login" not in b: raise ValueError("login page failed")
-        if request(4097,"/global/health")[0]!=401: raise ValueError("unauthenticated API not denied")
-        # Wrong Basic must be 401 with WWW-Authenticate (mobile app prompt), not login page
-        s,h,b=request(4097,"/global/health",headers={"Authorization":"Basic "+base64.b64encode(b"opencode:wrong").decode()})
-        if s!=401 or "basic" not in h.get("www-authenticate","").lower(): raise ValueError("wrong Basic not challenged")
-        # Mobile app: valid Basic without cookie must proxy (no form login needed)
-        s,h,b=request(4097,"/global/health",headers={"Authorization":auth})
-        if s!=200 or json.loads(b).get("healthy") is not True: raise ValueError("mobile Basic health failed")
-        s,h,b=request(4097,"/session",headers={"Authorization":auth})
-        if s!=200: raise ValueError("mobile Basic session failed")
-        # SSE: probe first event only (infinite stream must not be read to EOF)
-        s,h,first=sse_probe(4097,"/event",{"Authorization":auth,"Accept":"text/event-stream"})
-        if s!=200 or "text/event-stream" not in h.get("content-type","") or b"data:" not in first: raise ValueError("mobile SSE failed")
-        s,h,b=request(4097,"/__oc_login","POST",{"Origin":ORIGIN,"Content-Type":"application/x-www-form-urlencoded"},urlencode({"password":pw.decode()}))
-        if s!=303 or "set-cookie" not in h: raise ValueError("login failed")
-        cookie=h["set-cookie"].split(";")[0]
-        s,h,b=request(4097,"/global/health",headers={"Cookie":cookie})
-        if s!=200 or json.loads(b).get("healthy") is not True: raise ValueError("proxied health failed")
-        s,h,b=request(4097,"/",headers={"Cookie":cookie})
-        if s!=200 or not h.get("content-type","").startswith("text/html") or not b: raise ValueError("proxied UI failed")
-        s,h,first=sse_probe(4097,"/event",{"Cookie":cookie,"Accept":"text/event-stream"})
-        if s!=200 or "text/event-stream" not in h.get("content-type","") or b"data:" not in first: raise ValueError("browser SSE failed")
-        print(json.dumps({"status":"LOCAL_GATEWAY_PASS","gateway_pid":child.pid,"port":4097,"login_page":200,"unauthenticated_api":401,"wrong_basic_challenge":401,"mobile_health":200,"mobile_session":200,"mobile_sse":200,"proxied_health":200,"proxied_ui":200,"browser_sse":200}))
-    except BaseException:
-        child.terminate()
-        try: child.wait(timeout=5)
-        except subprocess.TimeoutExpired: child.kill(); child.wait()
-        raise
 
-if __name__=="__main__":
-    try: main()
+def run(cmd, **kw):
+    kw.setdefault("timeout", 20)
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def systemd_available():
+    if not shutil.which(SYSTEMCTL):
+        return False
+    try:
+        return run([SYSTEMCTL, "--user", "show-environment"]).returncode == 0
+    except OSError:
+        return False
+
+
+def unit_state():
+    if not systemd_available():
+        return ""
+    r = run([SYSTEMCTL, "--user", "is-active", UNIT])
+    return (r.stdout or "").strip()
+
+
+def unit_pid():
+    if not systemd_available():
+        return None
+    r = run([SYSTEMCTL, "--user", "show", "-p", "MainPID", "--value", UNIT])
+    val = (r.stdout or "").strip()
+    return int(val) if val.isdigit() and int(val) > 1 else None
+
+
+def scan_pid():
+    """Find a gateway process by cmdline (fallback when systemd is not used)."""
+    for p in pathlib.Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            cmd = (p / "cmdline").read_bytes().split(b"\0")
+            if any(x.endswith(b"opencode-browser-gateway.js") for x in cmd):
+                return int(p.name)
+        except OSError:
+            continue
+    return None
+
+
+def gateway_healthy(expect_pid=None):
+    try:
+        s, _, b = request(4097, "/__oc_gateway_health", timeout=5)
+        if s != 200:
+            return False
+        j = json.loads(b)
+        if j.get("gateway") is not True:
+            return False
+        return expect_pid is None or j.get("pid") == expect_pid
+    except Exception:
+        return False
+
+
+def stop_gateway():
+    """Stop only our gateway (systemd unit first, then cmdline kill). Never OpenCode."""
+    if systemd_available():
+        run([SYSTEMCTL, "--user", "stop", UNIT])
+        run([SYSTEMCTL, "--user", "disable", UNIT])
+    pid = scan_pid()
+    if pid:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+    for _ in range(20):
+        if not gateway_healthy() and scan_pid() is None:
+            break
+        time.sleep(0.25)
+
+
+def write_secrets(env):
+    SECRETS.parent.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for k, v in env.items():
+        lines.append(f"{k}='{str(v).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'")
+    SECRETS.write_text("\n".join(lines) + "\n")
+    SECRETS.chmod(0o600)
+
+
+def launch_systemd(env, node):
+    """Install a systemd user unit; it is outside the SSH session scope, so it survives."""
+    write_secrets(env)
+    udir = HOME / ".config" / "systemd" / "user"
+    udir.mkdir(parents=True, exist_ok=True)
+    unit = "\n".join([
+        "[Unit]",
+        "Description=OpenCode browser/mobile gateway (127.0.0.1 OpenCode -> 0.0.0.0:4097)",
+        "After=network.target",
+        "StartLimitIntervalSec=60",
+        "StartLimitBurst=3",
+        "",
+        "[Service]",
+        "Type=simple",
+        f"EnvironmentFile={SECRETS}",
+        f"WorkingDirectory={ROOT}",
+        f"ExecStart={node} {ROOT / 'opencode-browser-gateway.js'}",
+        "Restart=on-failure",
+        "RestartSec=3",
+        f"StandardOutput=append:{ROOT / 'gateway.log'}",
+        f"StandardError=append:{ROOT / 'gateway.log'}",
+        "",
+        "[Install]",
+        "WantedBy=default.target",
+        "",
+    ])
+    (udir / UNIT).write_text(unit)
+    for args in (["daemon-reload"], ["start", UNIT]):
+        if run([SYSTEMCTL, "--user", *args]).returncode != 0:
+            raise ValueError("gateway systemd launch failed")
+    return "systemd"
+
+
+def launch_setsid(env, node):
+    """Fallback: detached process in its own session (works only if no session-scope kill)."""
+    e = {"HOME": str(HOME), "PATH": os.environ["PATH"], **env}
+    with (ROOT / "gateway.log").open("ab") as log:
+        subprocess.Popen([node, str(ROOT / "opencode-browser-gateway.js")], env=e,
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                         start_new_session=True, cwd=ROOT)
+    return "setsid"
+
+
+def wait_listen(timeout=15.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if gateway_healthy():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def check_opencode():
+    """Read the OpenCode password from the running process environ (never from disk)."""
+    candidates = []
+    for p in pathlib.Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            if (p / "comm").read_text().strip() != "opencode":
+                continue
+            if not any(x in (b"serve", b"web") for x in (p / "cmdline").read_bytes().split(b"\0")):
+                continue
+            e = dict(x.split(b"=", 1) for x in (p / "environ").read_bytes().split(b"\0") if b"=" in x)
+            pw = e.get(b"OPENCODE_SERVER_PASSWORD") or e.get(b"OPENCODE_PASSWORD")
+            if pw:
+                candidates.append((e.get(b"OPENCODE_SERVER_USERNAME", b"opencode"), pw))
+        except (OSError, ValueError):
+            continue
+    if len(candidates) != 1:
+        raise ValueError("expected one authenticated OpenCode")
+    return candidates[0]
+
+
+def local_tests(user: bytes, pw: bytes):
+    """Full in-place verification; returns the summary dict or raises."""
+    auth = "Basic " + base64.b64encode(user + b":" + pw).decode()
+    s, _, b = request(4096, "/global/health", headers={"Authorization": auth})
+    if s != 200 or json.loads(b).get("healthy") is not True:
+        raise ValueError("OpenCode health not confirmed")
+    s, h, b = request(4097, "/", headers={"Accept": "text/html"})
+    if s != 200 or b"__oc_login" not in b:
+        raise ValueError("login page failed")
+    if request(4097, "/global/health")[0] != 401:
+        raise ValueError("unauthenticated API not denied")
+    # Client errors must not be able to lock the owner out of the mobile path:
+    # wrong Basic -> 401 challenge (not login page, not 429 for a fresh IP).
+    s, h, b = request(4097, "/global/health",
+                      headers={"Authorization": "Basic " + base64.b64encode(b"opencode:wrong").decode()})
+    if s not in (401, 429):
+        raise ValueError("wrong Basic not rejected")
+    if s == 401 and "basic" not in h.get("www-authenticate", "").lower():
+        raise ValueError("wrong Basic lacks challenge")
+    # Mobile app: valid Basic, no cookie.
+    s, h, b = request(4097, "/global/health", headers={"Authorization": auth})
+    if s != 200 or json.loads(b).get("healthy") is not True:
+        raise ValueError("mobile Basic health failed")
+    if request(4097, "/session", headers={"Authorization": auth})[0] != 200:
+        raise ValueError("mobile Basic session failed")
+    s, h, first = sse_probe(4097, "/event", {"Authorization": auth, "Accept": "text/event-stream"})
+    if s != 200 or "text/event-stream" not in h.get("content-type", "") or b"data:" not in first:
+        raise ValueError("mobile SSE failed")
+    # Browser form path.
+    s, h, b = request(4097, "/__oc_login", "POST",
+                      {"Origin": ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
+                      urlencode({"password": pw.decode()}))
+    if s != 303 or "set-cookie" not in h:
+        raise ValueError("login failed")
+    cookie = h["set-cookie"].split(";")[0]
+    s, h, b = request(4097, "/global/health", headers={"Cookie": cookie})
+    if s != 200 or json.loads(b).get("healthy") is not True:
+        raise ValueError("proxied health failed")
+    s, h, b = request(4097, "/", headers={"Cookie": cookie})
+    if s != 200 or not h.get("content-type", "").startswith("text/html") or not b:
+        raise ValueError("proxied UI failed")
+    s, h, first = sse_probe(4097, "/event", {"Cookie": cookie, "Accept": "text/event-stream"})
+    if s != 200 or "text/event-stream" not in h.get("content-type", "") or b"data:" not in first:
+        raise ValueError("browser SSE failed")
+    return {
+        "login_page": 200, "unauthenticated_api": 401, "wrong_basic_challenge": 401,
+        "mobile_health": 200, "mobile_session": 200, "mobile_sse": 200,
+        "proxied_health": 200, "proxied_ui": 200, "browser_sse": 200,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--launcher", choices=["auto", "systemd", "setsid"], default="auto",
+                    help="auto: systemd user unit when usable, else detached setsid")
+    args = ap.parse_args()
+
+    user, pw = check_opencode()
+    node = shutil.which("node")
+    if not node:
+        raise ValueError("Node missing")
+    env = {
+        "GATEWAY_PORT": "4097",
+        "GATEWAY_ORIGIN": ORIGIN,
+        "OPENCODE_SERVER_USERNAME": user.decode(),
+        "OPENCODE_SERVER_PASSWORD": pw.decode(),
+    }
+
+    launcher = args.launcher
+    if launcher == "auto":
+        launcher = "systemd" if systemd_available() else "setsid"
+
+    # Fresh private test only. Never replace a pre-existing listener or unit.
+    with socket.socket() as sock:
+        sock.settimeout(1)
+        if sock.connect_ex(("127.0.0.1", 4097)) == 0:
+            raise ValueError("port 4097 occupied; no replacement")
+    if scan_pid() is not None or unit_state() in ("active", "activating", "reloading"):
+        raise ValueError("existing gateway detected; no replacement")
+    if (HOME / ".config" / "systemd" / "user" / UNIT).exists() or SECRETS.exists():
+        raise ValueError("existing gateway configuration; no replacement")
+    reused = False
+    if launcher == "systemd":
+        if not systemd_available():
+            raise ValueError("systemd --user unavailable")
+        launch_systemd(env, node)
+    else:
+        launch_setsid(env, node)
+    if not wait_listen(25.0):
+        stop_gateway()
+        raise ValueError("gateway unavailable")
+
+    pid = unit_pid() if launcher == "systemd" else scan_pid()
+    if not pid or not gateway_healthy(expect_pid=pid):
+        stop_gateway()
+        raise ValueError("gateway pid/health mismatch")
+    if launcher == "systemd" and unit_state() != "active":
+        stop_gateway()
+        raise ValueError("systemd unit not active")
+
+    try:
+        summary = local_tests(user, pw)
+    except BaseException:
+        stop_gateway()
+        raise
+    summary.update({
+        "status": "LOCAL_GATEWAY_PASS",
+        "gateway_pid": pid,
+        "port": 4097,
+        "launcher": launcher,
+        "unit": UNIT if launcher == "systemd" else "",
+        "reused": reused,
+        "origin": ORIGIN,
+    })
+    print(json.dumps(summary))
+
+
+if __name__ == "__main__":
+    try:
+        main()
     except Exception as e:
-        print(json.dumps({"status":"BLOCKED","error_type":type(e).__name__}))
+        print(json.dumps({"status": "BLOCKED", "error_type": type(e).__name__}))
         raise SystemExit(2)

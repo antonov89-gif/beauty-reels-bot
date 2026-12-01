@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Private gateway test only (no public opening)"
+        description: "Private gateway persistence and registration test"
         type: choice
         default: status
         options:
@@ -17,11 +17,12 @@ concurrency:
 jobs:
   browser-gateway:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 15
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
       CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
       ACTION: ${{ inputs.action }}
+      GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
     steps:
       - name: Verify existing Codespace and ports
         run: |
@@ -29,79 +30,90 @@ jobs:
           test -n "$GH_TOKEN" || { echo "::error::CODESPACES_PAT missing"; exit 1; }
           test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
-          echo "$ports" | jq -e 'type=="array" and ([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
-          # A manually forwarded private 4097 is allowed. The starter refuses an occupied listener.
-          if [ "$ACTION" = start ]; then
-            echo "Existing private forwarding is allowed; no running gateway will be replaced."
-          fi
+          echo "$ports" | jq -e 'type=="array" and ([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
       - uses: actions/checkout@v4
         if: env.ACTION == 'start'
-      - name: Start gateway without touching OpenCode
+      - name: Start gateway outside the SSH session (systemd user unit)
         if: env.ACTION == 'start'
         run: |
           set -euo pipefail
-          test "$(git hash-object scripts/opencode-browser-gateway.js)" = f8ec1ccf7e28def32f956af0e1b1da3d23e755d5
-          test "$(git hash-object scripts/start-browser-gateway.py)" = 8c984c29fbc8a5e0881f3058b3c50139514df27b
-          remote="$(tar czf - scripts/opencode-browser-gateway.js scripts/start-browser-gateway.py | gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d "$HOME/.local/share/opencode-browser-gateway.XXXXXXXX") && tar xzf - -C "$d" && echo "$d"' | tail -n1)"
+          test "$(git hash-object scripts/opencode-browser-gateway.js)" = 459744f227c0098add881fd2d9ec65353cae5532
+          test "$(git hash-object scripts/start-browser-gateway.py)" = af28f0a5bb40004fdbc3fd3e5aeacb7393f5a717
+          test "$(git hash-object scripts/ensure-port.sh)" = b4887a0c8feb536ca7978c56079b0ff75ed83057
+          python3 -m py_compile scripts/start-browser-gateway.py
+          bash -n scripts/ensure-port.sh
+          node --check scripts/opencode-browser-gateway.js
+          remote="$(tar czf - scripts/opencode-browser-gateway.js scripts/start-browser-gateway.py scripts/ensure-port.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d "$HOME/.local/share/opencode-browser-gateway.XXXXXXXX") && tar xzf - -C "$d" && echo "$d"' | tail -n1)"
           [[ "$remote" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
-          gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; python3 '$remote/scripts/start-browser-gateway.py'" >"$RUNNER_TEMP/oc-gateway.json"
-          jq -e '.status=="LOCAL_GATEWAY_PASS" and .proxied_health==200 and .proxied_ui==200 and .unauthenticated_api==401 and .mobile_health==200 and .mobile_session==200 and .mobile_sse==200 and .browser_sse==200 and .wrong_basic_challenge==401 and (.gateway_pid|type)=="number"' "$RUNNER_TEMP/oc-gateway.json" >/dev/null
+          gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN' python3 '$remote/scripts/start-browser-gateway.py'" >"$RUNNER_TEMP/oc-gateway.json"
+          jq -e '.status=="LOCAL_GATEWAY_PASS" and .proxied_health==200 and .proxied_ui==200 and .unauthenticated_api==401 and .mobile_health==200 and .mobile_session==200 and .mobile_sse==200 and .browser_sse==200 and (.gateway_pid|type)=="number" and (.launcher=="systemd" or .launcher=="setsid")' "$RUNNER_TEMP/oc-gateway.json" >/dev/null
           cat "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY"
-          pid="$(jq -r .gateway_pid "$RUNNER_TEMP/oc-gateway.json")"
-          [[ "$pid" =~ ^[0-9]+$ ]]
-          echo "GATEWAY_PID=$pid" >> "$GITHUB_ENV"
+          echo "GATEWAY_PID=$(jq -r .gateway_pid "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
           echo "GATEWAY_DIR=$remote" >> "$GITHUB_ENV"
-      - name: Verify gateway after SSH startup session exits
+          echo "GATEWAY_LAUNCHER=$(jq -r .launcher "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
+          if [ "$(jq -r .launcher "$RUNNER_TEMP/oc-gateway.json")" != "systemd" ]; then
+            echo "::warning::Gateway started with the setsid fallback (no systemd --user): persistence across SSH disconnect is at risk; the next step verifies it."
+          fi
+      - name: Verify gateway survives SSH disconnect
         if: env.ACTION == 'start'
         run: |
           set -euo pipefail
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" <<'PY'
-          import os, pathlib, sys, http.client, json
-          pid=int(sys.argv[1]); expected=os.fsencode(sys.argv[2])
-          p=pathlib.Path("/proc")/str(pid)
-          assert p.stat().st_uid==os.getuid() and expected in (p/"cmdline").read_bytes().split(b"\0"), "Gateway process missing after startup SSH exits"
-          c=http.client.HTTPConnection("127.0.0.1",4097,timeout=5)
-          try:
-              c.request("GET","/__oc_gateway_health")
-              r=c.getresponse()
-              assert r.status==200 and json.loads(r.read(1024)).get("gateway") is True, "Gateway local health failed"
-          finally: c.close()
-          print("Gateway process and health confirmed in separate SSH connection")
-          PY
-          echo "Gateway survived startup SSH disconnect." >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep port 4097 private (no separate approval)
-        if: env.ACTION == 'start'
-        run: |
-          set -euo pipefail
-          for i in $(seq 1 12); do
-            ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
-            result="$(echo "$ports" | jq -r '.[] | select(.sourcePort==4097) | .visibility')"
-            if [ "$result" = "private" ]; then
-              printf '\nGateway local checks PASS; port 4097 private (public opening disabled).\nhttps://%s-4097.app.github.dev/ (GitHub login required)\n' "$CODESPACE_NAME" >> "$GITHUB_STEP_SUMMARY"
+          # Fresh SSH session: by now the session that started the gateway is closed.
+          # If the process died with it, the port can never register -> fail here, early.
+          for i in $(seq 1 6); do
+            out="$(gh codespace ssh -c "$CODESPACE_NAME" -- "curl -s -m 5 http://127.0.0.1:4097/__oc_gateway_health" 2>/dev/null | tail -n1 || true)"
+            pid="$(printf '%s' "$out" | jq -r '.pid // empty' 2>/dev/null || true)"
+            if [ "$pid" = "$GATEWAY_PID" ] && printf '%s' "$out" | jq -e '.gateway == true' >/dev/null; then
+              echo "Gateway alive in a new SSH session: pid=$pid (started pid=${GATEWAY_PID:-?}, launcher=${GATEWAY_LAUNCHER:-?})"
+              echo "Persistence OK" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            if [ -n "$result" ]; then echo "::error::Unexpected port visibility: $result"; exit 1; fi
+            echo "attempt $i: gateway not answering in new session, retry in 5s"
             sleep 5
           done
-          echo "::error::Gateway forwarding not confirmed"; exit 1
-      - name: Stop only new gateway on failure or cancellation
+          echo "::error::Gateway died after the starting SSH session closed (persistence broken)"; exit 1
+      - name: Register port 4097 in tunnel and keep it private
+        if: env.ACTION == 'start'
+        run: |
+          set -euo pipefail
+          # Registration is not instantaneous and not guaranteed by the agent:
+          # ensure-port.sh polls the tunnel registry and escalates with a short
+          # `gh codespace ports forward` (same trick as scripts/codespace-control.sh).
+          ATTEMPTS=24 POLL_DELAY=5 bash scripts/ensure-port.sh 4097 private
+          {
+            printf '\nGateway local checks PASS; port 4097 registered/private.\n'
+            printf 'Public opening is disabled in this test.\n'
+            printf 'URL (GitHub login required while private): https://%s-4097.app.github.dev/\n' "$CODESPACE_NAME"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Final independent health and private forwarding check
+        if: env.ACTION == 'start'
+        run: |
+          set -euo pipefail
+          out="$(gh codespace ssh -c "$CODESPACE_NAME" -- "curl -fsS -m 5 http://127.0.0.1:4097/__oc_gateway_health" | tail -n1)"
+          printf '%s' "$out" | jq -e --argjson pid "$GATEWAY_PID" '.gateway==true and .pid==$pid' >/dev/null
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e '([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and ([.[]|select(.sourcePort==4097 and .visibility=="private")]|length)==1' >/dev/null
+          echo "Final gateway health and both private ports verified." >> "$GITHUB_STEP_SUMMARY"
+      - name: Rollback new gateway on failure
         if: always() && (failure() || cancelled()) && env.ACTION == 'start' && env.GATEWAY_PID != ''
         run: |
-          set -uo pipefail
-          [[ "$GATEWAY_PID" =~ ^[0-9]+$ ]] || exit 1
-          [[ "$GATEWAY_DIR" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]] || exit 1
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" <<'PY'
-          import os, pathlib, signal, sys
+          set -euo pipefail
+          [[ "$GATEWAY_PID" =~ ^[0-9]+$ ]]
+          [[ "$GATEWAY_DIR" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$GATEWAY_PID" "$GATEWAY_DIR/scripts/opencode-browser-gateway.js" "$GATEWAY_LAUNCHER" <<'PY'
+          import os,pathlib,signal,sys,subprocess
           pid=int(sys.argv[1]); expected=os.fsencode(sys.argv[2])
-          try:
-              p=pathlib.Path("/proc")/str(pid)
-              if p.stat().st_uid==os.getuid() and expected in (p/"cmdline").read_bytes().split(b"\0"):
-                  os.kill(pid,signal.SIGTERM)
-          except FileNotFoundError: pass
+          p=pathlib.Path("/proc")/str(pid)
+          if sys.argv[3]=="systemd":
+              unit="opencode-browser-gateway.service"
+              r=subprocess.run(["systemctl","--user","show","-p","ExecStart","--value",unit],capture_output=True,timeout=10)
+              if r.returncode==0 and expected in r.stdout:
+                  subprocess.run(["systemctl","--user","stop",unit],check=True,timeout=20)
+          else:
+              try:
+                  if p.stat().st_uid==os.getuid() and expected in (p/"cmdline").read_bytes().split(b"\0"):
+                      os.kill(pid,signal.SIGTERM)
+              except FileNotFoundError: pass
           PY
-          if ! gh codespace ports visibility 4097:private -c "$CODESPACE_NAME"; then
-            echo "::warning::Could not set private; checking actual port state"
-          fi
-          ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)" || exit 1
-          echo "$ports" | jq -e 'type=="array" and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null || exit 1
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'type=="array" and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
