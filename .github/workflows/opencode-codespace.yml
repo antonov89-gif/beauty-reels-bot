@@ -248,7 +248,7 @@ jobs:
             [ -d "$d" ] || continue
             find "$d" -maxdepth 3 -type f -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\\n' 2>/dev/null
           done > "$TMP/auth-tree"
-          { timeout 5 gemini --help 2>&1 | head -20 | sed 's/^/gemini_help: /'; timeout 5 agy --help 2>&1 | head -20 | sed 's/^/agy_help: /'; } > "$TMP/cli-help" || true
+          { timeout 5 gemini --help 2>&1 | head -20 | sed 's/^/gemini_help: /'; timeout 5 agy --help 2>&1 | head -20 | sed 's/^/agy_help: /'; timeout 5 gemini auth --help 2>&1 | head -20 | sed 's/^/gemini_auth_help: /'; timeout 5 agy auth --help 2>&1 | head -20 | sed 's/^/agy_auth_help: /'; } > "$TMP/cli-help" || true
           # Read-only factory/FreeLLMAPI inventory; never print env values or prompt/session content.
           FACTORY=/home/codespace/youtube-factory
           FREE_ROOT="$FACTORY/vendor/freellmapi"
@@ -336,6 +336,7 @@ jobs:
             '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],route_guard_source_matches:$guards[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
           REMOTE
           jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
+          jq -r '"::notice title=Discovery%20array%20counts::sessions=" + (.unique_session_working_directories|length|tostring) + "; skills=" + (.skill_paths|length|tostring) + "; assets=" + (.candidate_assets|length|tostring) + "; FreeLLMAPI-details=" + (.freellmapi_inventory|length|tostring) + "; manifests=" + (.freellmapi_manifests|length|tostring) + "; route-guard-matches=" + (.route_guard_source_matches|length|tostring) + "; Lantern-candidates=" + (.lantern_checkpoint_candidates|length|tostring)' "$RUNNER_TEMP/tool-report/inventory.json"
           jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -r '"::notice title=Read-only%20tool%20versions::" + ([.binaries[]|"\(.name)=\(.path // "missing") [\(.version)]"]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
           jq -r '"::notice title=OpenCode%20session%20workdirs::count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
