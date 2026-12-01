@@ -165,12 +165,18 @@ jobs:
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
           version="$(opencode --version 2>/dev/null | head -n1 || echo unavailable)"
-          process_count="$(ps -eo comm= | grep -Eic '^(opencode|free-llm-api|FreeLLMAPI)$' || true)"
-          listener_count="$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Ec ':(4096|3001)$' || true)"
-          watchdog_systemd="$(systemctl --user is-enabled opencode-guardian.service 2>/dev/null || echo unavailable)"
-          watchdog_active="$(systemctl --user is-active opencode-guardian.service 2>/dev/null || echo unavailable)"
+          opencode_processes="$(ps -eo comm= | grep -Eic '^opencode$' || true)"
+          free_llm_processes="$(ps -eo comm= | grep -Eic '^(free-llm-api|freellmapi)$' || true)"
+          listeners_4096="$(ss -ltnH 2>/dev/null | awk '$4 ~ /:4096$/ {n++} END {print n+0}')"
+          listeners_3001="$(ss -ltnH 2>/dev/null | awk '$4 ~ /:3001$/ {n++} END {print n+0}')"
+          watchdog_systemd="unavailable"
+          watchdog_active="unavailable"
+          if systemctl --user is-enabled opencode-guardian.service >/dev/null 2>&1; then watchdog_systemd="enabled"; fi
+          if systemctl --user is-active opencode-guardian.service >/dev/null 2>&1; then watchdog_active="active"; fi
           watchdog_cron="false"
           crontab -l 2>/dev/null | grep -q 'opencode-guardian.sh' && watchdog_cron="true"
+          watchdog_bashrc="false"
+          grep -qF '# >>> opencode-guardian >>>' "$HOME/.bashrc" 2>/dev/null && watchdog_bashrc="true"
           noauth="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:4096/global/health 2>/dev/null || true)"
           auth="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -K - -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:4096/global/health 2>/dev/null || true)"
           sse="$(printf 'user = "opencode:%s"\n' "${OPENCODE_SERVER_PASSWORD:-}" | curl -sS -N -K - -o "$TMP/sse" -w '%{http_code}' --max-time 8 http://127.0.0.1:4096/event 2>/dev/null || true)"
@@ -183,16 +189,18 @@ jobs:
           memory_files="$(find "${OPENCODE_PROJECT_DIR:-/workspaces/youtube-content-factory}" -maxdepth 5 -type f \( -iname '*memory*' -o -iname '*shared-state*' \) 2>/dev/null | wc -l | tr -d ' ')"
           jq -n \
             --arg version "$version" --arg watchdog_systemd "$watchdog_systemd" --arg watchdog_active "$watchdog_active" \
-            --argjson process_count "$process_count" --argjson listener_count "$listener_count" \
-            --argjson watchdog_cron "$watchdog_cron" --arg noauth "$noauth" --arg auth "$auth" \
+            --argjson opencode_processes "$opencode_processes" --argjson free_llm_processes "$free_llm_processes" \
+            --argjson listeners_4096 "$listeners_4096" --argjson listeners_3001 "$listeners_3001" \
+            --argjson watchdog_cron "$watchdog_cron" --argjson watchdog_bashrc "$watchdog_bashrc" \
+            --arg noauth "$noauth" --arg auth "$auth" \
             --arg sse "$sse" --argjson sse_bytes "$sse_bytes" --arg sessions_http "$sessions_http" \
             --argjson sessions_count "$sessions_count" --argjson missing_directory "$missing_directory" \
             --arg free_llm_health "$free_llm_health" --argjson gemini_config_refs "$gemini_config_refs" \
             --argjson memory_files "$memory_files" \
-            '{opencode_version:$version,process_count:$process_count,listener_count_4096_or_3001:$listener_count,watchdog:{systemd_enabled:$watchdog_systemd,systemd_active:$watchdog_active,cron_entry:$watchdog_cron},auth:{without_credentials:$noauth,with_basic_auth:$auth},sse:{http:$sse,bytes_received:$sse_bytes},sessions:{http:$sessions_http,count:$sessions_count,records_without_directory:$missing_directory},free_llm_api_health:$free_llm_health,gemini_config_reference_files:$gemini_config_refs,memory_candidate_files:$memory_files,model_requests_made:false}'
+            '{opencode_version:$version,processes:{opencode:$opencode_processes,free_llm_api:$free_llm_processes},listeners:{port_4096:$listeners_4096,port_3001:$listeners_3001},watchdog:{systemd_enabled:$watchdog_systemd,systemd_active:$watchdog_active,cron_entry:$watchdog_cron,bashrc_hook:$watchdog_bashrc},auth:{without_credentials:$noauth,with_basic_auth:$auth},sse:{http:$sse,bytes_received:$sse_bytes},sessions:{http:$sessions_http,count:$sessions_count,records_without_directory:$missing_directory},free_llm_api_health:$free_llm_health,gemini_config_reference_files:$gemini_config_refs,memory_candidate_files:$memory_files,model_requests_made:false}'
           REMOTE
           jq -e . "$RUNNER_TEMP/runtime-report/runtime.json" >/dev/null
-          SUMMARY="$(jq -r '"OpenCode \(.opencode_version); processes=\(.process_count); listeners=\(.listener_count_4096_or_3001); watchdog=\(.watchdog.systemd_enabled)/\(.watchdog.systemd_active)/cron:\(.watchdog.cron_entry); auth=\(.auth.without_credentials)/\(.auth.with_basic_auth); SSE=\(.sse.http):\(.sse.bytes_received)B; sessions=\(.sessions.http):\(.sessions.count), no-directory=\(.sessions.records_without_directory); FreeLLMAPI health=\(.free_llm_api_health); Gemini config files=\(.gemini_config_reference_files); memory candidates=\(.memory_candidate_files)"' "$RUNNER_TEMP/runtime-report/runtime.json")"
+          SUMMARY="$(jq -r '"OpenCode \(.opencode_version); process=\(.processes.opencode)/FreeLLMAPI=\(.processes.free_llm_api); listeners=4096:\(.listeners.port_4096),3001:\(.listeners.port_3001); watchdog=systemd:\(.watchdog.systemd_enabled)/\(.watchdog.systemd_active),cron:\(.watchdog.cron_entry),bashrc:\(.watchdog.bashrc_hook); auth=\(.auth.without_credentials)/\(.auth.with_basic_auth); SSE=\(.sse.http):\(.sse.bytes_received)B; sessions=\(.sessions.http):\(.sessions.count), no-directory=\(.sessions.records_without_directory); FreeLLMAPI health=\(.free_llm_api_health); Gemini config files=\(.gemini_config_reference_files); memory candidates=\(.memory_candidate_files)"' "$RUNNER_TEMP/runtime-report/runtime.json")"
           echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
           SAFE="$(printf '%s' "$SUMMARY" | tr -cd 'A-Za-z0-9 .,:/_=-')"
           echo "::notice title=OpenCode%20runtime%20snapshot::$SAFE"
