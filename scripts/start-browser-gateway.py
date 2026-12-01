@@ -320,6 +320,18 @@ def local_tests(user: bytes, pw: bytes):
     s, h, first = sse_probe(4097, "/event", {"Authorization": front_auth, "Accept": "text/event-stream"})
     if s != 200 or "text/event-stream" not in h.get("content-type", "") or b"data:" not in first:
         raise ValueError("mobile SSE failed")
+    # Browser-native Basic entry point (no POST or Origin required).
+    code, hdr, _ = request(4097, "/__oc_browser_login")
+    if code != 401 or "basic" not in hdr.get("www-authenticate", "").lower():
+        raise ValueError("BROWSER_BASIC_CHALLENGE_FAILED")
+    if request(4097, "/__oc_browser_login", headers={"Authorization": front_auth, "Sec-Fetch-Site": "cross-site"})[0] != 403:
+        raise ValueError("BROWSER_BASIC_CROSS_SITE_FAILED")
+    code, hdr, _ = request(4097, "/__oc_browser_login", headers={"Authorization": front_auth})
+    if code != 303 or hdr.get("location") != "/" or not hdr.get("set-cookie", "").startswith("__Host-oc_browser="):
+        raise ValueError("BROWSER_BASIC_LOGIN_FAILED")
+    browser_cookie = hdr["set-cookie"].split(";")[0]
+    if request(4097, "/global/health", headers={"Cookie": browser_cookie})[0] != 200:
+        raise ValueError("BROWSER_BASIC_COOKIE_FAILED")
     # Browser form path: exact, missing and opaque Origin.
     for browser_origin in (ORIGIN, None, "null"):
         nonce, challenge_cookie = form_challenge()

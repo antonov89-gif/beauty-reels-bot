@@ -59,7 +59,7 @@ jobs:
       PUBLIC_MINUTES: ${{ inputs.public_minutes || '120' }}
       APPROVAL: ${{ inputs.approval }}
       GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
-      GATEWAY_HASH: ffd9c89339696ab92c5ae6dec083fe63d835b8e8
+      GATEWAY_HASH: 34716a615e2eeea990f8506b9d86cd010e1f1f30
     steps:
       - uses: actions/checkout@v4
         with:

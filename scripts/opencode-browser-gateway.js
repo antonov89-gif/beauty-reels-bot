@@ -227,7 +227,7 @@ function consumeLoginChallenge(req, token) {
 }
 function login(res, status = 200) {
   const nonce = newLoginChallenge();
-  send(res, status, '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p>Введите пароль шлюза.</p><form method="post" action="/__oc_login"><input type="hidden" name="csrf" value="' + nonce + '"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>',
+  send(res, status, '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p><a href="/__oc_browser_login">Вход через окно браузера (iPhone)</a></p><p>Или введите пароль шлюза.</p><form method="post" action="/__oc_login"><input type="hidden" name="csrf" value="' + nonce + '"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>',
     'text/html; charset=utf-8',
     { 'Set-Cookie': loginCookie + '=' + nonce + '; Path=/; Max-Age=300; HttpOnly; Secure; SameSite=Lax', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
 }
@@ -391,6 +391,27 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/event' && req.method === 'GET') {
       try { req.socket.setTimeout(0); res.setTimeout(0); } catch { /* ignore */ }
+    }
+    // Browser-native Basic login avoids a form POST through the tunnel.
+    // The password remains in the Authorization header, never in a URL.
+    if (pathname === '/__oc_browser_login' && req.method === 'GET') {
+      if (req.headers['sec-fetch-site'] === 'cross-site' ||
+          (req.headers.origin !== undefined && req.headers.origin !== origin))
+        return send(res, 403, 'Cross-site login refused');
+      if (!basicValid(req)) {
+        const secs = hasBasic(req) ? recordFailure(clientKey(req)) : 0;
+        return send(res, secs ? 429 : 401, 'Enter gateway username and password',
+          'text/plain; charset=utf-8', {
+            'WWW-Authenticate': 'Basic realm="OpenCode Gateway"',
+            ...(secs ? {'Retry-After': String(secs)} : {})
+          });
+      }
+      clearFailures(clientKey(req));
+      const exp = String(Math.floor(Date.now() / 1000) + age);
+      return send(res, 303, '', 'text/plain', {
+        Location: '/',
+        'Set-Cookie': `${cookie}=${exp}.${sign(exp)}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict`
+      });
     }
     if (pathname === '/__oc_login' && req.method === 'GET') {
       if (valid(req)) return send(res, 303, '', 'text/plain', { Location: '/' });
