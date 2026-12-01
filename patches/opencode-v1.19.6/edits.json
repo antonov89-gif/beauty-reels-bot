@@ -1,0 +1,30 @@
+[
+  [
+    "import { createCompatibleApi, type CompatibleApi } from \"@/utils/server-compat\"\n",
+    "import { createCompatibleApi, type CompatibleApi } from \"@/utils/server-compat\"\nimport { createEventStreamRecovery } from \"./event-stream-recovery\"\n"
+  ],
+  [
+    "  let attempt: AbortController | undefined\n",
+    "  let attempt: AbortController | undefined\n  let recovery: ReturnType<typeof createEventStreamRecovery> | undefined\n"
+  ],
+  [
+    "        attempt = new AbortController()\n        const onAbort = () => {\n          attempt?.abort()\n        }\n",
+    "        const controller = new AbortController()\n        attempt = controller\n        const watchdog = createEventStreamRecovery(() => controller.abort())\n        recovery = watchdog\n        const onAbort = () => {\n          controller.abort()\n        }\n"
+  ],
+  [
+    "          const kind = await protocol\n          const events =\n            kind === \"v1\"\n              ? (await eventSdk.global.event({ signal: attempt.signal })).stream\n              : eventApi.event.subscribe({ signal: attempt.signal })\n          let yielded = Date.now()\n          for await (const event of events) {\n            streamErrorLogged = false\n",
+    "          const kind = await protocol\n          if (controller.signal.aborted) continue\n          watchdog.refresh()\n          const events =\n            kind === \"v1\"\n              ? (await eventSdk.global.event({ signal: controller.signal })).stream\n              : eventApi.event.subscribe({ signal: controller.signal })\n          let yielded = Date.now()\n          for await (const event of events) {\n            if (controller.signal.aborted) break\n            watchdog.refresh()\n            streamErrorLogged = false\n"
+  ],
+  [
+    "        } finally {\n          abort.signal.removeEventListener(\"abort\", onAbort)\n          attempt = undefined\n        }\n",
+    "        } finally {\n          watchdog.dispose()\n          if (recovery === watchdog) recovery = undefined\n          abort.signal.removeEventListener(\"abort\", onAbort)\n          attempt = undefined\n        }\n"
+  ],
+  [
+    "    generation++\n    attempt?.abort()\n",
+    "    generation++\n    recovery?.dispose()\n    attempt?.abort()\n"
+  ],
+  [
+    "    makeEventListener(window, \"pageshow\", (event) => resumeStreamAfterPageShow(event, start))\n",
+    "    makeEventListener(window, \"pageshow\", (event) => resumeStreamAfterPageShow(event, start))\n    // A foreground transition is not necessarily a BFCache restore.\n    makeEventListener(document, \"visibilitychange\", () => {\n      if (started && document.visibilityState === \"visible\") recovery?.reconnect()\n    })\n    makeEventListener(window, \"online\", () => {\n      if (started) recovery?.reconnect()\n    })\n"
+  ]
+]
