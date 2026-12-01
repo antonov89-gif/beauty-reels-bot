@@ -188,6 +188,13 @@ jobs:
             | gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077 && cat > '$REMOTE_DIR/pw'"
           echo "OK: скрипты и пароль переданы во временный каталог."
 
+      - name: Проверка совпадения пароля без раскрытия значений
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') && env.REMOTE_DIR != '' }}
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- \
+            "bash -lc 'set -euo pipefail; set -a; source \"\$HOME/.config/opencode-server.env\"; set +a; if printf \"%s\\n\" \"\$OPENCODE_SERVER_PASSWORD\" | cmp -s - \"$REMOTE_DIR/pw\"; then echo MATCH; else echo MISMATCH; exit 1; fi'"
+
       - name: Восстановление OpenCode (перезапуск сервера только при необходимости)
         if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
         run: |
