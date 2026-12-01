@@ -45,6 +45,7 @@ for p in Path('/proc').iterdir():
 for k,v in counts.items():put('process_'+k,v)
 # Classify only the last 2 MB, never emit file contents or paths.
 patterns={'oom':r'out of memory|oom.kill|killed process','provider':r'provider.{0,50}(error|timeout)|rate.limit|too many requests','api':r'\b(500|502|503|504)\b|uncaught exception|unhandled rejection','tunnel':r'tunnel.{0,50}(error|disconnect|fail)|port.forward.{0,50}(error|fail)'}
+patterns.update({'sqlite':r'SQLITE_BUSY|SQLITE_LOCKED|database is locked', 'mcp':r'MCP.{0,80}(timeout|disconnect|error|failed)'})
 log=H/'.opencode-serve.log'
 try:
  if log.is_symlink() or not log.is_file():raise OSError()

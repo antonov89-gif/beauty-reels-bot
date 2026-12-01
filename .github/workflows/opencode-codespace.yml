@@ -452,7 +452,7 @@ jobs:
           done <<< "$output"
           [ -z "$report" ] || echo "::notice title=Resource and log metadata::$report"
 
-      - name: Diagnose resources and test local authenticated OpenCode without LLM
+      - name: Diagnose resources and observe local OpenCode SSE without LLM
         if: ${{ env.ACTION == 'opencode-recovery-diagnostic' }}
         timeout-minutes: 5
         run: |
@@ -474,7 +474,7 @@ jobs:
           [ -z "$report" ] || echo "::notice title=Recovery diagnostic::$report"
           if [ "$port" = 'PRESENT private' ]; then tunnel=PRIVATE_REGISTERED; else tunnel=ABSENT; fi
           if [ "$result" -eq 0 ]; then api=PASS; else api=FAILED_OR_UNREACHABLE; fi
-          echo "::notice title=Diagnostic layers::tunnel_registration=$tunnel%0Alocal_api_sessions_sse=$api%0Allm_provider=NOT_TESTED%0Aautomatic_restart=NOT_ATTEMPTED"
+          echo "::notice title=Diagnostic layers::tunnel_registration=$tunnel%0Asnapshot_collection=$api%0Allm_provider=NOT_TESTED%0Aautomatic_restart=NOT_ATTEMPTED"
           [ "$result" -eq 0 ] || { echo '::error::API or diagnostics failed; server left unchanged'; exit 1; }
 
       - name: Test real OpenCode crash recovery in isolated PID namespace
@@ -680,7 +680,10 @@ jobs:
           [[ "$user" =~ ^[A-Za-z0-9-]+$ ]] || exit 1
           report="$RUNNER_TEMP/codespace-billing.json"
           trap 'rm -f "$report"' EXIT
-          if ! gh api "/users/$user/settings/billing/usage?year=2026&month=11" > "$report" 2>/dev/null; then
+          year="$(date -u +%Y)"
+          month="$(date -u +%-m)"
+          echo "billing_period_utc=$(date -u +%Y-%m)"
+          if ! gh api "/users/$user/settings/billing/usage?year=$year&month=$month" > "$report" 2>/dev/null; then
             echo '::notice title=Codespaces billing::usage_api_access=UNAVAILABLE'
             exit 0
           fi
