@@ -43,6 +43,7 @@ on:
           - start
           - stop
           - status
+          - lantern-audit
   # Расписание не включено: Codespace не должен работать круглосуточно.
   # schedule:
   #   - cron: "0 */6 * * *"
@@ -101,6 +102,91 @@ jobs:
           echo "--- порты:"
           gh codespace ports -c "$CODESPACE_NAME"
           echo "Статус выведен. Ничего не запускалось и не менялось."
+
+      - name: Read-only Lantern v03/v01 media audit
+        if: ${{ env.ACTION == 'lantern-audit' && env.STATE == 'Available' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lantern-audit"
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - <<'PY' > "$RUNNER_TEMP/lantern-audit/manifest.json"
+          import collections, hashlib, json, pathlib, re, shutil, subprocess
+          specs = [('v03', pathlib.Path('/workspaces/.arena-lantern-film/film-draft-v03')),
+                   ('v01', pathlib.Path('/workspaces/.arena-lantern-film/film-v01'))]
+          image_exts={'.png','.jpg','.jpeg','.webp','.bmp','.tif','.tiff'}
+          media_exts=image_exts|{'.mp4','.mov','.mkv','.webm','.wav','.mp3','.m4a','.aac','.flac'}
+          number_re=re.compile(r'(?i)(?:frame|frames|img|image|f)[_-]?(\d+)')
+          ffprobe=shutil.which('ffprobe')
+          result=[]
+          for tag,root in specs:
+              record={'tag':tag,'root':str(root),'exists':root.is_dir(),'state':None,'media':[]}
+              state_path=root/'state.json'
+              if state_path.is_file():
+                  try:
+                      state=json.loads(state_path.read_text())
+                      record['state']={k:state.get(k) for k in ('topic','title','name','status','E2E_VERIFIED','paid_calls','updated_at','version') if k in state}
+                      record['state_path']=str(state_path)
+                  except Exception as e: record['state_error']=type(e).__name__
+              if root.is_dir():
+                  for p in sorted(root.rglob('*')):
+                      if not p.is_file() or p.is_symlink() or not any(part in {'node_modules','.git','.cache'} for part in p.parts):
+                          if p.is_file() and not p.is_symlink() and p.suffix.lower() in media_exts:
+                              try:
+                                  sha=None
+                                  if p.suffix.lower() in image_exts:
+                                      h=hashlib.sha256()
+                                      with p.open('rb') as f:
+                                          for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+                                      sha=h.hexdigest()
+                                  item={'path':str(p.relative_to(root)),'bytes':p.stat().st_size,'sha256':sha,'type':p.suffix.lower()}
+                                  match=number_re.search(p.stem)
+                                  if match: item['frame_number']=int(match.group(1))
+                                  elif p.stem.isdigit(): item['frame_number']=int(p.stem)
+                                  if p.suffix.lower() in image_exts and ffprobe:
+                                      try:
+                                          pr=subprocess.run([ffprobe,'-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height','-of','json',str(p)],capture_output=True,text=True,timeout=6)
+                                          streams=json.loads(pr.stdout or '{}').get('streams',[])
+                                          item['decode_ok']=pr.returncode==0 and bool(streams)
+                                          if streams: item['dimensions']=f"{streams[0].get('width')}x{streams[0].get('height')}"; item['codec']=streams[0].get('codec_name')
+                                          else: item['decode_error']=(pr.stderr or 'no image stream')[:120]
+                                      except Exception as e: item['decode_ok']=False; item['decode_error']=type(e).__name__
+                                  elif p.suffix.lower() in image_exts: item['decode_ok']=None
+                                  record['media'].append(item)
+                              except Exception as e: record['media'].append({'path':str(p.relative_to(root)),'error':type(e).__name__})
+              imgs=[x for x in record['media'] if x.get('type') in image_exts]
+              ids=sorted(x['frame_number'] for x in imgs if 'frame_number' in x)
+              id_counts=collections.Counter(ids)
+              manifest='\n'.join(f"{x.get('path')}|{x.get('bytes')}|{x.get('sha256')}" for x in imgs)
+              record['summary']={'media_count':len(record['media']),'image_count':len(imgs),'frame_ids':ids,'unparsed_image_names':[x['path'] for x in imgs if 'frame_number' not in x],
+                'missing_ids':sorted(set(range(ids[0],ids[-1]+1))-set(ids)) if ids else [],'duplicate_frame_ids':sorted(k for k,v in id_counts.items() if v>1),
+                'duplicate_image_hashes':{k:v for k,v in collections.Counter(x.get('sha256') for x in imgs).items() if v>1},
+                'decode_tested':sum(x.get('decode_ok') is not None for x in imgs),'decode_failures':[x['path'] for x in imgs if x.get('decode_ok') is False],
+                'manifest_sha256':hashlib.sha256(manifest.encode()).hexdigest()}
+              result.append(record)
+          print(json.dumps({'read_only':True,'paid_calls':0,'versions':result},separators=(',',':')))
+          PY
+          python3 - "$RUNNER_TEMP/lantern-audit/manifest.json" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1]))
+          for v in d['versions']:
+              s=v['summary']
+              ids=','.join(map(str,s['frame_ids'])) or 'none'
+              msg=f"root={v['root']} exists={v['exists']} state={v.get('state')} media={s['media_count']} images={s['image_count']} numbered={ids} gaps={s['missing_ids']} duplicate_ids={s['duplicate_frame_ids']} decode={s['decode_tested']} decode_failures={s['decode_failures']} manifest_sha256={s['manifest_sha256']}"
+              print(f"::notice title=Lantern%20{v['tag']}%20asset%20audit::{msg[:2900]}")
+              media=v['media']
+              for i in range(0,len(media),12):
+                  block=' | '.join(f"{x.get('path')}|{x.get('bytes')}|sha256={x.get('sha256')}|decoded={x.get('decode_ok')}|{x.get('dimensions','')}" for x in media[i:i+12])
+                  print(f"::notice title=Lantern%20{v['tag']}%20files%20{i//12+1}::{block[:2900]}")
+          PY
+          jq -e . "$RUNNER_TEMP/lantern-audit/manifest.json" >/dev/null
+
+      - name: Upload Lantern media manifest
+        if: ${{ env.ACTION == 'lantern-audit' && env.STATE == 'Available' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-media-manifest-${{ github.run_id }}
+          path: ${{ runner.temp }}/lantern-audit/manifest.json
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Создать обезличенный JSON-отчет статуса
         if: ${{ env.ACTION == 'status' }}
