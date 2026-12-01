@@ -32,3 +32,7 @@ Run all 13 tests with Node 22.16+:
 OPENCODE_SSE_SDK=/absolute/path/to/pinned/opencode/packages/sdk/js/src/v2/gen/core/serverSentEvents.gen.ts node --experimental-strip-types --test *.test.mjs
 ```
 No complete upstream application build was possible locally: Bun absent; git ls-remote failed DNS resolution. Do not deploy on the basis of SDK tests. Remaining acceptance: disposable pinned upstream checkout, original locked dependency build and typecheck, real Solid client with controlled silent stream, v2 transport and WebKit/Safari backgrounding; check no repeated model submission and no session loss. Use an isolated free environment with no provider credentials. Production Codespace remains unchanged.
+
+## Isolated build job (prepared, not executed)
+
+In existing workflow `opencode-codespace`, select this branch and action `opencode-isolated-build`. The Codespace control job is skipped entirely; the separate standard hosted runner checks out only the review files, fetches the pinned public upstream, verifies original blob hashes, applies exact edits, runs 13 regressions, installs frozen dependencies with lifecycle scripts disabled, then runs typecheck, upstream unit tests and app build. No Codespace secret or provider credentials are passed. No scheduled or push trigger, deployment, artifact publication or browser test. Build can fail if upstream requires lifecycle-generated dependencies; do not bypass blindly. This new job has not been executed. Use step-level results, not only overall workflow status.

@@ -42,6 +42,7 @@ on:
           - startup-inventory
           - guardian-check
           - opencode-recovery-diagnostic
+          - opencode-isolated-build
           - opencode-recovery-resources
           - opencode-port-recover
           - opencode-forwarded-api-test
@@ -143,6 +144,7 @@ env:
 
 jobs:
   control:
+    if: ${{ github.event.inputs.action != 'opencode-isolated-build' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -1689,3 +1691,68 @@ jobs:
         run: |
           gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" \
             || echo "::warning::Не удалось удалить $REMOTE_DIR (файл пароля удаляется скриптом установки)"
+
+  opencode-isolated-build:
+    if: ${{ github.event.inputs.action == 'opencode-isolated-build' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout review candidate (no persisted credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: patches/opencode-v1.19.6
+      - name: Set up pinned upstream Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.4'
+      - name: Fetch pinned public upstream and apply reviewed edits
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/opencode-review"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/anomalyco/opencode.git
+          git -C "$upstream" fetch --depth=1 origin f4e363c8295fa90a03dddc451882fffe8fbce357
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = f4e363c8295fa90a03dddc451882fffe8fbce357
+          python3 patches/opencode-v1.19.6/apply-review.py "$upstream"
+          echo "UPSTREAM_REVIEW=$upstream" >> "$GITHUB_ENV"
+      - name: Run all thirteen original SDK and helper regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd patches/opencode-v1.19.6
+          OPENCODE_SSE_SDK="$UPSTREAM_REVIEW/packages/sdk/js/src/v2/gen/core/serverSentEvents.gen.ts" node --experimental-strip-types --test *.test.mjs
+      - name: Install locked upstream dependencies without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$UPSTREAM_REVIEW"
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck original app with patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$UPSTREAM_REVIEW"
+          bun run --cwd packages/app typecheck
+      - name: Run upstream app unit suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$UPSTREAM_REVIEW"
+          bun run --cwd packages/app test:unit
+      - name: Build upstream web app with patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$UPSTREAM_REVIEW"
+          bun run --cwd packages/app build
+          test -d packages/app/dist
+      - name: Record bounded scope
+        if: ${{ always() }}
+        run: |
+          echo "## Isolated OpenCode review" >> "$GITHUB_STEP_SUMMARY"
+          echo "No Codespace or model credentials passed to this job. Review step outcomes individually. No deployment or iPhone Safari acceptance performed." >> "$GITHUB_STEP_SUMMARY"
