@@ -59,7 +59,7 @@ jobs:
       PUBLIC_MINUTES: ${{ inputs.public_minutes || '120' }}
       APPROVAL: ${{ inputs.approval }}
       GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
-      GATEWAY_HASH: 34716a615e2eeea990f8506b9d86cd010e1f1f30
+      GATEWAY_HASH: 6ff6558bd078b150645f78ee7c957a3fc8f1fdf0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -159,6 +159,62 @@ jobs:
           # Equality with OPENCODE_SERVER_PASSWORD is enforced inside the Codespace by
           # start-browser-gateway.py, which is the only place both secrets exist.
           echo "Front-door secret present (${#GATEWAY_PASSWORD} chars). The OpenCode password is never used by phones."
+      - name: Recover existing local FreeLLMAPI if stopped (no installs or inference)
+        if: env.ACTION == 'start' || env.ACTION == 'open-public'
+        run: |
+          set -euo pipefail
+          ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
+          echo "$ports" | jq -e 'type=="array"' >/dev/null
+          vis="$(echo "$ports" | jq -r '.[] | select(.sourcePort==3001) | .visibility')"
+          if [ -n "$vis" ] && [ "$vis" != private ]; then
+            echo "::error::FreeLLMAPI port 3001 is not private; refusing service recovery."
+            exit 1
+          fi
+          gh codespace ssh -c "$CODESPACE_NAME" -- bash -s <<'REMOTE' | tee -a "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          check_catalog() {
+            python3 - <<'PY'
+          import http.client,json
+          c=http.client.HTTPConnection("127.0.0.1",3001,timeout=5)
+          try:
+              c.request("GET","/v1/models")
+              r=c.getresponse()
+              if r.status!=200: raise SystemExit(1)
+              data=json.loads(r.read(4*1024*1024)).get("data")
+              if not isinstance(data,list) or not data: raise SystemExit(1)
+              print("FreeLLMAPI model catalog: HTTP 200; models="+str(len(data))+"; no inference")
+          except (OSError,ValueError,AttributeError): raise SystemExit(1)
+          finally: c.close()
+          PY
+          }
+          if check_catalog; then exit 0; fi
+          if python3 -c 'import socket; s=socket.socket(); s.settimeout(2); raise SystemExit(s.connect_ex(("127.0.0.1",3001))!=0)'; then
+            echo "FreeLLMAPI listener exists, but catalog unconfirmed; no restart attempted."
+            exit 0
+          fi
+          guardian="$HOME/.local/bin/freellmapi-guardian.sh"
+          if [ ! -f "$guardian" ] || [ -L "$guardian" ] || [ ! -O "$guardian" ]; then
+            echo "FreeLLMAPI recovery blocked: existing guardian missing or not owned by user."
+            exit 0
+          fi
+          if ! bash -n "$guardian" || grep -Eiq '(/chat/completions|/v1/responses|generateContent|npm[[:space:]]+(ci|install|i)([[:space:]]|$)|git[[:space:]]+(clone|pull))' "$guardian"; then
+            echo "FreeLLMAPI recovery blocked: existing guardian requires review; no install or inference attempted."
+            exit 0
+          fi
+          echo "Starting the previously configured FreeLLMAPI guardian, preserving existing settings."
+          timeout 45 bash "$guardian" >/dev/null 2>&1 || true
+          for i in $(seq 1 8); do
+            if check_catalog; then exit 0; fi
+            sleep 2
+          done
+          echo "FreeLLMAPI recovery not confirmed. No new install or provider requests attempted."
+          REMOTE
+          ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
+          echo "$ports" | jq -e 'type=="array"' >/dev/null
+          vis="$(echo "$ports" | jq -r '.[] | select(.sourcePort==3001) | .visibility')"
+          if [ -n "$vis" ] && [ "$vis" != private ]; then
+            bash scripts/codespace-control.sh port-set 3001 private --require
+          fi
       - name: Deploy scripts and start a fresh gateway
         if: env.ACTION == 'start' || env.ACTION == 'open-public'
         env:

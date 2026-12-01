@@ -150,6 +150,17 @@ def main():
             ui, uh, ub = get(args.url, "/", {"Cookie": sc, "Accept": "text/html"})
             cookie_ok = hs == 200 and json.loads(hb).get("healthy") is True and ui == 200 and "text/html" in uh.get("content-type", "") and bool(ub) and b"__oc_browser_login" not in ub
         results.append(("7 browser Basic login and UI", login_ok and cookie_ok, f"login_status={st} cookie_ui={cookie_ok}"))
+        if login_ok and cookie_ok:
+            route = "/__oc_readonly_diagnostic_nonexistent_20261202"
+            baseline, _, _ = get(args.url, route, {"Authorization":auth,"Content-Type":"application/json"}, method="POST", body="{}")
+            for label, oo in (("expected",args.url.rstrip("/")), ("missing",None)):
+                hh = {"Cookie":sc,"Content-Type":"application/json","Sec-Fetch-Site":"same-origin"}
+                if oo is not None: hh["Origin"] = oo
+                code, _, _ = get(args.url, route, hh, method="POST", body="{}")
+                results.append(("9 browser POST "+label, baseline not in (0,401,403,502,503) and code == baseline, f"status={code} upstream_baseline={baseline}"))
+            hh = {"Cookie":sc,"Content-Type":"application/json","Sec-Fetch-Site":"cross-site","Origin":"https://foreign.invalid"}
+            code, _, _ = get(args.url, route, hh, method="POST", body="{}")
+            results.append(("10 browser cross-site POST denied", code == 403, f"status={code}"))
     except Exception as e:
         results.append(("7 browser Basic login and UI", False, f"error={type(e).__name__}"))
 

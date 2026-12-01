@@ -349,6 +349,22 @@ def local_tests(user: bytes, pw: bytes):
     s, h, b = request(4097, "/", headers={"Cookie": cookie})
     if s != 200 or not h.get("content-type", "").startswith("text/html") or not b:
         raise ValueError("proxied UI failed")
+    # Read-only routing regression: this deliberately nonexistent POST route does not
+    # create a session, send a prompt or invoke any model. Compare against upstream.
+    route = "/__oc_readonly_diagnostic_nonexistent_20261202"
+    baseline, _, _ = request(4096, route, "POST", {"Authorization": auth, "Content-Type": "application/json"}, "{}")
+    for seen_origin in (ORIGIN, None, "https://rewritten.invalid"):
+        headers = {"Cookie": cookie, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+        if seen_origin is not None: headers["Origin"] = seen_origin
+        if request(4097, route, "POST", headers, "{}")[0] != baseline:
+            raise ValueError("BROWSER_POST_ROUTING_FAILED")
+    for site in ("cross-site", "same-site", None):
+        headers = {"Cookie": cookie, "Content-Type": "application/json", "Origin": "https://foreign.invalid"}
+        if site: headers["Sec-Fetch-Site"] = site
+        if request(4097, route, "POST", headers, "{}")[0] != 403:
+            raise ValueError("BROWSER_POST_CSRF_GUARD_FAILED")
+    if request(4097, route, "POST", {"Cookie": cookie, "Content-Type": "application/json"}, "{}")[0] != 403:
+        raise ValueError("BROWSER_POST_MISSING_PROOF_FAILED")
     s, h, first = sse_probe(4097, "/event", {"Cookie": cookie, "Accept": "text/event-stream"})
     if s != 200 or "text/event-stream" not in h.get("content-type", "") or b"data:" not in first:
         raise ValueError("browser SSE failed")

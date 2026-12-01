@@ -202,6 +202,15 @@ function valid(req) {
   const now = Math.floor(Date.now() / 1000), expires = Number(parts[0]);
   return expires > now && expires <= now + age && equal(parts[1], sign(parts[0]));
 }
+// Fetch Metadata is browser-generated (forbidden to page JavaScript).
+// The tunnel may rewrite Origin; same-origin fetch metadata is independent proof.
+// Cookie-authenticated mutations never accept a missing/opaque origin alone.
+function browserMutationAllowed(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site === 'cross-site' || site === 'same-site') return false;
+  if (req.headers.origin === origin) return true;
+  return site === 'same-origin';
+}
 const baseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function send(res, status, body, type = 'text/plain; charset=utf-8', extra = {}) {
   res.writeHead(status, { 'Content-Type': type, ...baseHeaders, ...extra });
@@ -312,7 +321,7 @@ function proxy(req, res) {
     for (const k of ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'set-cookie', 'www-authenticate', 'proxy-authenticate', ...(h.connection || '').split(',').map(x => x.trim().toLowerCase())]) delete h[k];
     h['cache-control'] = 'no-store';
     h['x-content-type-options'] = 'nosniff';
-    h['referrer-policy'] = 'no-referrer';
+    h['referrer-policy'] = 'same-origin';
     h['x-accel-buffering'] = 'no';
     if (r.statusCode === 401) { r.resume(); send(res, 502, 'OpenCode upstream authorization failed'); return; }
     if (h.location && h.location.startsWith(upstreamOrigin + '/')) h.location = h.location.slice(upstreamOrigin.length);
@@ -452,7 +461,15 @@ const server = http.createServer(async (req, res) => {
       if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, 'Cross-site request refused');
       if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
         const o = req.headers.origin;
-        if (o !== undefined && o !== origin) return send(res, 403, 'Invalid request origin');
+        if (valid(req)) {
+          if (!browserMutationAllowed(req)) return send(res, 403, 'Invalid request origin');
+        } else if (o !== undefined && o !== origin) {
+          // Browser Basic credentials can accompany browser navigation. Only accept
+          // the browser-generated same-origin proof, not an arbitrary missing origin.
+          if (!browserMutationAllowed(req)) return send(res, 403, 'Invalid request origin');
+        } else if (req.headers['sec-fetch-site'] === 'same-site') {
+          return send(res, 403, 'Cross-site request refused');
+        }
       }
       return proxy(req, res);
     }
@@ -460,7 +477,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) return login(res);
       return send(res, 401, 'Gateway login required', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="OpenCode"' });
     }
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== origin) return send(res, 403, 'Invalid request origin');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !browserMutationAllowed(req)) return send(res, 403, 'Invalid request origin');
     if (req.headers['sec-fetch-scheme'] === 'cross-site' || req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, 'Cross-site request refused');
     proxy(req, res);
   } catch {
