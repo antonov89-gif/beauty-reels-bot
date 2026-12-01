@@ -244,6 +244,66 @@ jobs:
                    "$HOME/.config/antigravity/config.json" "$HOME/.config/gcloud/application_default_credentials.json"; do
             if [ -e "$f" ]; then stat -c '%n|present|%s bytes|%y' "$f" 2>/dev/null; else printf '%s|absent\n' "$f"; fi
           done > "$TMP/auth-files"
+          for d in "$HOME/.gemini" "$HOME/.config/gemini" "$HOME/.config/antigravity" "$HOME/.config/antigravity-cli"; do
+            [ -d "$d" ] || continue
+            find "$d" -maxdepth 3 -type f -printf '%p|%s bytes|%TY-%Tm-%TdT%TH:%TM\\n' 2>/dev/null
+          done > "$TMP/auth-tree"
+          { timeout 5 gemini --help 2>&1 | head -20 | sed 's/^/gemini_help: /'; timeout 5 agy --help 2>&1 | head -20 | sed 's/^/agy_help: /'; } > "$TMP/cli-help" || true
+          # Read-only factory/FreeLLMAPI inventory; never print env values or prompt/session content.
+          FACTORY=/home/codespace/youtube-factory
+          FREE_ROOT="$FACTORY/vendor/freellmapi"
+          {
+            printf 'factory_root=%s|present=%s\n' "$FACTORY" "$([ -d "$FACTORY" ] && echo yes || echo no)"
+            printf 'freellmapi_root=%s|present=%s\n' "$FREE_ROOT" "$([ -d "$FREE_ROOT" ] && echo yes || echo no)"
+            if [ -d "$FREE_ROOT/.git" ]; then
+              printf 'git_head=%s|branch=%s\n' "$(git -C "$FREE_ROOT" rev-parse --short HEAD 2>/dev/null)" "$(git -C "$FREE_ROOT" branch --show-current 2>/dev/null)"
+              git -C "$FREE_ROOT" status --porcelain=v1 | sed -E 's/^(.{3}).*/status=\1/'
+              git -C "$FREE_ROOT" diff --stat | head -30
+              git -C "$FREE_ROOT" ls-files | head -100
+            fi
+            find "$FREE_ROOT" -maxdepth 3 -type f \( -name 'package.json' -o -name 'pyproject.toml' -o -name 'requirements*.txt' -o -name '*.service' -o -name 'Dockerfile*' -o -name '.env*' \) \
+              -not -name '.env*' -print 2>/dev/null | sort | head -100
+            find "$FREE_ROOT" -maxdepth 3 -type f -name '.env*' -print 2>/dev/null | while IFS= read -r f; do
+              printf 'env_file=%s keys=' "$f"; sed -nE 's/^([[:space:]]*export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$f" | sort -u | paste -sd, -
+            done
+            for d in /workspaces/.freellmapi-*; do
+              [ -e "$d" ] || continue
+              printf 'recovery_candidate=%s|mtime=%s\n' "$d" "$(stat -c %y "$d" 2>/dev/null | cut -c1-19)"
+              find "$d" -maxdepth 2 -type f -printf '%p|%s bytes\n' 2>/dev/null | head -40
+            done
+          } > "$TMP/free-details"
+          python3 - "$FREE_ROOT" > "$TMP/manifests" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          p=root/'package.json'
+          if p.exists():
+              try:
+                  d=json.loads(p.read_text())
+                  print('node_package='+str(d.get('name'))+'@'+str(d.get('version')))
+                  print('npm_scripts='+','.join(sorted((d.get('scripts') or {}).keys())))
+                  print('npm_dependencies='+','.join(sorted((d.get('dependencies') or {}).keys())))
+              except Exception as e: print('package_json_parse='+type(e).__name__)
+          for p in [root/'pyproject.toml',root/'requirements.txt']:
+              if p.exists(): print('python_manifest='+str(p))
+          PY
+          grep -RIl --include='*.md' --include='*.txt' --include='*.json' --include='*.yaml' --include='*.yml' \
+            -E 'The Lantern That Came Home|film-draft-v03|lantern-production-checkpoint-2026-11-30' \
+            /home/codespace /workspaces 2>/dev/null | head -80 > "$TMP/lantern-matches" || true
+          find /home/codespace /workspaces -maxdepth 9 -type f \
+            \( -iname '*lantern*' -o -iname '*film-draft-v03*' -o -iname '*production-checkpoint-2026-11-30*' \) \
+            -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' \
+            -print 2>/dev/null | sort -u | head -100 > "$TMP/lantern-files" || true
+          { cat "$TMP/lantern-matches" "$TMP/lantern-files"; } | sort -u > "$TMP/lantern.json-lines"
+          find /home/codespace /workspaces -maxdepth 9 -type f -name 'SKILL.md' \
+            -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -print 2>/dev/null | sort -u > "$TMP/skill-paths" || true
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/skill-paths" > "$TMP/skill-paths.json"
+          grep -RInE --include='*.js' --include='*.ts' --include='*.py' --include='*.go' --include='*.rs' \
+            '(paid|billing|price|cost|free.only|openrouter|fallback|provider)' \
+            "$FREE_ROOT" 2>/dev/null | grep -vE '(node_modules|vendor/.*/test|test/|__pycache__|api.?key|token|secret|password|authorization)' | head -80 | cut -c1-220 > "$TMP/route-guard-lines" || true
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/free-details" > "$TMP/free-details.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/manifests" > "$TMP/manifests.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/lantern.json-lines" > "$TMP/lantern.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/route-guard-lines" > "$TMP/route-guard.json"
           while IFS= read -r root; do
             [ -n "$root" ] || continue
             if git -C "$root" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -260,10 +320,14 @@ jobs:
           jq -s '.' "$TMP/roots.ndjson" > "$TMP/roots.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/assets" > "$TMP/assets.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/auth-files" > "$TMP/auth-files.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/auth-tree" > "$TMP/auth-tree.json"
+          jq -Rn '[inputs | select(length>0)]' < "$TMP/cli-help" > "$TMP/cli-help.json"
           jq -Rn '[inputs | select(length>0)]' < "$TMP/session-dirs" > "$TMP/sessions.json"
           jq -n --slurpfile bins "$TMP/bins.json" --slurpfile roots "$TMP/roots.json" --slurpfile dirs "$TMP/sessions.json" \
-            --slurpfile assets "$TMP/assets.json" --slurpfile auth "$TMP/auth-files.json" \
-            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],auth_file_metadata:$auth[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
+            --slurpfile assets "$TMP/assets.json" --slurpfile auth "$TMP/auth-files.json" --slurpfile auth_tree "$TMP/auth-tree.json" --slurpfile help "$TMP/cli-help.json" \
+            --slurpfile free "$TMP/free-details.json" --slurpfile manifests "$TMP/manifests.json" \
+            --slurpfile lantern "$TMP/lantern.json" --slurpfile guards "$TMP/route-guard.json" --slurpfile skills "$TMP/skill-paths.json" \
+            '{binaries:$bins[0],candidate_roots:$roots[0],unique_session_working_directories:$dirs[0],session_directory_count:($dirs[0]|length),candidate_assets:$assets[0],skill_paths:$skills[0],auth_file_metadata:$auth[0],auth_tree_metadata:$auth_tree[0],cli_help:$help[0],freellmapi_inventory:$free[0],freellmapi_manifests:$manifests[0],lantern_checkpoint_candidates:$lantern[0],route_guard_source_matches:$guards[0],secrets_read:false,prompts_read:false,model_requests_made:false}'
           REMOTE
           jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
           jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -272,6 +336,14 @@ jobs:
           jq -r '"::notice title=Factory%20and%20tool%20roots::" + ([.candidate_roots[]|"\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
           jq -r '"::notice title=Lantern%20checkpoint%20and%20skills::" + ([.candidate_assets[]|select(test("lantern|2026-11-30|SKILL.md|factory";"i"))]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
           jq -r '"::notice title=Gemini%20Antigravity%20config%20metadata::" + (.auth_file_metadata|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.auth_tree_metadata as $a | range(0;($a|length);8) as $i | "::notice title=Gemini%20Antigravity%20auth%20tree::" + ($a[$i:$i+8]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.cli_help as $a | range(0;($a|length);8) as $i | "::notice title=Gemini%20Antigravity%20CLI%20help::" + ($a[$i:$i+8]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.freellmapi_inventory as $a | range(0;($a|length);12) as $i | "::notice title=FreeLLMAPI%20source%20inventory::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.freellmapi_manifests as $a | range(0;($a|length);12) as $i | "::notice title=FreeLLMAPI%20dependency%20manifests::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.route_guard_source_matches as $a | range(0;($a|length);10) as $i | "::notice title=FreeLLMAPI%20route%20guard%20source::" + ($a[$i:$i+10]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.lantern_checkpoint_candidates as $a | range(0;($a|length);8) as $i | "::notice title=Lantern%20Nov30%20candidate%20paths::" + ($a[$i:$i+8]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.skill_paths as $a | range(0;($a|length);12) as $i | "::notice title=Installed%20skill%20paths::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          jq -r '.skill_paths as $a | range(0;($a|length);12) as $i | "::notice title=Installed%20skill%20paths::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
 
       - name: Upload bounded tool inventory
         if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
