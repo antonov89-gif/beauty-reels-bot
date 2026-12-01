@@ -50,7 +50,7 @@ concurrency:
 jobs:
   browser-gateway:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
       CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -61,21 +61,26 @@ jobs:
       GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
       GATEWAY_HASH: ae4d9fa7f3ef52b13bf22d6a9640bde8c8306a83
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify Codespace and that 4096 stays private
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::CODESPACES_PAT missing"; exit 1; }
-          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          if [ "$ACTION" = start ]; then
+            bash scripts/codespace-control.sh ensure-available
+            bash scripts/codespace-control.sh ssh-ready
+          fi
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" || { echo "::error::Cannot read Codespace state"; exit 1; }
+          echo "Codespace state: $state" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$state" != Available ]; then echo "::error::Codespace state is $state, expected Available"; exit 1; fi
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
           vis4096="$(echo "$ports" | jq -r '.[] | select(.sourcePort==4096) | .visibility')"
           if [ "$vis4096" != "private" ]; then
             echo "::error::Port 4096 (OpenCode) must be private, found '$vis4096'"; exit 1
           fi
-      - uses: actions/checkout@v4
-        if: env.ACTION != 'status' && env.ACTION != 'enforce'
-      - uses: actions/checkout@v4
-        if: env.ACTION == 'enforce'
       - name: Check the front-door secret
         if: env.ACTION == 'open-public' || env.ACTION == 'start'
         env:
@@ -109,6 +114,7 @@ jobs:
                    scripts/verify-public.py scripts/gateway-watchdog.sh scripts/start-browser-gateway.py; do
             test -f "$f" || { echo "::error::missing $f"; exit 1; }
           done
+          echo "GATEWAY_DEPLOYMENT_STARTED=true" >> "$GITHUB_ENV"
           # A previously running gateway (old code/env) must not survive: it would keep the
           # old password and block the strict launcher with PORT_OCCUPIED/GATEWAY_EXISTS.
           bash scripts/close-port.sh 4097
@@ -210,7 +216,7 @@ jobs:
           set -euo pipefail
           python3 scripts/verify-public.py --url "$PUBLIC_URL" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Rollback on failure or cancellation (must prove the port is private)
-        if: always() && (failure() || cancelled()) && (env.ACTION == 'open-public' || env.ACTION == 'start')
+        if: always() && (failure() || cancelled()) && env.GATEWAY_DEPLOYMENT_STARTED == 'true' && (env.ACTION == 'open-public' || env.ACTION == 'start')
         run: |
           set -uo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- 'rm -f "$HOME/.config/opencode-browser-gateway/public_until"' || echo "::warning::Local window revocation not confirmed"
