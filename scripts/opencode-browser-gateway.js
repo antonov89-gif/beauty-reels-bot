@@ -207,10 +207,29 @@ function send(res, status, body, type = 'text/plain; charset=utf-8', extra = {})
   res.writeHead(status, { 'Content-Type': type, ...baseHeaders, ...extra });
   res.end(body);
 }
+const loginCookie = '__Host-oc_login';
+const loginChallenges = new Map();
+function newLoginChallenge() {
+  const now = Date.now();
+  for (const [k, until] of loginChallenges) if (until <= now) loginChallenges.delete(k);
+  while (loginChallenges.size >= 512) loginChallenges.delete(loginChallenges.keys().next().value);
+  const nonce = crypto.randomBytes(32).toString('hex');
+  loginChallenges.set(nonce, now + 300000);
+  return nonce;
+}
+function consumeLoginChallenge(req, token) {
+  if (!/^[0-9a-f]{64}$/.test(token || '')) return false;
+  const matches = String(req.headers.cookie || '').split(';').map(s => s.trim()).filter(s => s.startsWith(loginCookie + '='));
+  if (matches.length !== 1 || !equal(matches[0].slice(loginCookie.length + 1), token)) return false;
+  const until = loginChallenges.get(token);
+  loginChallenges.delete(token);
+  return Number.isFinite(until) && until > Date.now();
+}
 function login(res, status = 200) {
-  send(res, status, '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p>Введите пароль шлюза.</p><form method="post" action="/__oc_login"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>',
+  const nonce = newLoginChallenge();
+  send(res, status, '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenCode</title><main style="max-width:360px;margin:12vh auto;padding:20px;font:18px system-ui"><h1>OpenCode</h1><p>Введите пароль шлюза.</p><form method="post" action="/__oc_login"><input type="hidden" name="csrf" value="' + nonce + '"><input name="password" type="password" autocomplete="current-password" required style="box-sizing:border-box;width:100%;padding:12px;font-size:18px"><button style="margin-top:12px;padding:12px;font-size:18px">Войти</button></form></main></html>',
     'text/html; charset=utf-8',
-    { 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
+    { 'Set-Cookie': loginCookie + '=' + nonce + '; Path=/; Max-Age=300; HttpOnly; Secure; SameSite=Lax', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
 }
 
 // ---------------------------------------------------------------- live connections
@@ -378,11 +397,19 @@ const server = http.createServer(async (req, res) => {
       return login(res);
     }
     if (pathname === '/__oc_login' && req.method === 'POST') {
-      if (req.headers.origin !== origin || !String(req.headers['content-type'] || '').startsWith('application/x-www-form-urlencoded')) return send(res, 403, 'Invalid login origin');
+      const suppliedOrigin = req.headers.origin;
+      if (req.headers['sec-fetch-site'] === 'cross-site' ||
+          (suppliedOrigin !== undefined && suppliedOrigin !== 'null' && suppliedOrigin !== origin) ||
+          !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/x-www-form-urlencoded'))
+        return send(res, 403, 'Invalid login origin');
       const ckey = clientKey(req);
       let data = '';
       for await (const chunk of req) { data += chunk.toString(); if (data.length > 4096) { req.destroy(); return; } }
-      const pw = new URLSearchParams(data).get('password') || '';
+      const params = new URLSearchParams(data);
+      if (windowState() !== 'active') return expiredResponse(res, windowState());
+      if (params.getAll('csrf').length !== 1 || !consumeLoginChallenge(req, params.get('csrf')))
+        return send(res, 403, 'Login form expired or cookie unavailable. Reload the server page.');
+      const pw = params.get('password') || '';
       if (!equal(pw, frontPassword)) {
         const secs = recordFailure(ckey);
         if (secs) return send(res, 429, 'Too many attempts', 'text/plain; charset=utf-8', { 'Retry-After': String(secs) });

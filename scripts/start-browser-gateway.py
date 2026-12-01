@@ -280,13 +280,27 @@ def local_tests(user: bytes, pw: bytes):
         raise ValueError("login page failed")
     if h.get("referrer-policy", "").lower() != "same-origin":
         raise ValueError("LOGIN_REFERRER_POLICY_INVALID")
-    # Do not relax the cross-origin gate to fix browser navigation.
-    for invalid_origin in ("null", "https://invalid.example"):
-        status, _, _ = request(4097, "/__oc_login", "POST",
-                               {"Origin": invalid_origin, "Content-Type": "application/x-www-form-urlencoded"},
-                               urlencode({"password": "not-a-real-password"}))
-        if status != 403:
+    import re
+    def form_challenge():
+        code, hdr, body = request(4097, "/__oc_login", headers={"Accept": "text/html"})
+        match = re.search(rb'name="csrf" value="([0-9a-f]{64})"', body)
+        if code != 200 or not match or not hdr.get("set-cookie", "").startswith("__Host-oc_login="):
+            raise ValueError("LOGIN_CHALLENGE_MISSING")
+        return match.group(1).decode(), hdr["set-cookie"].split(";")[0]
+    def submit_form(nonce, challenge_cookie, browser_origin=None, site=None):
+        headers = {"Content-Type": "application/x-www-form-urlencoded", "Cookie": challenge_cookie}
+        if browser_origin is not None: headers["Origin"] = browser_origin
+        if site is not None: headers["Sec-Fetch-Site"] = site
+        return request(4097, "/__oc_login", "POST", headers,
+                       urlencode({"csrf": nonce, "password": front}))
+    nonce, challenge_cookie = form_challenge()
+    for bad_origin, bad_site in (("https://invalid.example", None), (None, "cross-site")):
+        if submit_form(nonce, challenge_cookie, bad_origin, bad_site)[0] != 403:
             raise ValueError("LOGIN_ORIGIN_GUARD_FAILED")
+    if submit_form(nonce, "", "null")[0] != 403:
+        raise ValueError("LOGIN_COOKIE_GUARD_FAILED")
+    if submit_form("0" * 64, challenge_cookie, ORIGIN)[0] != 403:
+        raise ValueError("LOGIN_TOKEN_GUARD_FAILED")
     if request(4097, "/global/health")[0] != 401:
         raise ValueError("unauthenticated API not denied")
     # Client errors must not be able to lock the owner out of the mobile path:
@@ -306,13 +320,17 @@ def local_tests(user: bytes, pw: bytes):
     s, h, first = sse_probe(4097, "/event", {"Authorization": front_auth, "Accept": "text/event-stream"})
     if s != 200 or "text/event-stream" not in h.get("content-type", "") or b"data:" not in first:
         raise ValueError("mobile SSE failed")
-    # Browser form path.
-    s, h, b = request(4097, "/__oc_login", "POST",
-                      {"Origin": ORIGIN, "Content-Type": "application/x-www-form-urlencoded"},
-                      urlencode({"password": front}))
-    if s != 303 or "set-cookie" not in h:
-        raise ValueError("login failed")
-    cookie = h["set-cookie"].split(";")[0]
+    # Browser form path: exact, missing and opaque Origin.
+    for browser_origin in (ORIGIN, None, "null"):
+        nonce, challenge_cookie = form_challenge()
+        s, h, b = submit_form(nonce, challenge_cookie, browser_origin)
+        if s != 303 or not h.get("set-cookie", "").startswith("__Host-oc_browser="):
+            raise ValueError("LOGIN_FORM_FAILED")
+        cookie = h["set-cookie"].split(";")[0]
+        if submit_form(nonce, challenge_cookie, browser_origin)[0] != 403:
+            raise ValueError("LOGIN_REPLAY_GUARD_FAILED")
+        if request(4097, "/global/health", headers={"Cookie": cookie})[0] != 200:
+            raise ValueError("LOGIN_COOKIE_AUTH_FAILED")
     s, h, b = request(4097, "/global/health", headers={"Cookie": cookie})
     if s != 200 or json.loads(b).get("healthy") is not True:
         raise ValueError("proxied health failed")

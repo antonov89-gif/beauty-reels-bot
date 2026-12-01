@@ -35,14 +35,16 @@ def basic(user, pw):
     return "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
 
 
-def get(url, path, headers=None, timeout=20):
+def get(url, path, headers=None, timeout=20, method="GET", body=None):
     host, port, base_path, insecure = split_url(url)
     c = connect(host, port, insecure, timeout)
     try:
-        c.request("GET", base_path.rstrip("/") + path, headers=headers or {})
+        c.request(method, base_path.rstrip("/") + path, body=body, headers=headers or {})
         r = c.getresponse()
         body = r.read(65536)
-        return r.status, {k.lower(): v for k, v in r.getheaders()}, body
+        headers_out = {k.lower(): v for k, v in r.getheaders()}
+        headers_out["all-set-cookie"] = [v for k, v in r.getheaders() if k.lower() == "set-cookie"]
+        return r.status, headers_out, body
     finally:
         try:
             c.close()
@@ -133,6 +135,30 @@ def main():
     except Exception:
         s, owner_ok = 0, False
     results.append(("5 owner access under lockout", owner_ok, f"status={s}"))
+
+    # Browser form POST and session-cookie round trip over the public tunnel.
+    import re
+    from urllib.parse import urlencode
+    for browser_origin in (None, "null"):
+        form_ok, detail = False, "not attempted"
+        try:
+            status, hdr, body = get(args.url, "/__oc_login")
+            nonce = re.search(rb'name="csrf" value="([0-9a-f]{64})"', body)
+            csrf_cookie = next((c.split(";")[0] for c in hdr.get("all-set-cookie", []) if c.startswith("__Host-oc_login=")), None)
+            if status != 200 or not nonce or not csrf_cookie:
+                raise ValueError("form challenge unavailable")
+            headers = {"Content-Type": "application/x-www-form-urlencoded", "Cookie": csrf_cookie}
+            if browser_origin is not None: headers["Origin"] = browser_origin
+            status, hdr, _ = get(args.url, "/__oc_login", headers, method="POST",
+                                 body=urlencode({"csrf": nonce.group(1).decode(), "password": pw}))
+            session_cookie = next((c.split(";")[0] for c in hdr.get("all-set-cookie", []) if c.startswith("__Host-oc_browser=")), None)
+            if status == 303 and session_cookie:
+                hs, _, hb = get(args.url, "/global/health", {"Cookie": session_cookie})
+                form_ok = hs == 200 and json.loads(hb).get("healthy") is True
+            detail = f"form_status={status} cookie_auth={form_ok}"
+        except Exception as e:
+            detail = f"error={type(e).__name__}"
+        results.append(("6 browser form " + ("missing Origin" if browser_origin is None else "null Origin"), form_ok, detail))
 
     ok = True
     for name, passed, detail in results:
