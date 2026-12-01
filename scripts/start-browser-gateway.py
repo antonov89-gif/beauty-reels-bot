@@ -356,7 +356,8 @@ def local_tests(user: bytes, pw: bytes):
     for seen_origin in (ORIGIN, None, "https://rewritten.invalid"):
         headers = {"Cookie": cookie, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
         if seen_origin is not None: headers["Origin"] = seen_origin
-        if request(4097, route, "POST", headers, "{}")[0] != baseline:
+        status, response_headers, _ = request(4097, route, "POST", headers, "{}")
+        if status != baseline or response_headers.get("x-oc-upstream-response") != "1":
             raise ValueError("BROWSER_POST_ROUTING_FAILED")
     for site in ("cross-site", "same-site", None):
         headers = {"Cookie": cookie, "Content-Type": "application/json", "Origin": "https://foreign.invalid"}

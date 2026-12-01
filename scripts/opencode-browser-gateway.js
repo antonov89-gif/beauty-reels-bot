@@ -323,6 +323,8 @@ function proxy(req, res) {
     h['x-content-type-options'] = 'nosniff';
     h['referrer-policy'] = 'same-origin';
     h['x-accel-buffering'] = 'no';
+    // Set by this proxy, never used as an authentication credential.
+    h['x-oc-upstream-response'] = '1';
     if (r.statusCode === 401) { r.resume(); send(res, 502, 'OpenCode upstream authorization failed'); return; }
     if (h.location && h.location.startsWith(upstreamOrigin + '/')) h.location = h.location.slice(upstreamOrigin.length);
     res.writeHead(r.statusCode, h);

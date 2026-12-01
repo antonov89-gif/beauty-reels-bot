@@ -59,7 +59,7 @@ jobs:
       PUBLIC_MINUTES: ${{ inputs.public_minutes || '120' }}
       APPROVAL: ${{ inputs.approval }}
       GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
-      GATEWAY_HASH: 6ff6558bd078b150645f78ee7c957a3fc8f1fdf0
+      GATEWAY_HASH: 22bc62880c8e26433a6a3eae5a6d87986b79b442
     steps:
       - uses: actions/checkout@v4
         with:
@@ -201,13 +201,54 @@ jobs:
             echo "FreeLLMAPI recovery blocked: existing guardian requires review; no install or inference attempted."
             exit 0
           fi
+          export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+          if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+            for d in "$HOME"/.nvm/versions/node/*/bin; do
+              if [ -x "$d/node" ] && [ -x "$d/npm" ]; then export PATH="$d:$PATH"; break; fi
+            done
+          fi
+          echo "FreeLLMAPI runtime: node=$(node --version 2>/dev/null || echo missing) npm=$(npm --version 2>/dev/null || echo missing)"
+          root="$HOME/youtube-factory/vendor/freellmapi"
+          for item in package.json server/package.json node_modules/.bin/tsx .env; do
+            if [ -e "$root/$item" ]; then echo "FreeLLMAPI existing $item: present"; else echo "FreeLLMAPI existing $item: absent"; fi
+          done
           echo "Starting the previously configured FreeLLMAPI guardian, preserving existing settings."
-          timeout 45 bash "$guardian" >/dev/null 2>&1 || true
+          umask 077
+          capture="$(mktemp)"
+          trap 'rm -f "$capture"' EXIT
+          rc=0
+          timeout 45 bash "$guardian" >"$capture" 2>&1 || rc=$?
+          echo "FreeLLMAPI guardian exit code: $rc"
           for i in $(seq 1 8); do
             if check_catalog; then exit 0; fi
             sleep 2
           done
-          echo "FreeLLMAPI recovery not confirmed. No new install or provider requests attempted."
+          python3 - "$capture" <<'PY'
+          import pathlib,sys,re,http.client
+          home=pathlib.Path.home()
+          logs=[pathlib.Path(sys.argv[1])]
+          for root in (home,home/".local/state",home/".local/share",home/"youtube-factory/vendor/freellmapi",home/"youtube-factory"):
+              if root.is_dir():
+                  logs.extend(p for p in root.glob("*freellmapi*.log") if p.is_file() and not p.is_symlink())
+          patterns={"missing_node_or_command":r"command not found|node: not found|npm: not found","missing_module":r"ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|Cannot find module|Cannot find package","native_sqlite":r"better-sqlite3|could not locate the bindings|SQLITE_","port_conflict":r"EADDRINUSE","permission":r"EACCES|Permission denied","missing_path":r"ENOENT|No such file or directory","configuration":r"ENCRYPTION_KEY|invalid config|missing env","timeout":r"timed out|timeout","storage":r"ENOSPC|no space left"}
+          hits=set()
+          for p in set(logs):
+              try:
+                  with p.open("rb") as f:
+                      f.seek(max(0,p.stat().st_size-131072))
+                      text=f.read(131072).decode(errors="replace")
+                  hits.update(k for k,v in patterns.items() if re.search(v,text,re.I))
+              except OSError: pass
+          print("FreeLLMAPI startup error categories: "+(",".join(sorted(hits)) or "not identified"))
+          for path in ("/health","/healthz","/v1/models"):
+              c=http.client.HTTPConnection("127.0.0.1",3001,timeout=3)
+              try:
+                  c.request("GET",path)
+                  print("FreeLLMAPI "+path+": HTTP "+str(c.getresponse().status))
+              except OSError as e: print("FreeLLMAPI "+path+": "+type(e).__name__)
+              finally: c.close()
+          PY
+          echo "FreeLLMAPI catalog recovery not confirmed. No new install or explicit inference request attempted."
           REMOTE
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
           echo "$ports" | jq -e 'type=="array"' >/dev/null

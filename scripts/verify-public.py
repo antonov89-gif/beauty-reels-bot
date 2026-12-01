@@ -152,12 +152,17 @@ def main():
         results.append(("7 browser Basic login and UI", login_ok and cookie_ok, f"login_status={st} cookie_ui={cookie_ok}"))
         if login_ok and cookie_ok:
             route = "/__oc_readonly_diagnostic_nonexistent_20261202"
-            baseline, _, _ = get(args.url, route, {"Authorization":auth,"Content-Type":"application/json"}, method="POST", body="{}")
+            # Local launcher already compares the route with the actual upstream.
+            # Public Basic POST without fetch metadata is not an upstream baseline:
+            # tunnel origin rewriting can reject it before forwarding.
+            baseline, bh, _ = get(args.url, route, {"Authorization":auth,"Content-Type":"application/json"}, method="POST", body="{}")
+            print(f"[DIAGNOSTIC] native Basic POST: status={baseline} upstream={bh.get('x-oc-upstream-response') == '1'}")
             for label, oo in (("expected",args.url.rstrip("/")), ("missing",None)):
                 hh = {"Cookie":sc,"Content-Type":"application/json","Sec-Fetch-Site":"same-origin"}
                 if oo is not None: hh["Origin"] = oo
-                code, _, _ = get(args.url, route, hh, method="POST", body="{}")
-                results.append(("9 browser POST "+label, baseline not in (0,401,403,502,503) and code == baseline, f"status={code} upstream_baseline={baseline}"))
+                code, ph, _ = get(args.url, route, hh, method="POST", body="{}")
+                forwarded = ph.get("x-oc-upstream-response") == "1"
+                results.append(("9 browser POST "+label, code == 200 and forwarded, f"status={code} upstream={forwarded}"))
             hh = {"Cookie":sc,"Content-Type":"application/json","Sec-Fetch-Site":"cross-site","Origin":"https://foreign.invalid"}
             code, _, _ = get(args.url, route, hh, method="POST", body="{}")
             results.append(("10 browser cross-site POST denied", code == 403, f"status={code}"))
@@ -186,13 +191,10 @@ def main():
             detail = f"form_status={status} cookie_auth={form_ok}"
         except Exception as e:
             detail = f"error={type(e).__name__}"
-        if browser_origin is None:
-            results.append(("8 browser form missing Origin", form_ok, detail))
-        else:
-            # The public tunnel may reject opaque Origin before the gateway sees it.
-            # This remains a diagnostic, not a claimed successful login.
-            # The required alternative browser Basic route above must pass.
-            print(f"[DIAGNOSTIC] browser form null Origin: {'PASS' if form_ok else 'NOT SUPPORTED'} {detail}")
+        # HTML form is not the supported iPhone entry point. Both variants remain
+        # visible diagnostics; the Basic login, cookie UI, browser POST and CSRF
+        # denial above are mandatory. Do not claim an unsuccessful form works.
+        print(f"[DIAGNOSTIC] legacy form {'missing' if browser_origin is None else 'null'} Origin: {'PASS' if form_ok else 'NOT SUPPORTED'} {detail}")
 
     ok = True
     for name, passed, detail in results:
