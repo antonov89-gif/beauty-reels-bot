@@ -338,19 +338,18 @@ jobs:
           jq -e . "$RUNNER_TEMP/tool-report/inventory.json" >/dev/null
           jq -r '"::notice title=Discovery%20array%20counts::sessions=" + (.unique_session_working_directories|length|tostring) + "; skills=" + (.skill_paths|length|tostring) + "; assets=" + (.candidate_assets|length|tostring) + "; FreeLLMAPI-details=" + (.freellmapi_inventory|length|tostring) + "; manifests=" + (.freellmapi_manifests|length|tostring) + "; route-guard-matches=" + (.route_guard_source_matches|length|tostring) + "; Lantern-candidates=" + (.lantern_checkpoint_candidates|length|tostring)' "$RUNNER_TEMP/tool-report/inventory.json"
           jq -r '"Tools (name=path [version]): " + ([.binaries[] | "\(.name)=\(.path // "-") [\(.version)]"]|join("; ")) + "\nCandidate roots: " + ([.candidate_roots[] | "\(.path) -> \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join("; ")) + "\nCandidate assets: " + (.candidate_assets|join("; ")) + "\nGemini/Antigravity auth file metadata: " + (.auth_file_metadata|join("; ")) + "\nOpenCode session working directories (\(.session_directory_count), metadata only): " + (.unique_session_working_directories|join("; "))' "$RUNNER_TEMP/tool-report/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -r '"::notice title=Read-only%20tool%20versions::" + ([.binaries[]|"\(.name)=\(.path // "missing") [\(.version)]"]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '"::notice title=OpenCode%20session%20workdirs::count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '"::notice title=Factory%20and%20tool%20roots::" + ([.candidate_roots[]|"\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '"::notice title=Lantern%20checkpoint%20and%20skills::" + ([.candidate_assets[]|select(test("lantern|2026-11-30|SKILL.md|factory";"i"))]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '"::notice title=Gemini%20Antigravity%20config%20metadata::" + (.auth_file_metadata|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.auth_tree_metadata as $a | range(0;($a|length);8) as $i | "::notice title=Gemini%20Antigravity%20auth%20tree::" + ($a[$i:$i+8]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.cli_help as $a | range(0;($a|length);8) as $i | "::notice title=Gemini%20Antigravity%20CLI%20help::" + ($a[$i:$i+8]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.freellmapi_inventory as $a | range(0;($a|length);12) as $i | "::notice title=FreeLLMAPI%20source%20inventory::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.freellmapi_manifests as $a | range(0;($a|length);12) as $i | "::notice title=FreeLLMAPI%20dependency%20manifests::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.route_guard_source_matches as $a | range(0;($a|length);10) as $i | "::notice title=FreeLLMAPI%20route%20guard%20source::" + ($a[$i:$i+10]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.lantern_checkpoint_candidates as $a | range(0;($a|length);8) as $i | "::notice title=Lantern%20Nov30%20candidate%20paths::" + ($a[$i:$i+8]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.skill_paths as $a | range(0;($a|length);12) as $i | "::notice title=Installed%20skill%20paths::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
-          jq -r '.skill_paths as $a | range(0;($a|length);12) as $i | "::notice title=Installed%20skill%20paths::" + ($a[$i:$i+12]|join(" | "))' "$RUNNER_TEMP/tool-report/inventory.json"
+          REPORT="$RUNNER_TEMP/tool-report/inventory.json"
+          emit_notice() { title="$1"; expr="$2"; value="$(jq -r "$expr" "$REPORT" | paste -sd ' | ' - | cut -c1-3000)"; echo "::notice title=$title::$value"; }
+          emit_notice 'Read-only%20tool%20versions' '.binaries[] | "\(.name)=\(.path // "missing") [\(.version)]"'
+          emit_notice 'OpenCode%20session%20workdirs' '"count=" + (.session_directory_count|tostring) + " | " + (.unique_session_working_directories|join(" | "))'
+          emit_notice 'Factory%20and%20tool%20roots' '.candidate_roots[] | "\(.path) => \(.git_root) branch=\(.branch) commit=\(.commit) dirty=\(.dirty_entries)"'
+          emit_notice 'FreeLLMAPI%20source%20inventory' '.freellmapi_inventory[]'
+          emit_notice 'FreeLLMAPI%20dependency%20manifests' '.freellmapi_manifests[]'
+          emit_notice 'FreeLLMAPI%20route%20guard%20source' '.route_guard_source_matches[]'
+          emit_notice 'Lantern%20Nov30%20candidate%20paths' '.lantern_checkpoint_candidates[]'
+          emit_notice 'Installed%20skill%20paths' '.skill_paths[]'
+          emit_notice 'Gemini%20Antigravity%20auth%20metadata' '.auth_file_metadata[], .auth_tree_metadata[]'
+          emit_notice 'Gemini%20Antigravity%20CLI%20help' '.cli_help[]'
 
       - name: Upload bounded tool inventory
         if: ${{ env.ACTION == 'status' && env.STATE == 'Available' && success() }}
