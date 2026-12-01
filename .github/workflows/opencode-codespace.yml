@@ -32,6 +32,66 @@ jobs:
           ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
           echo "$ports" | jq -e 'type=="array" and ([.[]|select(.sourcePort==4096 and .visibility=="private")]|length)==1 and all(.[]|select(.sourcePort==4097); .visibility=="private")' >/dev/null
+      - name: Read-only gateway startup diagnosis
+        if: env.ACTION == 'status'
+        run: |
+          set -euo pipefail
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 - <<'PY' > "$RUNNER_TEMP/gateway-status.json"
+          import os,pathlib,json,http.client,subprocess,shutil,stat
+          home=pathlib.Path.home()
+          def probe(port,path):
+              c=http.client.HTTPConnection("127.0.0.1",port,timeout=4)
+              try:
+                  c.request("GET",path)
+                  r=c.getresponse()
+                  out={"http":r.status}
+                  if port==4097 and r.status==200:
+                      try:
+                          j=json.loads(r.read(4096))
+                          out["gateway"]=j.get("gateway") is True
+                          if isinstance(j.get("pid"),int): out["pid"]=j["pid"]
+                      except Exception: out["gateway"]=False
+                  return out
+              except Exception as e: return {"error":type(e).__name__}
+              finally: c.close()
+          def systemd_status():
+              if not shutil.which("systemctl"): return {"available":False}
+              try:
+                  r=subprocess.run(["systemctl","--user","show-environment"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
+                  if r.returncode: return {"available":False,"returncode":r.returncode}
+                  r=subprocess.run(["systemctl","--user","show","opencode-browser-gateway.service","--property=LoadState,ActiveState,SubState,Result,MainPID,ExecMainCode,ExecMainStatus,NRestarts"],capture_output=True,text=True,timeout=5)
+                  allowed={"LoadState","ActiveState","SubState","Result","MainPID","ExecMainCode","ExecMainStatus","NRestarts"}
+                  import re
+                  fields={}
+                  for line in r.stdout.splitlines():
+                      k,sep,v=line.partition("=")
+                      if sep and k in allowed and re.fullmatch(r"[A-Za-z0-9_-]{1,40}",v): fields[k]=v
+                  return {"available":True,"returncode":r.returncode,**fields}
+              except Exception as e: return {"error":type(e).__name__}
+          def info(p):
+              try:
+                  s=p.lstat()
+                  return {"exists":True,"regular":stat.S_ISREG(s.st_mode),"mode":oct(stat.S_IMODE(s.st_mode)),"owned_by_user":s.st_uid==os.getuid()}
+              except FileNotFoundError: return {"exists":False}
+              except OSError: return {"unavailable":True}
+          procs=[]
+          for p in pathlib.Path("/proc").iterdir():
+              if not p.name.isdigit(): continue
+              try:
+                  if p.stat().st_uid!=os.getuid(): continue
+                  cmd=(p/"cmdline").read_bytes().split(b"\0")
+                  if len(cmd)>=2 and pathlib.Path(os.fsdecode(cmd[0])).name in ("node","nodejs") and any(x.endswith(b"/opencode-browser-gateway.js") for x in cmd[1:]):
+                      procs.append(int(p.name))
+              except (OSError,ValueError): pass
+          print(json.dumps({"opencode":probe(4096,"/global/health"),"gateway":probe(4097,"/__oc_gateway_health"),"systemd":systemd_status(),"gateway_pids":procs,"unit_file":info(home/".config/systemd/user/opencode-browser-gateway.service"),"env_file":info(home/".config/opencode-browser-gateway.env"),"node_available":bool(shutil.which("node")),"disk_free_mib":shutil.disk_usage(home).free//1048576}))
+          PY
+          jq -e 'type=="object"' "$RUNNER_TEMP/gateway-status.json" >/dev/null
+          {
+            echo 'Gateway startup diagnosis (read-only; no secrets or logs):'
+            echo '~~~json'
+            cat "$RUNNER_TEMP/gateway-status.json"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         if: env.ACTION == 'start'
       - name: Start gateway outside the SSH session (systemd user unit)
@@ -47,7 +107,12 @@ jobs:
           remote="$(tar czf - scripts/opencode-browser-gateway.js scripts/start-browser-gateway.py scripts/ensure-port.sh \
             | gh codespace ssh -c "$CODESPACE_NAME" -- 'umask 077; d=$(mktemp -d "$HOME/.local/share/opencode-browser-gateway.XXXXXXXX") && tar xzf - -C "$d" && echo "$d"' | tail -n1)"
           [[ "$remote" =~ ^/home/codespace/\.local/share/opencode-browser-gateway\.[A-Za-z0-9]{8}$ ]]
-          gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN' python3 '$remote/scripts/start-browser-gateway.py'" >"$RUNNER_TEMP/oc-gateway.json"
+          echo "Gateway source checks and upload completed." >> "$GITHUB_STEP_SUMMARY"
+          if ! gh codespace ssh -c "$CODESPACE_NAME" -- "umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN' python3 '$remote/scripts/start-browser-gateway.py'" >"$RUNNER_TEMP/oc-gateway.json"; then
+            echo "Gateway launcher failed before registration." >> "$GITHUB_STEP_SUMMARY"
+            jq -c 'select(.status=="BLOCKED") | {status,error_type:(.error_type|if type=="string" and test("^[A-Za-z_][A-Za-z_0-9]{0,60}$") then . else "unknown" end)}' "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+            exit 1
+          fi
           jq -e '.status=="LOCAL_GATEWAY_PASS" and .proxied_health==200 and .proxied_ui==200 and .unauthenticated_api==401 and .mobile_health==200 and .mobile_session==200 and .mobile_sse==200 and .browser_sse==200 and (.gateway_pid|type)=="number" and (.launcher=="systemd" or .launcher=="setsid")' "$RUNNER_TEMP/oc-gateway.json" >/dev/null
           cat "$RUNNER_TEMP/oc-gateway.json" >> "$GITHUB_STEP_SUMMARY"
           echo "GATEWAY_PID=$(jq -r .gateway_pid "$RUNNER_TEMP/oc-gateway.json")" >> "$GITHUB_ENV"
