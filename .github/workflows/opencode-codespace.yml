@@ -68,7 +68,13 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::CODESPACES_PAT missing"; exit 1; }
-          if [ "$ACTION" = start ]; then
+          # An explicitly approved public launch must also wake a stopped Codespace.
+          # Validate approval and duration before waking it; status remains read-only.
+          if [ "$ACTION" = open-public ]; then
+            test "$APPROVAL" = I-APPROVE-PUBLIC-4097 || { echo "::error::Explicit owner approval required"; exit 1; }
+            [[ "$PUBLIC_MINUTES" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$PUBLIC_MINUTES" -ge 5 ] && [ "$PUBLIC_MINUTES" -le 1440 ] || { echo "::error::Public access limited to 5-1440 minutes"; exit 1; }
+          fi
+          if [ "$ACTION" = start ] || [ "$ACTION" = open-public ]; then
             bash scripts/codespace-control.sh ensure-available
             bash scripts/codespace-control.sh ssh-ready
           fi
@@ -79,7 +85,7 @@ jobs:
           echo "$ports" | jq -e 'type=="array" and all(.[]; (.sourcePort|type)=="number" and (.visibility|type)=="string")' >/dev/null
           echo "$ports" | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> "$GITHUB_STEP_SUMMARY"
           vis4096="$(echo "$ports" | jq -r '.[] | select(.sourcePort==4096) | .visibility')"
-          if [ "$ACTION" = start ] && [ -z "$vis4096" ]; then
+          if { [ "$ACTION" = start ] || [ "$ACTION" = open-public ]; } && [ -z "$vis4096" ]; then
             echo "Port 4096 absent from tunnel: checking existing local OpenCode."
             gh codespace ssh -c "$CODESPACE_NAME" -- bash -s <<'REMOTE'
           set -euo pipefail
