@@ -19,4 +19,16 @@ Actual Node v22.16.0 local test execution: 9/9 passed (six deterministic timer t
 
 Pinned upstream server-sync.tsx (blob 13a0b74bc6f3a3e1156787e9facc17ba3241d53a) handles global server.connected by refetching bootstrap and queuing active directories, subject to its recent-bootstrap guard. event-reducer.ts also invokes refresh on server.connected. Existing upstream resync is preserved; whether actual session messages catch up after backgrounding still requires a full app test.
 
-Run both suites: node --experimental-strip-types --test *.test.mjs
+Run the helper and fixture suites: node --experimental-strip-types --test event-stream-recovery.test.mjs event-stream-transport.test.mjs
+
+## Original SDK transport verification (2026-12-01)
+
+Local Node 22.16.0: 13/13 tests pass, including four new real loopback HTTP tests using the **unmodified original upstream** v2 SDK's createSseClient function. The source file packages/sdk/js/src/v2/gen/core/serverSentEvents.gen.ts was retrieved through the GitHub connector, reproduced locally, and verified by git hash-object against blob 056a812593223d1fed57b7b0bbaac58f4ab37c23. No substitute SDK or network inference.
+
+Cases: silent response, incomplete SSE frame, stalled HTTP headers, healthy heartbeat traffic. The first three abort exactly one request and reconnect; healthy traffic stays connected. Each fixture asserts zero non-GET requests. The test harness uses an accelerated 250ms watchdog and 10ms SDK backoff (not production timing), and an external retry loop; it does not execute the full server-sdk.tsx Solid context, v2 eventApi transport, app synchronization or Safari. The SDK test requires an exact source file and refuses mismatched Git blob bytes.
+
+Run all 13 tests with Node 22.16+:
+```sh
+OPENCODE_SSE_SDK=/absolute/path/to/pinned/opencode/packages/sdk/js/src/v2/gen/core/serverSentEvents.gen.ts node --experimental-strip-types --test *.test.mjs
+```
+No complete upstream application build was possible locally: Bun absent; git ls-remote failed DNS resolution. Do not deploy on the basis of SDK tests. Remaining acceptance: disposable pinned upstream checkout, original locked dependency build and typecheck, real Solid client with controlled silent stream, v2 transport and WebKit/Safari backgrounding; check no repeated model submission and no session loss. Use an isolated free environment with no provider credentials. Production Codespace remains unchanged.
