@@ -10,6 +10,7 @@ on:
           - status
           - connect
           - disconnect
+          - repair
 permissions:
   contents: read
 concurrency:
@@ -35,7 +36,7 @@ jobs:
       - name: Dedicated private tunnel
         run: |
           set -euo pipefail
-          case "$ACTION" in status|connect|disconnect) ;; *) exit 1;; esac
+          case "$ACTION" in status|connect|disconnect|repair) ;; *) exit 1;; esac
           { printf '%s\n%s\n' "$ACTION" "$([ "$ACTION" = connect ] && printf '%s' "$TS_AUTHKEY" || true)"
             cat <<'REMOTE'
           set -euo pipefail
@@ -108,6 +109,43 @@ jobs:
               except subprocess.TimeoutExpired: proc.kill(); proc.wait()
           PY
             fi
+            exit 0
+          fi
+          if [ "$MODE" = repair ]; then
+            test -x "$root/tailscale" && test -S "$socket" || { echo "Existing tunnel unavailable; no restart attempted"; exit 1; }
+            test "$(ts status --json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("BackendState","unknown"))')" = Running || { echo "Tunnel not Running; no restart attempted"; exit 1; }
+            config="$(ts serve status --json)"
+            printf '%s' "$config" | python3 -c 'import sys,json; d=json.load(sys.stdin) or {}; assert not any((d.get("AllowFunnel") or {}).values()), "Funnel detected; refusing changes"; assert (d.get("TCP") or {}).get("443",{}).get("HTTPS"), "Expected existing HTTPS service"'
+            # Add only a harmless static test on a separate private port.
+            # Never forward OpenCode credentials on this diagnostic endpoint.
+            if printf '%s' "$config" | python3 -c 'import sys,json; d=json.load(sys.stdin) or {}; sys.exit(0 if "8080" in (d.get("TCP") or {}) else 1)'; then
+              echo "Port 8080 already configured; leaving it unchanged"
+            else
+              timeout 25 "$root/tailscale" --socket="$socket" serve --bg --http=8080 text:TAILNET_LINK_OK >"$root/link-test.log" 2>&1 || { echo "Private HTTP test setup failed"; exit 1; }
+              echo "Private HTTP test configured: expected response TAILNET_LINK_OK"
+            fi
+            # Request a real trusted certificate rather than merely checking Serve config.
+            host="$(ts status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+            case "$host" in *.ts.net) ;; *) echo "Unexpected DNS name"; exit 1;; esac
+            tmp="$(mktemp -d "$root/cert-check.XXXXXX")"
+            trap 'rm -rf -- "$tmp"' EXIT
+            if timeout 100 "$root/tailscale" --socket="$socket" cert --cert-file="$tmp/cert.pem" --key-file="$tmp/key.pem" "$host" >"$tmp/result.log" 2>&1; then
+              if openssl x509 -in "$tmp/cert.pem" -noout -checkhost "$host" -checkend 3600 >/dev/null 2>&1; then
+                echo "HTTPS certificate: issued; hostname and validity checked"
+              else
+                echo "HTTPS certificate: verification failed"
+              fi
+            else
+              python3 - "$tmp/result.log" <<'PY'
+          import pathlib,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors="replace").lower()
+          checks=[("failed to create dns record","ACME_DNS_RECORD"),("setdns","ACME_SET_DNS"),("does not support getting tls certs","HTTPS_NOT_ENABLED"),("rate limit","ACME_RATE_LIMIT"),("lookup","DNS_RESOLUTION"),("timeout","TIMEOUT"),("permission denied","PERMISSION")]
+          print("HTTPS certificate: not confirmed; "+next((v for k,v in checks if k in s),"UNKNOWN_OR_TIMEOUT"))
+          PY
+            fi
+            rm -rf -- "$tmp"
+            trap - EXIT
+            echo "OpenCode untouched. Test from iPhone; HTTPS success still requires client verification."
             exit 0
           fi
           if [ "$MODE" = disconnect ]; then
