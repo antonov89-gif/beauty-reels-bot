@@ -164,8 +164,13 @@ def main():
                 forwarded = ph.get("x-oc-upstream-response") == "1"
                 results.append(("9 browser POST "+label, code == 200 and forwarded, f"status={code} upstream={forwarded}"))
             hh = {"Cookie":sc,"Content-Type":"application/json","Sec-Fetch-Site":"cross-site","Origin":"https://foreign.invalid"}
-            code, _, _ = get(args.url, route, hh, method="POST", body="{}")
-            results.append(("10 browser cross-site POST denied", code == 403, f"status={code}"))
+            code, ch, _ = get(args.url, route, hh, method="POST", body="{}")
+            # Codespaces may reject cross-origin requests before they reach our
+            # gateway (401), while the gateway itself returns 403. In either
+            # case the request must not reach OpenCode. Local CSRF tests still
+            # require the gateway's own explicit 403.
+            forwarded = ch.get("x-oc-upstream-response") == "1"
+            results.append(("10 browser cross-site POST denied", code in (401, 403) and not forwarded, f"status={code} upstream={forwarded}"))
     except Exception as e:
         results.append(("7 browser Basic login and UI", False, f"error={type(e).__name__}"))
 
