@@ -68,7 +68,14 @@ jobs:
       GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
 
     steps:
+      - name: Check Lantern audit credential presence
+        if: ${{ env.ACTION == 'lantern-audit' }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::CODESPACES_PAT is missing"; exit 1; }
+
       - name: Проверка обязательных секретов
+        if: ${{ env.ACTION != 'lantern-audit' }}
         env:
           CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
           OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
@@ -557,19 +564,19 @@ jobs:
           retention-days: 1
 
       - name: Checkout скриптов настройки
-        if: ${{ env.ACTION != 'status' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start' || env.ACTION == 'stop') }}
         uses: actions/checkout@v4
 
       - name: Готовность Codespace (запуск и ожидание Available)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: bash scripts/codespace-control.sh ensure-available
 
       - name: Готовность SSH/туннеля Codespace
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: bash scripts/codespace-control.sh ssh-ready
 
       - name: Диагностика порта 4096 (чтение)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: |
           set -euo pipefail
           RESULT="$(bash scripts/codespace-control.sh port-status "$OPENCODE_PORT")"
@@ -577,11 +584,11 @@ jobs:
           echo "PORT_BEFORE=$RESULT" >> "$GITHUB_ENV"
 
       - name: Порт 4096 → private (принудительно, до смены пароля)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private
 
       - name: Доставка скриптов и пароля в Codespace
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         env:
           OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
         run: |
@@ -605,29 +612,29 @@ jobs:
             "bash -lc 'set -euo pipefail; set -a; source \"\$HOME/.config/opencode-server.env\"; set +a; if printf \"%s\\n\" \"\$OPENCODE_SERVER_PASSWORD\" | cmp -s - \"$REMOTE_DIR/pw\"; then echo MATCH; else echo MISMATCH; exit 1; fi'"
 
       - name: Восстановление OpenCode (перезапуск сервера только при необходимости)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- \
             "bash '$REMOTE_DIR/scripts/codespace-apply.sh' --password-file '$REMOTE_DIR/pw'"
 
       - name: Проверка авторизации локально (локально, без и с паролем)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: |
           set -euo pipefail
           gh codespace ssh -c "$CODESPACE_NAME" -- \
             "set -a; . \"\$HOME/.config/opencode-server.env\"; set +a; CHECK_ATTEMPTS=3 CHECK_DELAY=3 bash '$REMOTE_DIR/scripts/check-api.sh' http://127.0.0.1:$OPENCODE_PORT local"
 
       - name: Ожидание регистрации порта 4096 в туннеле
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: bash scripts/codespace-control.sh port-wait "$OPENCODE_PORT"
 
       - name: Порт 4096 → private (окончательная проверка)
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: bash scripts/codespace-control.sh port-set "$OPENCODE_PORT" private --require
 
       - name: Подтверждение приватного порта
-        if: ${{ env.ACTION != 'status' && env.ACTION != 'stop' }}
+        if: ${{ (env.ACTION == 'ensure-running' || env.ACTION == 'start') }}
         run: |
           set -euo pipefail
           test "$(bash scripts/codespace-control.sh port-status "$OPENCODE_PORT")" = "PRESENT private"
@@ -659,7 +666,7 @@ jobs:
           fi
 
       - name: Итог для телефона (без секретов)
-        if: ${{ always() && env.ACTION != 'status' }}
+        if: ${{ always() && (env.ACTION == 'ensure-running' || env.ACTION == 'start' || env.ACTION == 'stop') }}
         run: |
           set -uo pipefail
           # Состояние — только для отображения; ошибка запроса здесь не меняет результат шагов
@@ -680,7 +687,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Очистка временного каталога в Codespace
-        if: ${{ always() && env.REMOTE_DIR != '' }}
+        if: ${{ always() && (env.ACTION == 'ensure-running' || env.ACTION == 'start') && env.REMOTE_DIR != '' }}
         run: |
           gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" \
             || echo "::warning::Не удалось удалить $REMOTE_DIR (файл пароля удаляется скриптом установки)"
