@@ -8,16 +8,25 @@ ROOT = Path(__file__).resolve().parents[2]
 def load_router():
     return json.loads((ROOT / "SKILL_ROUTER.json").read_text(encoding="utf-8"))
 
+def skill_path(name: str) -> Path | None:
+    for base in (ROOT / ".agents/skills", ROOT / ".claude/skills"):
+        path = base / name / "SKILL.md"
+        if path.is_file():
+            return path
+    return None
+
+
 def route(task: str, router: dict) -> list[str]:
     t = task.lower()
     picked: list[str] = []
     for r in router.get("routes", []):
         if any(k in t for k in r["keywords"]):
             for s in r["skills"]:
-                if s not in picked:
+                # The registry may contain skills from another checkout; never route a missing file.
+                if s not in picked and skill_path(s):
                     picked.append(s)
     if not picked:
-        picked = list(router.get("default", ["master-orchestrator", "pipeline-gate"]))
+        picked = [s for s in router.get("default", ["master-orchestrator", "pipeline-gate"]) if skill_path(s)]
     return picked[: router.get("max_skills_per_task", 4)]
 
 def main() -> int:

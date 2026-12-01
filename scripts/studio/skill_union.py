@@ -32,7 +32,11 @@ DOMAINS = {
                                    ("api-and-interface-design", "king"), ("performance-optimization", "king"), ("observability-and-instrumentation", "king"),
                                    ("security-and-hardening", "king"), ("frontend-ui-engineering", "king"), ("browser-testing-with-devtools", "king"),
                                    ("ci-cd-and-automation", "king"), ("git-workflow-and-versioning", "king"), ("deprecation-and-migration", "king"),
-                                   ("shipping-and-launch", "king"), ("agent-reach", "king")]},
+                                   ("shipping-and-launch", "king")]},
+    "skill-discovery": {"canonical": ("find-skills", "external"), "merged": []},
+    "minimal-engineering": {"canonical": ("ponytail", "external"), "merged": []},
+    "interface-refinement": {"canonical": ("unslop", "external"), "merged": []},
+    "public-research": {"canonical": ("agent-reach", "external"), "merged": [("agent-reach", "king")]},
 }
 
 def desc(path: Path) -> str:
@@ -83,15 +87,17 @@ def build() -> dict:
         f = ARENA / name / "SKILL.md"
         return f.exists() and "V7.0 real implementation" in f.read_text(encoding="utf-8", errors="replace")
 
-    arena_all = [n for n in all_dirs if arena_authored(n) or n in covered]
+    external_names = {d["canonical"]["name"] for d in domains.values() if d["canonical"]["source"] == "external"}
+    external = sorted(set(all_dirs) & external_names)
+    arena_all = [n for n in all_dirs if n not in external_names and (arena_authored(n) or n in covered)]
     foreign = sorted(n for n in all_dirs if n not in arena_all and n not in covered)
     uncovered = sorted(n for n in arena_all if n not in covered) + \
         sorted(n for n in king_all if n not in covered)
     return {"version": "8.2.0", "generated_by": "scripts/studio/skill_union.py",
             "counts": {"domains": len(domains), "arena_skills": len(arena_all), "king_skills": len(king_all),
-                       "foreign_base_skills": len(foreign),
-                       "unique_in_union": len(covered & set(arena_all + king_all))},
-            "foreign_base_skills": foreign,
+                       "foreign_base_skills": len(foreign), "external_skills": len(external),
+                       "unique_in_union": len(covered & set(arena_all + king_all + external))},
+            "foreign_base_skills": foreign, "external_skills": external,
             "uncovered": uncovered,
             "missing_paths": sorted(set(missing)), "domains": domains,
             "kimi_reserved": kimi_reserved,

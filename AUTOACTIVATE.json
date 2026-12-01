@@ -343,6 +343,50 @@
         }
       ],
       "mode": "on-match"
+    },
+    {
+      "trigger": "skill_discovery",
+      "pattern": "(find skills|find a skill|search skills|discover skills|найди скилл|поиск навыков|найди навык)",
+      "skills": [
+        {
+          "name": "find-skills",
+          "path": ".agents/skills/find-skills/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "minimal_engineering",
+      "pattern": "(ponytail|refactor|simplify code|code review|рефакторинг|оптимизация кода|исправь код|программирование)",
+      "skills": [
+        {
+          "name": "ponytail",
+          "path": ".agents/skills/ponytail/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "interface_refinement",
+      "pattern": "(unslop|redesign dashboard|ui design|дизайн интерфейса|редизайн сайта|дизайн дашборда)",
+      "skills": [
+        {
+          "name": "unslop",
+          "path": ".agents/skills/unslop/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
+    },
+    {
+      "trigger": "public_research",
+      "pattern": "(agent reach|agent-reach|youtube transcript|research competitors|исследование конкурентов|субтитры youtube|поиск трендов)",
+      "skills": [
+        {
+          "name": "agent-reach",
+          "path": ".agents/skills/agent-reach/SKILL.md"
+        }
+      ],
+      "mode": "on-match"
     }
   ]
 }

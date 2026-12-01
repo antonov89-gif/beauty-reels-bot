@@ -2,6 +2,12 @@
   "version": "6.0.0",
   "nodes": [
     {
+      "id": "skill:agent-reach",
+      "kind": "skill",
+      "label": "agent-reach",
+      "path": ".agents/skills/agent-reach/SKILL.md"
+    },
+    {
       "id": "skill:authenticity-check",
       "kind": "skill",
       "label": "authenticity-check",
@@ -26,6 +32,12 @@
       "path": ".agents/skills/editing-sound/SKILL.md"
     },
     {
+      "id": "skill:find-skills",
+      "kind": "skill",
+      "label": "find-skills",
+      "path": ".agents/skills/find-skills/SKILL.md"
+    },
+    {
       "id": "skill:graphify-memory",
       "kind": "skill",
       "label": "graphify-memory",
@@ -48,6 +60,12 @@
       "kind": "skill",
       "label": "pipeline-gate",
       "path": ".agents/skills/pipeline-gate/SKILL.md"
+    },
+    {
+      "id": "skill:ponytail",
+      "kind": "skill",
+      "label": "ponytail",
+      "path": ".agents/skills/ponytail/SKILL.md"
     },
     {
       "id": "skill:script-director",
@@ -84,6 +102,12 @@
       "kind": "skill",
       "label": "token-economy",
       "path": ".agents/skills/token-economy/SKILL.md"
+    },
+    {
+      "id": "skill:unslop",
+      "kind": "skill",
+      "label": "unslop",
+      "path": ".agents/skills/unslop/SKILL.md"
     },
     {
       "id": "skill:voice-lipsync",
@@ -237,6 +261,41 @@
     }
   ],
   "edges": [
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:ponytail",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:master-orchestrator",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:unslop",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:agent-reach",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:youtube-growth",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:find-skills",
+      "why": "routes keyword"
+    },
+    {
+      "from": "registry:SKILL_ROUTER.json",
+      "to": "skill:skill-router",
+      "why": "routes keyword"
+    },
     {
       "from": "registry:SKILL_ROUTER.json",
       "to": "skill:skill-router",

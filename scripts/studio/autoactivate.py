@@ -50,6 +50,10 @@ TRIGGERS = [
      ["tool-integration", "model-routing", "reverse-video", "code-mode"], None),
     ("system_check", r"(системн|system check|end[- ]to[- ]end|совместн|joint test|проверь систему|прогон|smoke)",
      ["tool-integration", "authenticity-check", "self-improvement"], None),
+    ("skill_discovery", r"(find skills|find a skill|search skills|discover skills|найди скилл|поиск навыков|найди навык)", ["find-skills"], None),
+    ("minimal_engineering", r"(ponytail|refactor|simplify code|code review|рефакторинг|оптимизация кода|исправь код|программирование)", ["ponytail"], None),
+    ("interface_refinement", r"(unslop|redesign dashboard|ui design|дизайн интерфейса|редизайн сайта|дизайн дашборда)", ["unslop"], None),
+    ("public_research", r"(agent reach|agent-reach|youtube transcript|research competitors|исследование конкурентов|субтитры youtube|поиск трендов)", ["agent-reach"], None),
 ]
 
 def build() -> dict:

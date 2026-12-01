@@ -2,11 +2,12 @@
   "version": "8.2.0",
   "generated_by": "scripts/studio/skill_union.py",
   "counts": {
-    "domains": 16,
+    "domains": 20,
     "arena_skills": 22,
     "king_skills": 33,
     "foreign_base_skills": 0,
-    "unique_in_union": 53
+    "unique_in_union": 56,
+    "external_skills": 4
   },
   "foreign_base_skills": [],
   "uncovered": [],
@@ -392,7 +393,44 @@
           "source": "king",
           "path": "transfer/king-export/.claude/skills/shipping-and-launch/SKILL.md",
           "action": "merged-into-canonical (no duplicate registry entry)"
-        },
+        }
+      ]
+    },
+    "skill-discovery": {
+      "canonical": {
+        "name": "find-skills",
+        "source": "external",
+        "path": ".agents/skills/find-skills/SKILL.md",
+        "description": "Helps users discover and install agent skills when they ask questions like \"how do I do X\", \"find a skill for X\", \"is there a skill that can...\", or express interest in extending capabilities. This sk"
+      },
+      "merged_duplicates": []
+    },
+    "minimal-engineering": {
+      "canonical": {
+        "name": "ponytail",
+        "source": "external",
+        "path": ".agents/skills/ponytail/SKILL.md",
+        "description": ">"
+      },
+      "merged_duplicates": []
+    },
+    "interface-refinement": {
+      "canonical": {
+        "name": "unslop",
+        "source": "external",
+        "path": ".agents/skills/unslop/SKILL.md",
+        "description": "Turns vibecoded, AI-looking UI into a designed interface with its own character. Finds a direction from the product itself, then fixes spacing, color, icons, copy, type, layout, details, visuals and m"
+      },
+      "merged_duplicates": []
+    },
+    "public-research": {
+      "canonical": {
+        "name": "agent-reach",
+        "source": "external",
+        "path": ".agents/skills/agent-reach/SKILL.md",
+        "description": ">"
+      },
+      "merged_duplicates": [
         {
           "name": "agent-reach",
           "source": "king",
@@ -439,5 +477,11 @@
       "status": "RESERVED — factory 403 from Arena; verify inside youtube-content-factory"
     }
   ],
-  "principle": "merge by function, keep ONE canonical per function, duplicates are pointers not copies"
+  "principle": "merge by function, keep ONE canonical per function, duplicates are pointers not copies",
+  "external_skills": [
+    "agent-reach",
+    "find-skills",
+    "ponytail",
+    "unslop"
+  ]
 }
