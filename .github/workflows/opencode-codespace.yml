@@ -122,8 +122,8 @@ jobs:
               machine: (if .machine then {name: .machine.name, vcpus: .machine.vcpus, memory_in_bytes: .machine.memory_in_bytes, storage_in_bytes: .machine.storage_in_bytes} else null end),
               quota: {available: false, note: "remaining free allowance is not provided by this endpoint"}
             }' > "$REPORT"
-          gh codespace ports -c "$CODESPACE_NAME" --json port,visibility,protocol \
-            | jq --argjson target "$OPENCODE_PORT" '[.[] | select(.port == $target) | {port, visibility, protocol}]' \
+          gh api "/user/codespaces/$CODESPACE_NAME/ports" \
+            | jq --argjson target "$OPENCODE_PORT" '(.ports // .) | map(select(.port == $target) | {port, visibility, protocol})' \
             > "$RUNNER_TEMP/codespace-report/ports.json"
           jq --slurpfile ports "$RUNNER_TEMP/codespace-report/ports.json" '. + {ports: $ports[0]}' "$REPORT" > "$REPORT.tmp"
           mv "$REPORT.tmp" "$REPORT"
