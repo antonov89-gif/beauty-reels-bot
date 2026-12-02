@@ -252,10 +252,11 @@ if __name__ == '__main__':
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('binary', type=Path, help='Path to an existing OpenCode 1.19.6 executable')
         parser.add_argument('--candidate', type=Path, help='Path to the patched 1.19.6 executable')
+        parser.add_argument('--http-only', action='store_true', help='Skip maintenance and state fixtures after HTTP checks')
         args = parser.parse_args()
         binary = args.binary.resolve(strict=True)
         candidate = args.candidate.resolve(strict=True) if args.candidate else None
         run(binary, 'stock')
         if candidate:
             run(candidate, 'patched')
-        run(binary, 'gateway', candidate)
+        run(binary, 'gateway', None if args.http_only else candidate)

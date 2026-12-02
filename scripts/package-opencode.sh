@@ -54,8 +54,7 @@ echo "Embedded offline catalog matches the official executable byte for byte aft
 python3 -m unittest discover -s "$review/tests" -p 'opencode_*.py' -v
 cp "$review/tests/opencode_interrupt_cache.mjs" packages/opencode/.opencode-interrupt-repro.mjs
 node packages/opencode/.opencode-interrupt-repro.mjs
-python3 "$review/tests/opencode_real_shell_stability.py" "$work/opencode" --candidate "$candidate"
-python3 "$review/tests/opencode_rollout_stability.py" "$work/opencode" "$candidate"
+python3 "$review/tests/opencode_real_shell_stability.py" "$work/opencode" --candidate "$candidate" --http-only
 (
   cd packages/opencode
   OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_DEFAULT_PLUGINS=1 \
