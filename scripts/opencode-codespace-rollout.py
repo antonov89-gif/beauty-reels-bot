@@ -36,6 +36,30 @@ def digest(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+
+def guardian_content_summary(code):
+    """Coarse static evidence only; no source lines, URLs, or arguments in CI."""
+    install = re.compile(r"\b(?:apt(?:-get)?|npm|pnpm|yarn|pip3?|bun|uv)\s+(?:install|ci|add|sync)\b"
+                         r"|\b(?:npx|bunx)\b|\bgit\s+clone\b|\bdocker(?:\s+compose)?\s+(?:pull|build)\b", re.I)
+    fetch = re.compile(r"\b(?:curl|wget)\b", re.I)
+    urls = re.compile(r"""https?://[^\s"'<>;|]+""", re.I)
+    loopback = re.compile(r"https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:[/?#]|$)", re.I)
+    installs = local = nonlocal_literal = unresolved = 0
+    for line in code.splitlines():
+        installs += bool(install.search(line))
+        if not fetch.search(line):
+            continue
+        targets = urls.findall(line)
+        nonlocal_literal += any(not loopback.match(url) for url in targets)
+        if targets and all(loopback.match(url) for url in targets):
+            local += 1
+        if not targets or any(mark in line for mark in ("$", "\x60", "\\")):
+            unresolved += 1
+    print(f"OmniRoute guardian source indicators: install-command-lines={installs} "
+          f"loopback-fetch-lines={local} nonloopback-literal-fetch-lines={nonlocal_literal} "
+          f"fetch-lines-needing-review={unresolved}. Static evidence only; no command executed.")
+
+
 def guardian_audit():
     guardian = Path.home() / ".local/bin/omniroute-guardian.sh"
     try:
@@ -89,6 +113,7 @@ def guardian_audit():
     }
     flags = [label for label, pattern in indicators.items() if re.search(pattern, code, re.M | re.I)]
     print("OmniRoute guardian static indicators (not an execution approval): " + (", ".join(flags) or "none"))
+    guardian_content_summary(code)
     if not trusted_metadata:
         print("OmniRoute guardian: no executable invocation or trusted SHA reported.")
         return
@@ -309,6 +334,120 @@ def context_records(server):
     return describe
 
 
+
+def indexed_backup_hints(root, missing):
+    """Read bounded rollout indexes, not the archived private files."""
+    matches = set()
+    seen = 0
+    limited = False
+    try:
+        if root.resolve() != root or not root.is_dir():
+            return seen, matches, limited
+        with os.scandir(root) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 64:
+                    limited = True
+                    break
+                if not re.fullmatch(r"[0-9]{1,20}", entry.name) or not entry.is_dir(follow_symlinks=False):
+                    continue
+                folder = Path(entry.path)
+                try:
+                    if not stat.S_ISREG((folder / "private-files.tar").lstat().st_mode):
+                        continue
+                    fd = os.open(folder / "private-files-index.json",
+                                 os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    with os.fdopen(fd, "rb") as handle:
+                        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                            continue
+                        data = handle.read(65537)
+                    if len(data) > 65536:
+                        limited = True
+                        continue
+                    paths = json.loads(data)
+                    if not isinstance(paths, list):
+                        continue
+                    seen += 1
+                    for item in paths:
+                        if isinstance(item, str) and item.startswith("/"):
+                            listed = Path(item)
+                            if listed != Path("/") and ".." not in listed.parts:
+                                matches.update(path for path in missing if path.is_relative_to(listed))
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError, RecursionError):
+                    limited = True
+    except (OSError, RuntimeError):
+        limited = True
+    return seen, matches, limited
+
+
+def recovery_hints(contexts, home):
+    """Look for candidates, without walking symlinks or publishing paths."""
+    missing = sorted({Path(directory) for directory, _ in contexts
+                      if describe_context_path(Path(directory)) in
+                      ("missing-directory", "missing-parent", "broken-symlink")})
+    if not missing:
+        print("Recovery search: no missing context directory.")
+        return
+    roots = [(home / ".local/state/opencode-rollout", "backup"),
+             (home / "backups", "backup"), (home / ".backups", "backup"),
+             (home / "youtube-factory", "checkout"), (Path("/workspaces"), "checkout")]
+    # Do not enumerate arbitrary session-selected parents or read candidate files.
+    backups = {path: set() for path in missing}
+    moves = {path: set() for path in missing}
+    names = {path.name for path in missing}
+    # These directories commonly contain dependencies, secrets or caches.
+    skip = {".git", ".ssh", ".secrets", "node_modules", ".venv", "__pycache__"}
+    budget, errors, limited, scanned = 4000, 0, False, 0
+    deadline = time.monotonic() + 8
+    def error(_):
+        nonlocal errors
+        errors += 1
+    for root, scope in roots:
+        try:
+            root_stat = root.lstat()
+            if not stat.S_ISDIR(root_stat.st_mode) or root.resolve() != root:
+                continue
+        except FileNotFoundError:
+            continue
+        except OSError:
+            errors += 1
+            continue
+        scanned += 1
+        for current, dirs, _ in os.walk(root, topdown=True, followlinks=False, onerror=error):
+            budget -= 1 + len(dirs)
+            if budget < 0 or time.monotonic() >= deadline:
+                limited = True
+                break
+            parent = Path(current)
+            dirs[:] = sorted(name for name in dirs if name not in skip and not name.startswith("."))
+            for name in names.intersection(dirs):
+                candidate = parent / name
+                try:
+                    if not stat.S_ISDIR(candidate.lstat().st_mode) or candidate.resolve() != candidate:
+                        continue
+                except OSError:
+                    errors += 1
+                    continue
+                sink = backups if scope == "backup" or any("backup" in part.lower()
+                                                          for part in candidate.relative_to(root).parts[:-1]) else moves
+                for path in missing:
+                    if name == path.name:
+                        sink[path].add(candidate)
+            if len(parent.relative_to(root).parts) >= 3:
+                limited |= bool(dirs)
+                dirs[:] = []
+        if budget < 0 or time.monotonic() >= deadline:
+            break
+    indexes, indexed, index_limited = indexed_backup_hints(roots[0][0], missing)
+    print(f"Recovery search: missing-directories={len(missing)} roots-scanned={scanned} "
+          f"backup-indexes-read={indexes} with-backup-index-coverage={len(indexed)} "
+          f"backup-index-limited={index_limited} "
+          f"with-backup-name-match={sum(map(bool, backups.values()))} "
+          f"with-checkout-name-match={sum(map(bool, moves.values()))} errors={errors} limited={limited}. "
+          "Name matches are leads, not verified recoveries; archives were not opened.")
+
+
 def diagnose_contexts(server, contexts):
     """Report every project, then fail closed if any state is unverified."""
     blocked = False
@@ -414,6 +553,7 @@ def preflight(memory_paths):
     contexts = inventory(server)
     with closing(sqlite3.connect(server.database().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
         print(f"OpenCode session count: {db.execute('SELECT COUNT(*) FROM session').fetchone()[0]}.")
+    recovery_hints(contexts, Path.home())
     try:
         diagnose_contexts(server, contexts)
     finally:
