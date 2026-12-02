@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import select
 import signal
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -563,6 +564,116 @@ def diagnose_pty_logs(server):
           f"categories={','.join(sorted(hits)) or 'none'} (may include earlier requests).")
 
 
+def diagnose_integrations(server, contexts):
+    """Probe local APIs and inventory tools without invoking model inference or printing secrets."""
+    accessible = [context for context in contexts if Path(context[0]).is_dir()]
+    agents, skills, mcps = set(), set(), {}
+    for context in accessible:
+        query = query_for(context)
+        for route, destination, shape in (("/agent", agents, list), ("/skill", skills, list)):
+            _, values = server.get(route, query)
+            if not isinstance(values, shape):
+                raise Gate(f"OpenCode {route} inventory returned an unexpected response.")
+            destination.update(item.get("name", "") for item in values if isinstance(item, dict))
+        _, values = server.get("/mcp", query)
+        if not isinstance(values, dict):
+            raise Gate("OpenCode /mcp inventory returned an unexpected response.")
+        for name, entry in values.items():
+            if isinstance(entry, dict):
+                mcps[name] = entry.get("status", "unknown")
+    print(f"Authenticated registries on accessible contexts: agents={len(agents)} skills={len(skills)} "
+          f"MCP={len(mcps)} active_mcp={sum(status == 'connected' for status in mcps.values())}.")
+    requested = ("graphify", "spec kit", "openmontage", "reverse engineer video", "code mode", "context mode", "rtk")
+    present = [needle for needle in requested if any(needle in item.casefold() for item in skills)]
+    print("Requested skills present in OpenCode registry: " + (", ".join(present) if present else "none matched"))
+    for port in (20128, 3001):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+        try:
+            connection.request("GET", "/v1/models", headers={"Connection": "close"})
+            response = connection.getresponse()
+            if response.status in (401, 403):
+                print(f"Local service port {port}: HTTP {response.status}; auth gate active; no inference.")
+            elif response.status == 200:
+                body = json.loads(response.read(2 * 1024 * 1024))
+                data = body.get("data") if isinstance(body, dict) else None
+                print(f"Local service port {port}: HTTP 200; catalog entries={len(data) if isinstance(data, list) else 'invalid'}; no inference.")
+            else:
+                print(f"Local service port {port}: HTTP {response.status}.")
+        except OSError:
+            print(f"Local service port {port}: no listener or connection error.")
+        finally:
+            connection.close()
+    project = Path(server.env["HOME"]) / "youtube-factory"
+    context = next((item for item in accessible if item[0] == str(project)), accessible[0] if accessible else None)
+    if context:
+        status, _ = server.get("/command", query_for(context), accepted=(200, 499))
+        print(f"Read-only GET /command on accessible project: HTTP {status}.")
+    binaries = {
+        "Antigravity CLI": ("antigravity", "agy"), "Gemini CLI": ("gemini",),
+        "RTK": ("rtk",), "Graphify": ("graphify",), "Spec Kit": ("specify", "spec-kit"),
+        "OpenMontage": ("openmontage",), "Codex": ("codex",),
+    }
+    found = {}
+    for label, names in binaries.items():
+        found[label] = next((shutil.which(name) for name in names if shutil.which(name)), None)
+    print("CLI presence (no commands launched): " + ", ".join(
+        f"{label}={'present' if path else 'absent'}" for label, path in found.items()))
+    agy = shutil.which("agy")
+    if agy:
+        try:
+            status = subprocess.run([agy, "remote-control", "status"], capture_output=True, text=True,
+                                    timeout=8, check=False)
+            output = (status.stdout + "\n" + status.stderr).casefold()
+            signed_in = any(term in output for term in ("signed in", "authenticated", "connected"))
+            registered = any(term in output for term in ("registered", "running", "connected"))
+            print(f"Antigravity Remote Control status command: exit={status.returncode}, "
+                  f"signed_in_indicator={signed_in}, active_or_registered_indicator={registered}; "
+                  "output suppressed.")
+        except (OSError, subprocess.TimeoutExpired):
+            print("Antigravity Remote Control status: unavailable; no settings changed.")
+    else:
+        print("Antigravity Remote Control status: CLI `agy` not found on PATH.")
+    agy_config = Path(server.env.get("HOME", str(Path.home()))) / ".gemini/config/config.json"
+    print(f"Antigravity CLI config file: {'present' if agy_config.is_file() else 'absent'}; contents not read.")
+    try:
+        with Path("/proc/meminfo").open() as handle:
+            memory = {line.split(":", 1)[0]: int(line.split()[1]) for line in handle
+                      if line.startswith(("MemTotal:", "MemAvailable:"))}
+        usage = shutil.disk_usage(Path(server.env.get("HOME", str(Path.home()))))
+        load = os.getloadavg()
+        print(f"Resources: RAM total={memory.get('MemTotal', 0)}kB available={memory.get('MemAvailable', 0)}kB; "
+              f"disk free={usage.free} bytes; load1={load[0]:.2f}.")
+    except (OSError, ValueError):
+        print("Resources: bounded snapshot unavailable.")
+    counts = {}
+    rss = {}
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            name = (proc / "comm").read_text().strip().lower()
+            args = (proc / "cmdline").read_bytes().decode(errors="ignore").lower().replace("\x00", " ")
+            amount = next((int(line.split()[1]) for line in (proc / "status").read_text().splitlines()
+                           if line.startswith("VmRSS:")), 0)
+            key = next((item for item in ("opencode", "omniroute", "freellmapi", "antigravity", "gemini", "codex")
+                        if item in name or item in args), None)
+            if key:
+                counts[key] = counts.get(key, 0) + 1
+                rss[key] = rss.get(key, 0) + amount
+        except (OSError, ValueError, StopIteration):
+            continue
+    print("Relevant process count/RSS (no argv): " + ", ".join(
+        f"{key}={count}/{rss.get(key, 0)}kB" for key, count in sorted(counts.items())) or "none found")
+    if shutil.which("gcloud"):
+        try:
+            result = subprocess.run(["gcloud", "auth", "list", "--filter=status:ACTIVE", "--format=value(account)"],
+                                    capture_output=True, text=True, timeout=6, check=False)
+            active = sum(bool(line.strip()) for line in result.stdout.splitlines()) if result.returncode == 0 else 0
+            print(f"Local Google Cloud CLI active credential count: {active} (email values suppressed; no API call).")
+        except (OSError, subprocess.TimeoutExpired):
+            print("Local Google Cloud CLI credential check unavailable; no API call.")
+
+
 def preflight(memory_paths):
     guardian_audit()
     server = Server.discover()
@@ -576,6 +687,7 @@ def preflight(memory_paths):
     with closing(sqlite3.connect(server.database().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
         print(f"OpenCode session count: {db.execute('SELECT COUNT(*) FROM session').fetchone()[0]}.")
     recovery_hints(contexts, Path.home())
+    diagnose_integrations(server, contexts)
     try:
         diagnose_contexts(server, contexts)
     finally:
