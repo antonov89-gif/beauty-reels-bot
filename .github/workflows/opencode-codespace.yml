@@ -154,7 +154,16 @@ jobs:
       - name: Inspect or perform the approved maintenance on the existing Codespace
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
-        run: bash scripts/dispatch-opencode-rollout.sh
+        run: |
+          set +e
+          bash scripts/dispatch-opencode-rollout.sh 2>&1 | tee "$RUNNER_TEMP/opencode-rollout.log"
+          status=${PIPESTATUS[0]}
+          # Decision lines only, already redacted by the rollout script: logs and artifacts are
+          # not reachable from every review environment, check annotations are.
+          grep -aE '^(Archived contexts:|archived-context |blocked-context |Recovery search:|Idle local project/worktree contexts:|Current /command: |OpenCode session count: |OpenCode PTY log tails: |Installed OpenCode |Official package baseline: )' \
+            "$RUNNER_TEMP/opencode-rollout.log" | cut -c1-300 | head -n 40 |
+            while IFS= read -r line; do echo "::notice title=opencode-rollout::$line"; done
+          exit "$status"
   browser-gateway:
     if: "!contains(fromJSON('[\"check\",\"backup\",\"secure-guardian\",\"recover-services\",\"enable-antigravity-remote-control\",\"check-antigravity-remote-control\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
     runs-on: ubuntu-latest
