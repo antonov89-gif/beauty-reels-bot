@@ -585,7 +585,7 @@ def diagnose_integrations(server, contexts):
           f"MCP={len(mcps)} active_mcp={sum(status == 'connected' for status in mcps.values())}.")
     requested = {
         "Graphify": ("graphify",), "Spec Kit": ("spec kit", "speckit", "specify"),
-        "OpenMontage": ("openmontage",), "Reverse Engineer Video": ("reverse engineer video", "reverse-engineer-youtube-style"),
+        "OpenMontage": ("openmontage",), "Reverse Engineer Video": ("reverse engineer video", "reverse-engineer-video", "reverse-engineer-youtube-style"),
         "Code Mode": ("code mode", "codemode"), "Context Mode": ("context mode", "contextmode"),
         "RTK": ("rtk",),
     }
@@ -629,15 +629,17 @@ def diagnose_integrations(server, contexts):
     if agy:
         try:
             status = subprocess.run([agy, "remote-control", "status"], capture_output=True, text=True,
-                                    timeout=8, check=False)
+                                    timeout=30, check=False)
             output = (status.stdout + "\n" + status.stderr).casefold()
             signed_in = any(term in output for term in ("signed in", "authenticated", "connected"))
             registered = any(term in output for term in ("registered", "running", "connected"))
             print(f"Antigravity Remote Control status command: exit={status.returncode}, "
                   f"signed_in_indicator={signed_in}, active_or_registered_indicator={registered}; "
                   "output suppressed.")
-        except (OSError, subprocess.TimeoutExpired):
-            print("Antigravity Remote Control status: unavailable; no settings changed.")
+        except subprocess.TimeoutExpired:
+            print("Antigravity Remote Control status command timed out after 30s; no settings changed.")
+        except OSError:
+            print("Antigravity Remote Control status command could not start; no settings changed.")
     else:
         print("Antigravity Remote Control status: official `agy` CLI not found; not activated.")
     agy_config = Path(server.env.get("HOME", str(Path.home()))) / ".gemini/config/config.json"
