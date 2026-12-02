@@ -74,7 +74,7 @@ def main():
     # require three consecutive authenticated upstream health responses AND
     # gateway Basic challenges before running the complete verification suite.
     if args.url.startswith("https://"):
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 360  # bounded propagation grace after a cold Codespace start
         consecutive = 0
         while time.monotonic() < deadline:
             try:
