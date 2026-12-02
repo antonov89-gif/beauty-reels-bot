@@ -26,6 +26,7 @@ on:
         options:
           - status
           - check
+          - diagnose-archives
           - backup
           - secure-guardian
           - recover-services
@@ -117,6 +118,29 @@ jobs:
             printf 'Binary SHA-256: `%s`\n' "$(cut -d' ' -f1 "$RUNNER_TEMP/opencode-package/SHA256SUMS")"
             echo "The artifact contains the binary, SHA256SUMS, provenance.json and upstream license."
           } >> "$GITHUB_STEP_SUMMARY"
+  archive-diagnostic:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'diagnose-archives'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile diagnostic before connecting
+        run: python3 -m py_compile scripts/opencode-archive-diagnostic.py scripts/opencode-codespace-rollout.py
+      - name: Collect private archive evidence without maintenance
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]{1,20}$ ]]
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          tar -C scripts -cf - opencode-archive-diagnostic.py opencode-codespace-rollout.py |
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/opencode-archive-diagnostic.py\" $GITHUB_RUN_ID" |
+            tee -a "$GITHUB_STEP_SUMMARY"
   stability-maintenance:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","backup","secure-guardian","recover-services","enable-antigravity-remote-control","check-antigravity-remote-control","apply","rollback"]'), inputs.action)
     runs-on: ubuntu-24.04
@@ -165,7 +189,7 @@ jobs:
             while IFS= read -r line; do echo "::notice title=opencode-rollout::$line"; done
           exit "$status"
   browser-gateway:
-    if: "!contains(fromJSON('[\"check\",\"backup\",\"secure-guardian\",\"recover-services\",\"enable-antigravity-remote-control\",\"check-antigravity-remote-control\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
+    if: "!contains(fromJSON('[\"check\",\"diagnose-archives\",\"backup\",\"secure-guardian\",\"recover-services\",\"enable-antigravity-remote-control\",\"check-antigravity-remote-control\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
