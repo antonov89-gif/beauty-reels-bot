@@ -131,6 +131,7 @@ jobs:
       - name: Compile diagnostic before connecting
         run: python3 -m py_compile scripts/opencode-archive-diagnostic.py scripts/opencode-codespace-rollout.py
       - name: Collect private archive evidence without maintenance
+        if: inputs.backup_run_id == ''
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -141,6 +142,21 @@ jobs:
           tar -C scripts -cf - opencode-archive-diagnostic.py opencode-codespace-rollout.py |
             gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/opencode-archive-diagnostic.py\" $GITHUB_RUN_ID" |
             tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Read existing private report with operator encryption
+        if: inputs.backup_run_id != ''
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          REPORT_ID: ${{ inputs.backup_run_id }}
+          REPORT_PUBLIC_KEY: ${{ inputs.account_public_key }}
+        run: |
+          set -euo pipefail
+          [[ "$REPORT_ID" =~ ^[0-9]{1,20}$ ]]
+          [[ "$REPORT_PUBLIC_KEY" =~ ^[A-Za-z0-9+/=]+$ ]]
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$REPORT_ID" "$REPORT_PUBLIC_KEY" < scripts/read-opencode-archive-report.py
+      - name: Test directory activity guards in isolated CI
+        run: python3 -B tests/opencode_context_resolution.py
   stability-maintenance:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","backup","secure-guardian","recover-services","enable-antigravity-remote-control","check-antigravity-remote-control","apply","rollback"]'), inputs.action)
     runs-on: ubuntu-24.04
