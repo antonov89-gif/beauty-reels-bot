@@ -27,7 +27,7 @@ def main():
     if len(ports) != 2 or any(not isinstance(p, int) or not 1024 <= p <= 65535 for p in ports):
         raise RuntimeError("Invalid fenced ports")
     mark = config["mark"]
-    if not isinstance(mark, int) or not 1 <= mark < 2**32:
+    if not isinstance(mark, int) or not 1 <= mark < 2**31:
         raise RuntimeError("Invalid controller mark")
     chain = "OCM_" + format(mark, "08x")
     installed, linked = [], []

@@ -47,7 +47,8 @@ def save(path, value):
 
 class Fence:
     def __init__(self, folder, ports):
-        mark = int.from_bytes(os.urandom(4), "big") or 1
+        # Python's integer setsockopt ABI accepts a signed C int.
+        mark = (int.from_bytes(os.urandom(4), "big") & 0x7fffffff) or 1
         config = {"folder": str(folder), "ports": ports, "mark": mark, "uid": os.getuid(), "gid": os.getgid()}
         save(folder / "fence.json", config)
         command = [sys.executable, str(Path(__file__).with_name("opencode-admission-fence.py"))]
