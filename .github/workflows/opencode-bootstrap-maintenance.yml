@@ -1,5 +1,8 @@
 name: opencode-bootstrap-maintenance
 on:
+  push:
+    branches: [chatgpt/opencode-stability-engine-review]
+    paths: [.github/workflows/opencode-bootstrap-maintenance.yml]
   workflow_dispatch:
     inputs:
       action:
@@ -13,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: inputs.action == 'test'
+    if: github.event_name == 'push' || inputs.action == 'test'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
