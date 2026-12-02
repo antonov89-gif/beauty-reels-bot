@@ -4,7 +4,7 @@ umask 077
 
 request="${MODE:?Maintenance mode required}"
 case "$request" in
-  check|backup|secure-guardian|recover-services|enable-antigravity-remote-control) ;;
+  check|backup|secure-guardian|recover-services|enable-antigravity-remote-control|check-antigravity-remote-control) ;;
   apply) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-APPLY ;;
   rollback) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-ROLLBACK ;;
   *) exit 2 ;;
@@ -76,6 +76,13 @@ print(pathlib.Path(sys.argv[2]).read_text())
 PY
   python3 - "$source_dir/check-freellmapi.py" <<'PY' \
       | gh codespace ssh -c "$CODESPACE_NAME" -- python3 - | tee -a "$GITHUB_STEP_SUMMARY"
+import pathlib, sys
+print(pathlib.Path(sys.argv[1]).read_text())
+PY
+  exit 0
+fi
+if [ "$request" = check-antigravity-remote-control ]; then
+  python3 - "$source_dir/check-antigravity-remote-control.py" <<'PY' | gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B -
 import pathlib, sys
 print(pathlib.Path(sys.argv[1]).read_text())
 PY

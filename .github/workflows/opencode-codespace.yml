@@ -30,6 +30,7 @@ on:
           - secure-guardian
           - recover-services
           - enable-antigravity-remote-control
+          - check-antigravity-remote-control
           - package
           - apply
           - rollback
@@ -113,7 +114,7 @@ jobs:
             echo "The artifact contains the binary, SHA256SUMS, provenance.json and upstream license."
           } >> "$GITHUB_STEP_SUMMARY"
   stability-maintenance:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","backup","secure-guardian","recover-services","enable-antigravity-remote-control","apply","rollback"]'), inputs.action)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","backup","secure-guardian","recover-services","enable-antigravity-remote-control","check-antigravity-remote-control","apply","rollback"]'), inputs.action)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -150,7 +151,7 @@ jobs:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
         run: bash scripts/dispatch-opencode-rollout.sh
   browser-gateway:
-    if: "!contains(fromJSON('[\"check\",\"backup\",\"secure-guardian\",\"recover-services\",\"enable-antigravity-remote-control\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
+    if: "!contains(fromJSON('[\"check\",\"backup\",\"secure-guardian\",\"recover-services\",\"enable-antigravity-remote-control\",\"check-antigravity-remote-control\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
