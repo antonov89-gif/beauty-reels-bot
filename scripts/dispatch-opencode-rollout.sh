@@ -4,7 +4,7 @@ umask 077
 
 request="${MODE:?Maintenance mode required}"
 case "$request" in
-  check) ;;
+  check|backup) ;;
   apply) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-APPLY ;;
   rollback) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-ROLLBACK ;;
   *) exit 2 ;;
@@ -17,6 +17,16 @@ if [ "$state" != Available ]; then
   exit 1
 fi
 source_dir="$(cd "$(dirname "$0")" && pwd)"
+ports_private() {
+  local ports
+  ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
+  if ! jq -e 'type == "array" and
+       ([.[] | select(.sourcePort == 4096 or .sourcePort == 4097)] | all(.[]; .visibility == "private"))' \
+      <<< "$ports" >/dev/null; then
+    echo "::error::Maintenance requires ports 4096 and 4097 to be private or absent."
+    return 1
+  fi
+}
 if [ "$request" = check ]; then
   if [ -n "${BACKUP_RUN_ID:-}" ]; then
     [[ "$BACKUP_RUN_ID" =~ ^[0-9]{1,20}$ ]]
@@ -32,16 +42,16 @@ print(pathlib.Path(sys.argv[2]).read_text())
 PY
   exit 0
 fi
-ports_private() {
-  local ports
-  ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
-  if ! jq -e 'type == "array" and
-       ([.[] | select(.sourcePort == 4096 or .sourcePort == 4097)] | all(.[]; .visibility == "private"))' \
-      <<< "$ports" >/dev/null; then
-    echo "::error::Maintenance requires ports 4096 and 4097 to be private or absent."
-    return 1
-  fi
-}
+if [ "$request" = backup ]; then
+  ports_private
+  [[ "$GITHUB_RUN_ID" =~ ^[0-9]{1,20}$ ]]
+  input="$(mktemp -d)"
+  trap 'rm -rf -- "$input"' EXIT
+  cp "$source_dir"/{backup-opencode-instance,opencode-codespace-rollout}.py "$input/"
+  tar -C "$input" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- \
+    "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/backup-opencode-instance.py\" $GITHUB_RUN_ID"
+  exit 0
+fi
 ports_private
 
 input="$(mktemp -d)"
