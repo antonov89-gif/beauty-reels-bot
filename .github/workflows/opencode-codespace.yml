@@ -27,6 +27,8 @@ on:
           - status
           - check
           - package
+          - apply
+          - rollback
           - start
           - open-public
           - close-public
@@ -37,9 +39,25 @@ on:
         type: string
         default: "120"
       approval:
-        description: "open-public only: type exactly I-APPROVE-PUBLIC-4097"
+        description: "Apply: I-APPROVE-OPENCODE-APPLY | Rollback: I-APPROVE-OPENCODE-ROLLBACK | Public: I-APPROVE-PUBLIC-4097"
         type: string
         default: ""
+      package_run_id:
+        description: "Run ID from package. Required for apply, optional for check."
+        type: string
+        default: ""
+      package_sha256:
+        description: "Binary SHA-256 reported by the package run."
+        type: string
+        default: ""
+      backup_run_id:
+        description: "Apply run ID to undo with rollback, or an operation ID to show in check."
+        type: string
+        default: ""
+      memory_paths:
+        description: 'JSON array of absolute persistent memory files/directories. Example: ["/home/codespace/project/memory"]'
+        type: string
+        default: "[]"
   schedule:
     # Best-effort backup only: scheduled runs exist only on the default branch and may be
     # delayed or skipped. The real deadlines are layers 1 and 2 described above.
@@ -86,29 +104,44 @@ jobs:
             printf 'Binary SHA-256: `%s`\n' "$(cut -d' ' -f1 "$RUNNER_TEMP/opencode-package/SHA256SUMS")"
             echo "The artifact contains the binary, SHA256SUMS and provenance.json."
           } >> "$GITHUB_STEP_SUMMARY"
-  stability-preflight:
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'check'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+  stability-maintenance:
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","apply","rollback"]'), inputs.action)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
     env:
-      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
       CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+      MODE: ${{ inputs.action }}
+      APPROVAL: ${{ inputs.approval }}
+      PACKAGE_RUN_ID: ${{ inputs.package_run_id }}
+      PACKAGE_SHA256: ${{ inputs.package_sha256 }}
+      BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+      MEMORY_PATHS: ${{ inputs.memory_paths }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inspect the existing Codespace without starting services
+      - name: Check the owner confirmation
         run: |
           set -euo pipefail
-          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
-          if [ "$state" != Available ]; then
-            echo "::error::Codespace state is $state; check requires an already running Codespace."
-            exit 1
-          fi
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - check \
-            < scripts/opencode-codespace-rollout.py | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$MODE" in
+            apply) test "$APPROVAL" = I-APPROVE-OPENCODE-APPLY ;;
+            rollback) test "$APPROVAL" = I-APPROVE-OPENCODE-ROLLBACK ;;
+          esac
+      - name: Verify the selected binary and its GitHub attestation
+        if: inputs.action == 'apply' || (inputs.action == 'check' && inputs.package_run_id != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/opencode-selected-package"
+      - name: Inspect or perform the approved maintenance on the existing Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        run: bash scripts/dispatch-opencode-rollout.sh
   browser-gateway:
-    if: inputs.action != 'check' && inputs.action != 'package'
+    if: "!contains(fromJSON('[\"check\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:

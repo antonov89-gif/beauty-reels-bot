@@ -4,20 +4,27 @@ import argparse
 import base64
 from contextlib import closing
 from dataclasses import dataclass
+import fcntl
 import hashlib
 import http.client
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import select
+import signal
 import sqlite3
 import stat
 import subprocess
+import tarfile
+import time
 from urllib.parse import urlencode
 
 PORT = 4096
 VERSION = "1.19.6"
 STOCK_SHA256 = "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173"
+CONFIG_FILES = ("opencode.json", "opencode.jsonc", "config.json", "tui.json", "tui.jsonc")
 
 
 class Gate(ValueError):
@@ -76,6 +83,7 @@ class Server:
     cwd: Path
     argv: list
     env: dict
+    start_time: str
 
     @classmethod
     def discover(cls):
@@ -91,7 +99,7 @@ class Server:
             raise Gate("Port 4096 is not held by a recognized OpenCode serve process.")
         env = dict(os.fsdecode(value).split("=", 1) for value in (path / "environ").read_bytes().split(b"\0") if value)
         executable = (path / "exe").resolve(strict=True)
-        return cls(pid, executable, (path / "cwd").resolve(strict=True), argv, env)
+        return cls(pid, executable, (path / "cwd").resolve(strict=True), argv, env, pid_start(pid))
 
     def get(self, route, query=None, anonymous=False, accepted=(200,)):
         connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=12)
@@ -130,11 +138,16 @@ class Server:
 
 
 def inventory(server):
+    if server.env.get("OPENCODE_WORKSPACE_ID"):
+        raise Gate("This endpoint is pinned to one workspace; all-project idleness cannot be proven.")
     database = server.database()
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
         db.execute("BEGIN")
         workspaces = {key: (kind, directory) for key, kind, directory in db.execute("SELECT id,type,directory FROM workspace")}
         contexts = {(str(server.cwd), None)}
+        primary = Path(server.env["HOME"]) / "youtube-factory"
+        if primary.is_dir():
+            contexts.add((str(primary), None))
         for key, root, sandboxes in db.execute("SELECT id,worktree,sandboxes FROM project"):
             if (key, root) != ("global", "/"):
                 contexts.add((root, None))
@@ -171,29 +184,370 @@ def require_idle(server, contexts):
         if not isinstance(states, dict) or any(not isinstance(item, dict) or "type" not in item for item in states.values()):
             raise Gate("OpenCode session status has an unexpected shape.")
         busy += sum(item["type"] != "idle" for item in states.values())
+        _, terminals = server.get("/pty", query_for(context))
+        if not isinstance(terminals, list):
+            raise Gate("OpenCode terminal status has an unexpected shape.")
+        busy += len(terminals)
     if busy:
-        raise Gate(f"Active OpenCode session statuses found: {busy}.")
+        raise Gate(f"Active OpenCode session or terminal statuses found: {busy}.")
+    database = server.database()
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        db.execute("BEGIN")
+        tool_calls = db.execute("""
+            SELECT COUNT(*) FROM part
+            WHERE json_extract(data, '$.type') = 'tool'
+              AND json_extract(data, '$.state.status') IN ('pending', 'running')
+        """).fetchone()[0]
+        pending = db.execute("SELECT COUNT(*) FROM session_input WHERE promoted_seq IS NULL").fetchone()[0]
+    if tool_calls or pending:
+        raise Gate(f"Unfinished tool calls or queued inputs remain ({tool_calls} tools, {pending} inputs).")
 
 
-def preflight():
+def pid_start(pid):
+    return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[19]
+
+
+def state_root():
+    return Path.home() / ".local/state/opencode-rollout"
+
+
+def memory_roots(server, contexts, requested):
+    if not isinstance(requested, list) or any(not isinstance(path, str) or not Path(path).is_absolute() for path in requested):
+        raise Gate("memory_paths must be a JSON array of absolute paths.")
+    inferred = {server.base("DATA") / "memory", server.base("CONFIG") / "memory", server.base("STATE") / "memory"}
+    inferred.update(Path(directory) / ".opencode/memory" for directory, _ in contexts if directory != "/")
+    paths = {Path(path) for path in requested} | {path for path in inferred if path.exists()}
+    if any(path == Path("/") or not path.exists() for path in paths):
+        raise Gate("A declared memory path is invalid or missing.")
+    return paths
+
+
+def preflight(memory_paths):
     guardian_audit()
     server = Server.discover()
     server.health()
-    print(f"Installed OpenCode {VERSION} SHA-256: {digest(server.executable)}")
+    installed = digest(server.executable)
+    print(f"Installed OpenCode {VERSION} SHA-256: {installed}")
+    print(f"Official package baseline: {'matches' if installed == STOCK_SHA256 else 'different digest'}.")
     print("OpenCode Basic auth and health: HTTP 401/200.")
     contexts = inventory(server)
     require_idle(server, contexts)
     print(f"Idle local project/worktree contexts: {len(contexts)}.")
-    status, _ = server.get("/command", {"directory": str(server.cwd)}, accepted=(200, 499))
+    count = len(memory_roots(server, contexts, memory_paths))
+    print(f"Local memory paths identified: {count}.")
+    project = Path(server.env["HOME"]) / "youtube-factory"
+    status, _ = server.get("/command", {"directory": str(project if project.is_dir() else server.cwd)},
+                           accepted=(200, 499))
     print(f"Current /command: HTTP {status}.")
+
+
+def module(name):
+    path = Path(__file__).with_name(name + ".py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return result
+
+
+def live_state(server, contexts):
+    server.health()
+    require_idle(server, contexts)
+    skill_files = set()
+    projects = {}
+    for context in contexts:
+        if not Path(context[0]).is_dir():
+            # The missing directory was already included in the activity check.
+            continue
+        query = query_for(context)
+        _, sessions = server.get("/session", query)
+        _, skills = server.get("/skill", query)
+        _, mcp = server.get("/mcp", query)
+        _, config = server.get("/config", query)
+        _, providers = server.get("/provider", query)
+        if not isinstance(sessions, list) or not isinstance(skills, list) or not all(
+            isinstance(value, dict) for value in (mcp, config, providers)
+        ):
+            raise Gate("A project returned an unexpected inventory response.")
+        for item in skills:
+            location = item.get("location")
+            if location and Path(location).is_absolute() and Path(location).is_file():
+                skill_files.add(Path(location).parent)
+        projects[tuple(context)] = {
+            "sessions": sorted(item["id"] for item in sessions),
+            "skills": {item["name"]: item for item in skills},
+            "mcp": {name: value["status"] for name, value in mcp.items()},
+            "config": hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
+            "models": {
+                "providers": {item["id"]: sorted(item["models"]) for item in providers["all"]},
+                "default": providers["default"],
+                "connected": sorted(providers["connected"]),
+            },
+        }
+    return projects, skill_files
+
+
+def file_roots(server, contexts, skills, request):
+    memory = memory_roots(server, contexts, request["memory_paths"])
+    if not memory:
+        raise Gate("Specify the persistent memory paths for the mandatory backup and comparison.")
+    config_dirs = {server.base("CONFIG")}
+    config_dirs.update(Path(directory) / ".opencode" for directory, _ in contexts if Path(directory).is_dir())
+    home = Path(server.env["HOME"])
+    if server.env.get("OPENCODE_CONFIG_DIR"):
+        config_dirs.add(Path(server.env["OPENCODE_CONFIG_DIR"]))
+    config = {root / name for root in config_dirs for name in CONFIG_FILES}
+    config.update(Path(directory) / name for directory, _ in contexts for name in ("opencode.json", "opencode.jsonc"))
+    config.update((home / ".config/opencode-server.env", server.base("DATA") / "auth.json"))
+    if server.env.get("OPENCODE_CONFIG"):
+        config.add(Path(server.env["OPENCODE_CONFIG"]))
+    return {
+        "memory": sorted(memory),
+        "skills": sorted(skills | {root / "skills" for root in config_dirs if (root / "skills").exists()}),
+        "config": sorted(path for path in config if path.is_file()),
+    }
+
+
+def files_state(audit, paths):
+    return {kind: audit.inspect_paths(entries) for kind, entries in paths.items()}
+
+
+def backup_files(directory, before):
+    sources = sorted(set(path for section in before.values() for path in section))
+    archive_path = directory / "private-files.tar"
+    with tarfile.open(archive_path, "w", dereference=True) as archive:
+        for index, path in enumerate(sources):
+            archive.add(path, arcname=str(index))
+    (directory / "private-files-index.json").write_text(json.dumps(sources))
+    indexed = {path: node for section in before.values() for path, node in section.items()}
+
+    def verify(archive, entry, node):
+        if "sha256" in node:
+            with archive.extractfile(entry) as handle:
+                if hashlib.file_digest(handle, "sha256").hexdigest() != node["sha256"]:
+                    raise Gate("A file changed while its private backup was created.")
+        else:
+            if not archive.getmember(entry).isdir():
+                raise Gate("The private file backup contains an unexpected entry.")
+            for name, child in node["files"].items():
+                verify(archive, entry + "/" + name, child)
+
+    with tarfile.open(archive_path) as archive:
+        for index, path in enumerate(sources):
+            verify(archive, str(index), indexed[path])
+
+
+def stop(server, contexts):
+    fd = os.pidfd_open(server.pid)
+    try:
+        if listener_pids() != {server.pid} or pid_start(server.pid) != server.start_time:
+            raise Gate("The OpenCode listener changed before maintenance.")
+        if inventory(server) != contexts:
+            raise Gate("The registered project inventory changed before shutdown.")
+        require_idle(server, contexts)
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+        poll = select.poll()
+        poll.register(fd, select.POLLIN)
+        if not poll.poll(20000) or listener_pids():
+            raise Gate("The original server did not stop cleanly or a supervisor restarted it.")
+    finally:
+        os.close(fd)
+
+
+def start(server, folder):
+    with (folder / "server.log").open("ab") as log:
+        return subprocess.Popen(server.argv, executable=server.executable, cwd=server.cwd,
+                                env=server.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                start_new_session=True)
+
+
+def wait_health(process):
+    deadline = time.monotonic() + 35
+    while process.poll() is None and time.monotonic() < deadline:
+        try:
+            current = Server.discover()
+            if current.pid != process.pid:
+                raise Gate("A different process took the OpenCode port.")
+            current.health()
+            return current
+        except (OSError, Gate, http.client.HTTPException):
+            time.sleep(0.5)
+    raise Gate("The restarted server did not reach authenticated health.")
+
+
+def verify_restart(current, expected, contexts, baseline, paths, audit, command_required):
+    if digest(current.executable) != expected:
+        raise Gate("The restarted server is using an unexpected executable.")
+    if inventory(current) != contexts:
+        raise Gate("Registered project/worktree contexts changed during maintenance.")
+    for attempt in range(3):
+        projects, _ = live_state(current, contexts)
+        if projects == baseline["projects"]:
+            break
+        if attempt == 2:
+            raise Gate("Project sessions, Skills, MCP, effective configuration or models differ from baseline.")
+        time.sleep(2)
+    if (audit.database_snapshot(current.database(), None) != baseline["database"]
+            or files_state(audit, paths) != baseline["files"]):
+        raise Gate("Session database, memory or configuration files differ from baseline.")
+    for context in baseline["projects"]:
+        status, commands = current.get("/command", query_for(context),
+                                       accepted=(200,) if command_required else (200, 499))
+        if status == 200 and not isinstance(commands, list):
+            raise Gate("The /command result is not a command list.")
+
+
+def maintain(folder, request, candidate):
+    action = request["mode"]
+    binary = module("opencode-binary-maintenance")
+    audit = module("opencode-state-audit")
+    server = Server.discover()
+    server.health()
+    target = binary.executable(server.executable)
+    binary.check_target(target)
+    original = digest(target)
+    if action == "apply":
+        intended = request["sha256"]
+        if original != STOCK_SHA256:
+            raise Gate("Installed binary differs from the pinned official distribution; its offline catalog cannot be guaranteed.")
+        binary.inspect_candidate(target, binary.executable(candidate), intended)
+        prior_backup = None
+    else:
+        prior_backup = state_root() / request["backup_run_id"] / "binary"
+        manifest = json.loads((prior_backup / "manifest.json").read_text())
+        if str(target) != manifest["installed"] or original != manifest["candidate_sha256"]:
+            raise Gate("The installed binary does not correspond to the requested backup.")
+        intended = manifest["original_sha256"]
+        if digest(prior_backup / "opencode.original") != intended:
+            raise Gate("The rollback executable did not pass SHA-256 verification.")
+    contexts = inventory(server)
+    projects, skills = live_state(server, contexts)
+    paths = file_roots(server, contexts, skills, request)
+    if any((folder / "private-files.tar").is_relative_to(path.resolve()) for files in paths.values() for path in files):
+        raise Gate("A state scope includes the rollout backup directory.")
+    baseline = {
+        "database": audit.database_snapshot(server.database(), None),
+        "files": files_state(audit, paths),
+        "projects": projects,
+    }
+    stopped = False
+    process = None
+    stage = "shutdown"
+    try:
+        stop(server, contexts)
+        stopped = True
+        stage = "consistent backup"
+        if (audit.database_snapshot(server.database(), folder / "opencode.db") != baseline["database"]
+                or files_state(audit, paths) != baseline["files"]):
+            raise Gate("State changed before the maintenance lockout. The replacement was cancelled.")
+        backup_files(folder, baseline["files"])
+        (folder / "backup-checksums.json").write_text(json.dumps({
+            name: digest(folder / name) for name in ("opencode.db", "private-files.tar", "private-files-index.json")
+        }))
+        stage = "binary switch"
+        if action == "apply":
+            binary.apply(target, candidate, intended, folder / "binary")
+        else:
+            # Preserve the pre-rollback candidate as well so any regression can undo the switch.
+            preserved = folder / "previous"
+            preserved.mkdir(mode=0o700)
+            saved = preserved / "opencode"
+            with target.open("rb") as src, saved.open("xb") as dst:
+                while chunk := src.read(1024 * 1024):
+                    dst.write(chunk)
+                dst.flush()
+                os.fsync(dst.fileno())
+            if digest(saved) != original:
+                raise Gate("The pre-rollback executable could not be backed up.")
+            binary.rollback(target, prior_backup)
+        stage = "restart validation"
+        process = start(server, folder)
+        current = wait_health(process)
+        verify_restart(current, intended, contexts, baseline, paths, audit, command_required=action == "apply")
+        return {"status": "passed", "detail": f"{action} verified", "sha256": intended}
+    except Exception as error:
+        if not stopped and listener_pids() == {server.pid}:
+            raise
+        detail = str(error) if isinstance(error, Gate) else type(error).__name__
+        failure = f"{stage}: {detail}"
+        try:
+            if process is not None and process.poll() is None:
+                if listener_pids() == {process.pid}:
+                    current = Server.discover()
+                    stop(current, inventory(current))
+                else:
+                    # Only the child created by this transaction can be stopped without an HTTP listener.
+                    process.terminate()
+                    process.wait(timeout=15)
+            if listener_pids():
+                raise Gate("A different listener is present.")
+            installed = digest(target)
+            if installed != original:
+                if installed != intended:
+                    raise Gate("The binary changed outside this rollout.")
+                if action == "apply":
+                    binary.rollback(target, folder / "binary")
+                else:
+                    with binary.maintenance_lock(target):
+                        binary.replace(target, folder / "previous/opencode", original, intended)
+            current = wait_health(start(server, folder))
+            verify_restart(current, original, contexts, baseline, paths, audit, command_required=False)
+            return {"status": "rolled-back", "detail": failure, "sha256": original}
+        except Exception as recovery_error:
+            reason = str(recovery_error) if isinstance(recovery_error, Gate) else type(recovery_error).__name__
+            return {"status": "recovery-needed", "detail": f"{failure}; recovery: {reason}"}
+
+
+def write_result(folder, result):
+    target = folder / "result.json"
+    temporary = folder / ".result.tmp"
+    temporary.write_text(json.dumps(result) + "\n")
+    os.replace(temporary, target)
+
+
+def worker(request_path):
+    request = json.loads(request_path.read_text())
+    run_id = request["run_id"]
+    mode = request["mode"]
+    if not re.fullmatch(r"[0-9]{1,20}", run_id) or mode not in ("apply", "rollback"):
+        raise Gate("Invalid rollout operation.")
+    if mode == "apply" and not re.fullmatch(r"[0-9a-f]{64}", request["sha256"]):
+        raise Gate("Invalid package SHA-256.")
+    if mode == "rollback" and not re.fullmatch(r"[0-9]{1,20}", request["backup_run_id"]):
+        raise Gate("Invalid backup run ID.")
+    root = state_root()
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+        raise Gate("The rollout state directory is not private.")
+    folder = root / run_id
+    folder.mkdir(mode=0o700)
+    write_result(folder, {"status": "running"})
+    try:
+        fd = os.open(root / "controller.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = maintain(folder, request, request_path.with_name("opencode"))
+    except Exception as error:
+        reason = str(error) if isinstance(error, Gate) else type(error).__name__
+        result = {"status": "blocked", "detail": reason}
+    write_result(folder, result)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("check",))
-    parser.parse_args()
+    parser.add_argument("mode", choices=("check", "worker", "result"))
+    parser.add_argument("argument", nargs="?")
+    args = parser.parse_args()
+    os.umask(0o077)
     try:
-        preflight()
+        if args.mode == "check":
+            preflight(json.loads(args.argument or "[]"))
+        elif args.mode == "worker":
+            worker(Path(args.argument))
+        else:
+            if not re.fullmatch(r"[0-9]{1,20}", args.argument or ""):
+                raise Gate("Invalid run ID.")
+            path = state_root() / args.argument / "result.json"
+            print(path.read_text().strip() if path.is_file() else '{"status":"waiting"}')
     except Gate as error:
         parser.exit(1, f"Preflight blocked: {error}\n")
     except (OSError, ValueError, TypeError, sqlite3.Error, subprocess.SubprocessError, http.client.HTTPException) as error:

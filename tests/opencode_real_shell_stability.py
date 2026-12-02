@@ -1,5 +1,5 @@
 """Run against an isolated OpenCode 1.19.6 executable. Shell only, no inference."""
-import argparse, base64, concurrent.futures, hashlib, http.client, json, os, shutil, socket, sqlite3, subprocess, sys, time
+import argparse, base64, concurrent.futures, hashlib, http.client, json, os, shlex, shutil, socket, sqlite3, subprocess, sys, time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
@@ -17,7 +17,8 @@ def auth(peer):
     return 'Basic ' + base64.b64encode(('opencode:' + CREDS[peer]).encode()).decode()
 
 def call(port, path, peer, method='GET', body=None, disconnect=False, started=None):
-    c = http.client.HTTPConnection('127.0.0.1', port, timeout=3 if path == '/global/health' else 25)
+    timeout = 3 if path == '/global/health' else 60 if '/shell?' in path else 25
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
     start = time.monotonic()
     try:
         c.request(method, path, json.dumps(body) if body is not None else None, {
@@ -152,11 +153,12 @@ def run(binary, mode, candidate=None):
         project = root / 'project'
         project.mkdir()
         tool = root / 'tool-started'
+        release_tool = root / 'tool-release'
         mcp = root / 'mcp-started'
         query = '?' + urlencode({'directory': str(project)})
         (project / 'opencode.json').write_text(json.dumps({
             'mcp': {'fixture': {'type': 'local', 'command': [sys.executable, str(THIS_FILE), '--mock-mcp', str(mcp)], 'timeout': 8000}},
-            'autoupdate': False,
+            'autoupdate': False, 'shell': '/bin/bash',
         }))
         if candidate:
             (root / 'memory.md').write_text('memory fixture')
@@ -211,9 +213,14 @@ def run(binary, mode, candidate=None):
                 assert status == 200, (status, data)
                 session = json.loads(data)['id']
                 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                    command = (
+                        f"touch {shlex.quote(str(tool))}; "
+                        f"for waited in {{1..100}}; do if test -f {shlex.quote(str(release_tool))}; "
+                        "then printf test-completed; exit 0; fi; sleep 0.2; done; exit 1"
+                    )
                     shell = pool.submit(call, ports['upstream'], f'/session/{session}/shell' + query, 'upstream', 'POST', {
                         'agent':'build', 'model':{'providerID':'openai','modelID':'gpt-4o'},
-                        'command':f"touch '{tool}'; sleep 12; printf test-completed",
+                        'command': command,
                     })
                     wait_for(tool.exists)
                     call(ports['gateway'], route, 'gateway', disconnect=True, started=mcp)
@@ -223,6 +230,7 @@ def run(binary, mode, candidate=None):
                           'shell still running', not shell.done(), flush=True)
                     assert result[0] == direct[0] == 200 and isinstance(json.loads(result[1]), list)
                     assert not shell.done()
+                    release_tool.touch()
                     complete = shell.result()
                     assert complete[0] == 200 and b'test-completed' in complete[1], complete[:2]
                     print('REAL SHELL COMPLETED:', complete[0], complete[2], 'ms', flush=True)
