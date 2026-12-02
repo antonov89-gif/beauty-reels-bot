@@ -67,6 +67,10 @@ on:
         description: 'JSON array of absolute persistent memory files/directories. Example: ["/home/codespace/project/memory"]'
         type: string
         default: "[]"
+      account_public_key:
+        description: "Optional base64 PEM public key to privately identify the daemon account in check-antigravity-remote-control; never provide a private key."
+        type: string
+        default: ""
   schedule:
     # Best-effort backup only: scheduled runs exist only on the default branch and may be
     # delayed or skipped. The real deadlines are layers 1 and 2 described above.
@@ -130,6 +134,7 @@ jobs:
       BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
       MEMORY_PATHS: ${{ inputs.memory_paths }}
       OMNIROUTE_GUARDIAN_SHA256: ${{ inputs.omniroute_guardian_sha256 }}
+      ACCOUNT_PUBLIC_KEY: ${{ inputs.account_public_key }}
     steps:
       - uses: actions/checkout@v4
         with:

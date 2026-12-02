@@ -7,6 +7,9 @@ import re
 import shutil
 import subprocess
 import time
+import sys
+import tempfile
+import base64
 
 
 def evidence(label, data):
@@ -71,6 +74,23 @@ def main():
                 evidence('Latest log event ' + str(n), line)
                 for email in set(re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', line)):
                     print('Account correlation SHA256=' + hashlib.sha256(email.casefold().encode()).hexdigest())
+                    if len(sys.argv) == 2:
+                        # Only an email from an authenticated log event may leave the machine,
+                        # encrypted to the caller's public key. Never inspect credential files.
+                        if not re.search(r'authenticated', line, re.I):
+                            continue
+                        public = base64.b64decode(sys.argv[1], validate=True)
+                        if len(public) > 4096 or not public.startswith(b'-----BEGIN PUBLIC KEY-----'):
+                            raise SystemExit('Invalid identity transfer public key')
+                        with tempfile.TemporaryDirectory(prefix='agy-public-key-') as directory:
+                            key_path = Path(directory) / 'public.pem'
+                            key_path.write_bytes(public)
+                            encrypted = subprocess.run(['openssl', 'pkeyutl', '-encrypt', '-pubin', '-inkey', str(key_path),
+                                '-pkeyopt', 'rsa_padding_mode:oaep', '-pkeyopt', 'rsa_oaep_md:sha256'],
+                                input=email.encode(), capture_output=True, timeout=10)
+                            if encrypted.returncode:
+                                raise SystemExit('Identity encryption failed; no plaintext emitted')
+                            print('Encrypted daemon email RSA-OAEP-SHA256=' + base64.b64encode(encrypted.stdout).decode())
     print('recent log files inspected=' + str(len(logs)))
 
 

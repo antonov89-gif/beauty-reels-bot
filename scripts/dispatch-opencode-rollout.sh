@@ -82,8 +82,10 @@ PY
   exit 0
 fi
 if [ "$request" = check-antigravity-remote-control ]; then
-  python3 - "$source_dir/check-antigravity-remote-control.py" <<'PY' | gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B -
+  python3 - "$source_dir/check-antigravity-remote-control.py" "${ACCOUNT_PUBLIC_KEY:-}" <<'PY' | gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B -
 import pathlib, sys
+if sys.argv[2]:
+    print("import sys; sys.argv = ['identity-check', " + repr(sys.argv[2]) + "]")
 print(pathlib.Path(sys.argv[1]).read_text())
 PY
   exit 0
