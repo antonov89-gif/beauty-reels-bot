@@ -124,9 +124,24 @@ def systemd_diagnostics(start_output: str) -> None:
     def evidence(label, output):
         matches = [name for name, pattern in signatures.items() if re.search(pattern, output, re.I)]
         print(f"{label} failure signatures: {','.join(matches) or 'none-recognized'}; raw output suppressed.")
+        # Only fixed dictionary words survive; identifiers, URLs, numbers, and tokens cannot pass.
+        vocabulary = set('systemd systemctl dbus bus user manager service daemon remote control not is are was installed supported available running active inactive failed failure error start enable disabled enabled missing found no such file directory command cannot could connect connection permission denied access unavailable executable required boot booted session linux status successfully registered register unsupported shim stub container environment fatal exit'.split())
+        words = re.findall(r"[A-Za-z0-9_@./:+?=-]+", output.casefold())
+        safe = [word if word in vocabulary else '[omitted]' for word in words[:180]]
+        print(f"{label} dictionary-only output: {' '.join(safe)}")
     evidence("CLI start", start_output)
     systemctl = shutil.which("systemctl")
     if systemctl:
+        version_code, version_output = invoke(systemctl, "--version")
+        version_match = re.search(r"^systemd\s+(\d+)\b", version_output, re.M)
+        try:
+            executable = Path(systemctl).resolve().read_bytes()
+            script = executable.startswith(b'#!')
+            digest = hashlib.sha256(executable).hexdigest()
+        except OSError:
+            script, digest = False, 'unreadable'
+        print(f"systemctl executable: script={script}, sha256={digest}, version_exit={version_code}, systemd_version={version_match.group(1) if version_match else 'unrecognized'}.")
+        evidence("systemctl version", version_output)
         for unit in ("antigravity-cli-daemon.service", "agy-remote-control.service"):
             code, output = invoke(systemctl, "--user", "show", unit, "--no-pager",
                                   "-p", "LoadState", "-p", "ActiveState", "-p", "SubState",
