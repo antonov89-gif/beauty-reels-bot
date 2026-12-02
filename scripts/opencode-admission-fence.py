@@ -112,10 +112,11 @@ def main():
             route = request["route"]
             if not isinstance(route, str) or not route.startswith("/") or "\r" in route or "\n" in route:
                 raise RuntimeError("Invalid controller route")
-            connection = http.client.HTTPConnection("127.0.0.1", ports[0], timeout=15)
+            timeout = 3 if route == "/global/health" else 15
+            connection = http.client.HTTPConnection("127.0.0.1", ports[0], timeout=timeout)
             try:
                 sock = socket.socket()
-                sock.settimeout(15)
+                sock.settimeout(timeout)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, mark)
                 sock.connect(("127.0.0.1", ports[0]))
                 connection.sock = sock

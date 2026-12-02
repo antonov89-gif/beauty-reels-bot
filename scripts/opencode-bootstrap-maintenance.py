@@ -430,8 +430,16 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
         # Keeper keeps admission closed until this recovery finishes or it handles EOF.
         recover(folder)
         if fence:
-            original = attach(r.Server.discover(), fence)
-            original.health()
+            deadline = time.monotonic() + 35
+            while True:
+                try:
+                    original = attach(r.Server.discover(), fence)
+                    original.health()
+                    break
+                except (OSError, r.Gate):
+                    if time.monotonic() >= deadline:
+                        raise r.Gate("Original server did not recover authenticated health")
+                    time.sleep(.25)
             if r.digest(original.executable) != journal["original"]:
                 raise r.Gate("Rollback executable mismatch")
             fence.release(); fence = None
