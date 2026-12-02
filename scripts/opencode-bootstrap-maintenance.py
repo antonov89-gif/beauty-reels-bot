@@ -81,7 +81,7 @@ class Fence:
         if result["status"] not in accepted:
             raise r.Gate(f"Controller {route}: HTTP {result['status']}")
         if route == "/event":
-            if "text/event-stream" not in result["content_type"] or not result["body"].startswith("data:"):
+            if "text/event-stream" not in result["content_type"] or not any(line.startswith("data:") for line in result["body"].splitlines()):
                 raise r.Gate("SSE handshake failed")
             return result["status"], result["body"]
         return result["status"], json.loads(result["body"]) if result["status"] == 200 else None
@@ -329,6 +329,10 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
         raise r.Gate("Complete shared memory or seven snapshots unavailable")
     projects, skills = project_state(server, contexts)
     memory = [str(SHARED)] if not testing else [str(folder.parent / "shared-memory")]
+    # Preserve the real project memory/state roots found in the private inventory,
+    # as well as complete shared snapshots. ACTIVE.json alone is never sufficient.
+    memory.extend(str(p) for directory, _ in contexts if Path(directory).is_dir()
+                  for p in (Path(directory) / "state", Path(directory) / "memory", Path(directory) / "AGENTS.md") if p.exists())
     paths = r.file_roots(server, contexts, skills, {"memory_paths": memory})
     paths["complete-config"] = [server.base("CONFIG")]
     paths["previous-patches"] = [p for p in (server.base("DATA") / "patches", server.base("STATE") / "patches",

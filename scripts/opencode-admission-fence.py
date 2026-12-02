@@ -122,7 +122,14 @@ def main():
                 connection.request("GET", route, headers=request.get("headers", {}))
                 response = connection.getresponse()
                 if route.split("?", 1)[0] == "/event":
-                    body = response.fp.readline(8192).decode(errors="replace")
+                    # HTTPResponse.readline decodes chunked transfer framing; .fp does not.
+                    lines = []
+                    for _ in range(16):
+                        line = response.readline(8192)
+                        if not line: break
+                        lines.append(line.decode(errors="replace"))
+                        if line.startswith(b"data:"): break
+                    body = "".join(lines)
                 else:
                     body = response.read(32*1024*1024).decode()
                 reply({"status": response.status, "body": body, "content_type": response.getheader("Content-Type", "")})

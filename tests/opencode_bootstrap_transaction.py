@@ -58,6 +58,9 @@ def main(stock, candidate):
     with tempfile.TemporaryDirectory(prefix="bootstrap-test-") as folder:
         root = Path(folder); home = root / "home"; home.mkdir()
         project = home / "youtube-factory"; project.mkdir()
+        (project / "state").mkdir()
+        (project / "state/progress.json").write_text('{"checkpoint": "preserve"}')
+        (project / "AGENTS.md").write_text("Preserve project instructions")
         gone = root / "gone-project"; gone.mkdir()
         shared = root / "shared-memory"; shared.mkdir()
         for n in range(7):
@@ -192,6 +195,7 @@ def main(stock, candidate):
                 assert "fixture" in call(port, "/mcp?directory=" + str(project))[1]
                 index = json.loads((tx / "private-files-index.json").read_text())
                 assert str(shared) in index
+                assert str(project / "state") in index and str(project / "AGENTS.md") in index
                 print("PASS fenced install; PTY, command, SSE, MCP, auth, 135 sessions, 17 Skills and seven snapshots", flush=True)
                 installed_backup = tx / "binary/opencode.original"
                 tx = root / "manual-rollback"; tx.mkdir(mode=0o700)
