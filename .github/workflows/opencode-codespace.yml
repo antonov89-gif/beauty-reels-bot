@@ -20,11 +20,12 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "status | start (private) | open-public (APPROVAL REQUIRED) | close-public | stop | enforce (watchdog)"
+        description: "Gateway actions or OpenCode deployment preflight"
         type: choice
         default: status
         options:
           - status
+          - check
           - start
           - open-public
           - close-public
@@ -48,7 +49,29 @@ concurrency:
   group: opencode-codespace
   cancel-in-progress: false
 jobs:
+  stability-preflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+      CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect the existing Codespace without starting services
+        run: |
+          set -euo pipefail
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          if [ "$state" != Available ]; then
+            echo "::error::Codespace state is $state; check requires an already running Codespace."
+            exit 1
+          fi
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - check \
+            < scripts/opencode-codespace-rollout.py | tee -a "$GITHUB_STEP_SUMMARY"
   browser-gateway:
+    if: inputs.action != 'check'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
