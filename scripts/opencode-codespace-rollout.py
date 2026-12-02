@@ -48,16 +48,36 @@ def guardian_audit():
     safe_mode = not (info.st_mode & 0o022)
     print(f"OmniRoute guardian metadata: regular={regular} symlink={stat.S_ISLNK(info.st_mode)} "
           f"owner_matches={owner} mode={stat.S_IMODE(info.st_mode):04o}.")
-    if not (regular and owner and safe_mode):
+    trusted_metadata = regular and owner and safe_mode
+    if not trusted_metadata:
         print("OmniRoute guardian: ownership/type checks failed.")
+    if not (regular and owner):
         return
-    result = subprocess.run(["bash", "-n", guardian], env={"PATH": os.defpath},
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
-    if result.returncode != 0:
-        print("OmniRoute guardian: Bash syntax check failed.")
+    # Inspect as untrusted bytes only; never follow a link, execute the script,
+    # publish its contents, or emit a trusted SHA for group-writable bytes.
+    try:
+        fd = os.open(guardian, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as handle:
+            current = os.fstat(handle.fileno())
+            if ((current.st_dev, current.st_ino, current.st_uid, current.st_mode)
+                    != (info.st_dev, info.st_ino, info.st_uid, info.st_mode)):
+                print("OmniRoute guardian: changed during inspection.")
+                return
+            raw = handle.read(64 * 1024 + 1)
+            final = os.fstat(handle.fileno())
+    except OSError:
+        print("OmniRoute guardian: could not read an owner-controlled regular file.")
         return
-    raw = guardian.read_bytes()
-    code = "\n".join(line.strip() for line in raw.decode().splitlines() if not line.lstrip().startswith("#"))
+    if (len(raw) > 64 * 1024 or
+            (current.st_mode, current.st_size, current.st_mtime_ns, current.st_ctime_ns)
+            != (final.st_mode, final.st_size, final.st_mtime_ns, final.st_ctime_ns)):
+        print("OmniRoute guardian: file too large or changed during inspection.")
+        return
+    try:
+        code = "\n".join(line.strip() for line in raw.decode().splitlines() if not line.lstrip().startswith("#"))
+    except UnicodeDecodeError:
+        print("OmniRoute guardian: not UTF-8 shell text.")
+        return
     indicators = {
         "existing-docker-start": r"\bdocker\s+(?:start|container\s+start)\b",
         "docker-compose": r"\bdocker(?:-compose|\s+compose)\b",
@@ -68,9 +88,17 @@ def guardian_audit():
         "port-20128": r"\b20128\b",
     }
     flags = [label for label, pattern in indicators.items() if re.search(pattern, code, re.M | re.I)]
+    print("OmniRoute guardian static indicators (not an execution approval): " + (", ".join(flags) or "none"))
+    if not trusted_metadata:
+        print("OmniRoute guardian: no executable invocation or trusted SHA reported.")
+        return
+    result = subprocess.run(["bash", "-n"], input=raw, env={"PATH": os.defpath},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    if result.returncode != 0:
+        print("OmniRoute guardian: Bash syntax check failed.")
+        return
     print("OmniRoute guardian: owner-controlled regular file, Bash syntax OK.")
     print(f"OmniRoute guardian SHA-256: {hashlib.sha256(raw).hexdigest()}")
-    print("OmniRoute guardian static indicators: " + (", ".join(flags) or "none"))
 
 
 def listener_pids():
@@ -228,17 +256,71 @@ def memory_roots(server, contexts, requested):
     return paths
 
 
+def describe_context_path(path):
+    try:
+        info = path.stat()
+    except PermissionError:
+        return "permission-denied"
+    except FileNotFoundError:
+        if path.is_symlink():
+            return "broken-symlink"
+        try:
+            path.parent.stat()
+        except FileNotFoundError:
+            return "missing-parent"
+        except PermissionError:
+            return "permission-denied"
+        except OSError:
+            return "stat-error"
+        return "missing-directory"
+    except NotADirectoryError:
+        return "non-directory-ancestor"
+    except OSError:
+        return "stat-error"
+    if not stat.S_ISDIR(info.st_mode):
+        return "not-a-directory"
+    return "accessible" if os.access(path, os.X_OK) else "permission-denied"
+
+
+def context_records(server):
+    """Only names of source tables and aggregate counts may reach public logs."""
+    notes = {}
+    home = Path(server.env.get("HOME", str(Path.home())))
+    with closing(sqlite3.connect(server.database().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        db.execute("BEGIN")
+        for source, stmt in (("project", "SELECT worktree FROM project"),
+                             ("project-directory", "SELECT directory FROM project_directory"),
+                             ("workspace", "SELECT directory FROM workspace")):
+            for (directory,) in db.execute(stmt):
+                if directory:
+                    notes.setdefault(directory, {})[source] = 1
+        for (sandboxes,) in db.execute("SELECT sandboxes FROM project"):
+            for directory in json.loads(sandboxes):
+                notes.setdefault(directory, {})["sandbox"] = 1
+        for directory, count in db.execute("SELECT directory, COUNT(*) FROM session GROUP BY directory"):
+            if directory:
+                notes.setdefault(directory, {})["sessions"] = count
+    def describe(path):
+        scope = ("home" if path.is_relative_to(home) else
+                 "workspaces" if path.is_relative_to(Path("/workspaces")) else "other")
+        record = notes.get(str(path), {})
+        sources = ",".join(sorted(set(record) - {"sessions"})) or "none"
+        return f"scope={scope} sources={sources} session_rows={record.get('sessions', 0)}"
+    return describe
+
+
 def diagnose_contexts(server, contexts):
     """Report every project, then fail closed if any state is unverified."""
     blocked = False
     print(f"Registered local project/worktree contexts: {len(contexts)}.")
+    describe = context_records(server)
     for index, context in enumerate(contexts, 1):
         directory, workspace = context
         path = Path(directory)
-        accessible = path.is_dir() and os.access(path, os.X_OK)
-        parts = [f"context={index}", f"directory={'accessible' if accessible else 'missing-or-inaccessible'}",
+        state = describe_context_path(path)
+        parts = [f"context={index}", f"directory={state}", describe(path),
                  f"workspace={'configured' if workspace else 'none'}"]
-        blocked |= not accessible
+        blocked |= state != "accessible"
         for route, shape in (("/session/status", dict), ("/pty", list)):
             try:
                 code, data = server.get(route, query_for(context), accepted=(200, 400, 401, 403, 404, 409, 499, 500, 502, 503, 504))
