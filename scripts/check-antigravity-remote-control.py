@@ -77,6 +77,12 @@ def main():
         lines = raw.decode(errors='replace').splitlines()
         relevant = [line for line in lines if re.search(r'auth|credential|token|relay|tunnel|connect|register|hub|error|failed|fatal', line, re.I)]
         if index == 0:
+            connected = [i for i, line in enumerate(lines) if re.search(r'connection status[: ]+connected\b', line, re.I)]
+            failed = [i for i, line in enumerate(lines) if re.search(r'You are not logged into Antigravity|token exchange failed|Remote Control disabled', line, re.I)]
+            if failed and max(failed) > max(connected, default=-1):
+                print('RELAY VERDICT: degraded; auth-or-disable event newer than last connection. A live PID is not a successful Hub check.')
+            else:
+                print('RELAY VERDICT: cloud registration not independently confirmed; inspect connection events and Hub.')
             if len(sys.argv) == 2:
                 selected = [line for line in lines if re.search(r'remote control.*disabled|token exchange|handshake|context.*instance|refresh failed|not logged|keyring|eligible|secret storage|failed to get|authorization code', line, re.I)]
                 payload = '\n'.join(selected[:14] + selected[-4:]).encode()[:6000]
