@@ -135,6 +135,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Collect private PTY logs and file inventory
+        if: inputs.backup_run_id == ''
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -144,6 +145,7 @@ jobs:
           tar -C scripts -cf - opencode-pty-diagnostic.py opencode-codespace-rollout.py |
             gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/opencode-pty-diagnostic.py\" $GITHUB_RUN_ID"
       - name: Encrypt private PTY evidence
+        if: inputs.backup_run_id == ''
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           REPORT_PUBLIC_KEY: ${{ inputs.account_public_key }}
@@ -156,7 +158,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/verified-package"
       - name: Reproduce PTY with absent and deleted directories in isolated HOME
+        if: inputs.backup_run_id == ''
         run: python3 -B scripts/opencode-pty-diagnostic.py reproduce "$RUNNER_TEMP/verified-package/opencode"
+      - name: Run existing shell cancellation regression on verified patched binary
+        run: |
+          python3 -B - "$RUNNER_TEMP/verified-package/opencode" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tests").resolve()))
+          from opencode_real_shell_stability import run
+          run(Path(sys.argv[1]), "patched")
+          PY
+      - name: Run existing real binary activity regression
+        env:
+          OPENCODE_REAL_BINARY: ${{ runner.temp }}/verified-package/opencode
+        run: python3 -B tests/opencode_real_binary_activity.py
   archive-diagnostic:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'diagnose-archives'
     runs-on: ubuntu-24.04
