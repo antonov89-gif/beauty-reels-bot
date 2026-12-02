@@ -11,6 +11,7 @@ import time
 
 def evidence(label, data):
     vocabulary = set('authentication authenticated authorize authorization oauth credentials credential token expired invalid refresh login logged sign signed in out required failed failure error connection connected connecting disconnected reconnect relay tunnel websocket hub register registration registered instance listening daemon active inactive stopped running not no cannot could deadline exceeded timeout refused denied permission network proxy certificate tls dns lookup resolve eof context canceled cancelled keyring secret service missing unavailable valid invalid_grant unauthenticated unauthorized forbidden account eligible eligibility enabled disabled quota exhausted'.split())
+    vocabulary.update('load loading read reading source name method authenticated successfully using stored credentials profile selected current default personal enterprise account not eligible for this project found no valid authentication starting login please visit following url to authorize application enter code warning determine failed get assist response error getting token source you are into antigravity secret cannot find refresh invalid_grant expired request response http grpc status code permission denied unauthorized refresh failed establishing proxy server url empty host reconnect disconnected connected connecting connection tunnel remote control hub registration register instance device keychain file storage loaded access endpoint websocket wss https refused timeout unavailable generate available fallback background process serve start stop flags usage options help session no systemd'.split())
     words = re.findall(r'[A-Za-z0-9_@./:+?=-]+', data.casefold())
     print(label + ': ' + ' '.join(w if w in vocabulary else '_' for w in words[-350:]))
 
@@ -26,6 +27,9 @@ def main():
     r = subprocess.run([agy, 'remote-control', 'status'], capture_output=True, text=True, env=environment, timeout=30)
     print('Native daemon status exit=' + str(r.returncode))
     evidence('Native daemon status', r.stdout + r.stderr)
+    help_result = subprocess.run([agy, 'remote-control', '--help'], capture_output=True, text=True, timeout=20)
+    evidence('Remote Control supported commands', help_result.stdout + help_result.stderr)
+    print('Supported flags: ' + ','.join(sorted(set(re.findall(r'--[a-z][a-z-]+', help_result.stdout + help_result.stderr)))))
     count = 0
     for proc in Path('/proc').iterdir():
         if not proc.name.isdigit():
@@ -59,7 +63,11 @@ def main():
         print(f'log index={index} age_seconds={int(time.time()-path.stat().st_mtime)} tail_sha256={hashlib.sha256(raw).hexdigest()}')
         lines = raw.decode(errors='replace').splitlines()
         relevant = [line for line in lines if re.search(r'auth|credential|token|relay|tunnel|connect|register|hub|error|failed|fatal', line, re.I)]
-        evidence('Recent relevant log tail', '\n'.join(relevant[-16:]))
+        if index == 0:
+            for n, line in enumerate(relevant[-22:]):
+                evidence('Latest log event ' + str(n), line)
+                for email in set(re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', line)):
+                    print('Account correlation SHA256=' + hashlib.sha256(email.casefold().encode()).hexdigest())
     print('recent log files inspected=' + str(len(logs)))
 
 
