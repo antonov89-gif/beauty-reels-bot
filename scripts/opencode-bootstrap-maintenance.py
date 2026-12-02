@@ -334,9 +334,15 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
     memory.extend(str(p) for directory, _ in contexts if Path(directory).is_dir()
                   for p in (Path(directory) / "state", Path(directory) / "memory", Path(directory) / "AGENTS.md") if p.exists())
     paths = r.file_roots(server, contexts, skills, {"memory_paths": memory})
-    paths["complete-config"] = [server.base("CONFIG")]
+    config_roots = {server.base("CONFIG")}
+    config_roots.update(Path(d) / ".opencode" for d, _ in contexts if (Path(d) / ".opencode").is_dir())
+    if server.env.get("OPENCODE_CONFIG_DIR"):
+        config_roots.add(Path(server.env["OPENCODE_CONFIG_DIR"]))
+    paths["complete-config"] = sorted(config_roots)
     paths["previous-patches"] = [p for p in (server.base("DATA") / "patches", server.base("STATE") / "patches",
         Path(server.env["HOME"]) / "youtube-factory/patches") if p.exists()]
+    if any(folder.resolve().is_relative_to(p.resolve()) for entries in paths.values() for p in entries):
+        raise r.Gate("A backup source contains this transaction folder")
     journal = {"port": r.PORT, "server": record_server(server), "original": r.digest(target),
                "intended": intended, "committed": False}
     save(folder / "journal.json", journal)

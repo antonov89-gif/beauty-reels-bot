@@ -61,6 +61,8 @@ def main(stock, candidate):
         (project / "state").mkdir()
         (project / "state/progress.json").write_text('{"checkpoint": "preserve"}')
         (project / "AGENTS.md").write_text("Preserve project instructions")
+        (project / ".opencode/plugins").mkdir(parents=True)
+        (project / ".opencode/plugins/preserved.txt").write_text("Preserve project plugin assets")
         gone = root / "gone-project"; gone.mkdir()
         shared = root / "shared-memory"; shared.mkdir()
         for n in range(7):
