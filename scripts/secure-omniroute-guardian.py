@@ -92,6 +92,15 @@ def audit(run_id):
         if parsed.hostname and not re.fullmatch(r"(?:127(?:\.\d{1,3}){3}|localhost|::1)", parsed.hostname, re.I):
             destinations.add(parsed.hostname + (parsed.path or "/"))
     keywords = sorted(set(re.findall(r"\b(?:curl|wget|node|npm|pm2|docker|git|install|fetch|start|stop)\b", code, re.I)))
+    fetch_templates = []
+    for line in code.splitlines():
+        if not re.search(r"\b(?:curl|wget)\b", line, re.I):
+            continue
+        value = line.split("#", 1)[0].strip()
+        value = re.sub(r"(?i)(--header|-H)\s+(?:'[^']*'|\"[^\"]*\"|\S+)", r"\1 <header-redacted>", value)
+        value = re.sub(r"(?i)(--data(?:-raw|-binary)?|-d|--user|-u)\s+(?:'[^']*'|\"[^\"]*\"|\S+)", r"\1 <value-redacted>", value)
+        value = re.sub(r"https?://[^\s\"'<>;|]+", lambda match: match.group(0).split("?", 1)[0].split("#", 1)[0], value)
+        fetch_templates.append(value[:300])
     mode = stat.S_IMODE(target.lstat().st_mode)
     print(json.dumps({
         "status": "guardian-secured",
@@ -102,6 +111,7 @@ def audit(run_id):
         "static_command_terms": keywords,
         "external_fetch_destinations_without_query": sorted(destinations),
         "external_literal_url_count": len(destinations),
+        "external_fetch_command_templates_redacted": fetch_templates,
     }, sort_keys=True))
 
 
