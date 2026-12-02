@@ -53,10 +53,17 @@ def main():
             stat_fields = (proc / 'stat').read_text().split(') ', 1)[1].split()
             elapsed = float(Path('/proc/uptime').read_text().split()[0]) - int(stat_fields[19]) / os.sysconf('SC_CLK_TCK')
             print(f'agy process age_seconds={int(elapsed)} state={stat_fields[0]} commands={commands} flags={flags}; shell_available={bool(shutil.which("sh", path=path))}; bash_available={bool(shutil.which("bash", path=path))}.')
+            print(f'Daemon lifecycle: parent_pid={stat_fields[1]}, session_id={stat_fields[3]}, home_matches={os.fsdecode(env.get(b"HOME",b""))==str(Path.home())}, dbus_env_present={b"DBUS_SESSION_BUS_ADDRESS" in env}, file_storage_forced={env.get(b"GEMINI_FORCE_FILE_STORAGE")==b"true"}.')
         except (OSError, ValueError):
             continue
     print('agy process count=' + str(count))
     home = Path.home()
+    for candidate in (Path('/workspaces/.codespaces/shared/merged_devcontainer.json'),):
+        if candidate.is_file():
+            data = candidate.read_text()
+            print('Codespace merged lifecycle config: present; postStartCommand=' + str('postStartCommand' in data) + '; initializeCommand=' + str('initializeCommand' in data))
+    print('Existing shell startup mentions Remote Control=' + str(any(
+        p.is_file() and 'remote-control' in p.read_text(errors='replace') for p in (home/'.bashrc', home/'.profile'))))
     logs = []
     for directory in (home / '.gemini/antigravity-cli/log', home / '.antigravity'):
         if directory.is_dir():
@@ -70,6 +77,19 @@ def main():
         lines = raw.decode(errors='replace').splitlines()
         relevant = [line for line in lines if re.search(r'auth|credential|token|relay|tunnel|connect|register|hub|error|failed|fatal', line, re.I)]
         if index == 0:
+            if len(sys.argv) == 2:
+                selected = [line for line in lines if re.search(r'remote control.*disabled|token exchange|handshake|context.*instance|refresh failed|not logged|keyring|eligible', line, re.I)]
+                payload = '\n'.join(selected[-18:]).encode()[:6000]
+                with tempfile.TemporaryDirectory(prefix='agy-relay-public-key-') as directory:
+                    public_path = Path(directory) / 'public.pem'
+                    public_path.write_bytes(base64.b64decode(sys.argv[1], validate=True))
+                    for offset in range(0, len(payload), 150):
+                        encrypted = subprocess.run(['openssl', 'pkeyutl', '-encrypt', '-pubin', '-inkey', str(public_path),
+                            '-pkeyopt', 'rsa_padding_mode:oaep', '-pkeyopt', 'rsa_oaep_md:sha256'],
+                            input=payload[offset:offset+150], capture_output=True, timeout=10)
+                        if encrypted.returncode:
+                            raise SystemExit('Private relay evidence encryption failed')
+                        print('Encrypted relay evidence=' + base64.b64encode(encrypted.stdout).decode())
             for n, line in enumerate(relevant[-22:]):
                 evidence('Latest log event ' + str(n), line)
                 for email in set(re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', line)):

@@ -12,6 +12,7 @@ esac
 [[ "$GITHUB_RUN_ID" =~ ^[0-9]{1,20}$ ]]
 jq -e 'type=="array" and all(.[]; type=="string" and startswith("/"))' <<< "$MEMORY_PATHS" >/dev/null
 state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+echo "Existing Codespace state: $state"
 if [ "$state" != Available ]; then
   echo "::error::Codespace state is $state; this workflow requires an already running Codespace."
   exit 1
