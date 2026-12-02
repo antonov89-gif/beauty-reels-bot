@@ -4,7 +4,7 @@ umask 077
 
 request="${MODE:?Maintenance mode required}"
 case "$request" in
-  check|backup|secure-guardian) ;;
+  check|backup|secure-guardian|recover-services) ;;
   apply) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-APPLY ;;
   rollback) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-ROLLBACK ;;
   *) exit 2 ;;
@@ -60,6 +60,25 @@ if [ "$request" = secure-guardian ]; then
   cp "$source_dir/secure-omniroute-guardian.py" "$input/"
   tar -C "$input" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- \
     "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/secure-omniroute-guardian.py\" $BACKUP_RUN_ID"
+  exit 0
+fi
+if [ "$request" = recover-services ]; then
+  ports_private
+  [[ "${OMNIROUTE_GUARDIAN_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]
+  ports="$(gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility)"
+  jq -e 'type=="array" and all(.[] | select(.sourcePort==20128 or .sourcePort==3001); .visibility=="private")' \
+    <<< "$ports" >/dev/null || { echo "::error::OmniRoute and FreeLLMAPI ports must remain private or absent."; exit 1; }
+  python3 - "$OMNIROUTE_GUARDIAN_SHA256" "$source_dir/restore-omniroute.py" <<'PY' \
+      | gh codespace ssh -c "$CODESPACE_NAME" -- python3 - | tee -a "$GITHUB_STEP_SUMMARY"
+import pathlib, sys
+print("import sys; sys.argv.append(" + repr(sys.argv[1]) + ")")
+print(pathlib.Path(sys.argv[2]).read_text())
+PY
+  python3 - "$source_dir/check-freellmapi.py" <<'PY' \
+      | gh codespace ssh -c "$CODESPACE_NAME" -- python3 - | tee -a "$GITHUB_STEP_SUMMARY"
+import pathlib, sys
+print(pathlib.Path(sys.argv[1]).read_text())
+PY
   exit 0
 fi
 ports_private

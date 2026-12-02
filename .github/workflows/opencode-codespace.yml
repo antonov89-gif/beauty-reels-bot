@@ -28,6 +28,7 @@ on:
           - check
           - backup
           - secure-guardian
+          - recover-services
           - package
           - apply
           - rollback
@@ -56,6 +57,10 @@ on:
         description: "Apply run ID to undo with rollback, or an operation ID to show in check."
         type: string
         default: ""
+      omniroute_guardian_sha256:
+        description: "Reviewed SHA-256 for the existing localhost-only OmniRoute guardian."
+        type: string
+        default: "1b15a000536cb306d8cf4d3683c3137a4298db168f22619ad85c195f7fda4bbc"
       memory_paths:
         description: 'JSON array of absolute persistent memory files/directories. Example: ["/home/codespace/project/memory"]'
         type: string
@@ -107,7 +112,7 @@ jobs:
             echo "The artifact contains the binary, SHA256SUMS, provenance.json and upstream license."
           } >> "$GITHUB_STEP_SUMMARY"
   stability-maintenance:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","backup","secure-guardian","apply","rollback"]'), inputs.action)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","backup","secure-guardian","recover-services","apply","rollback"]'), inputs.action)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -122,6 +127,7 @@ jobs:
       PACKAGE_SHA256: ${{ inputs.package_sha256 }}
       BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
       MEMORY_PATHS: ${{ inputs.memory_paths }}
+      OMNIROUTE_GUARDIAN_SHA256: ${{ inputs.omniroute_guardian_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -143,7 +149,7 @@ jobs:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
         run: bash scripts/dispatch-opencode-rollout.sh
   browser-gateway:
-    if: "!contains(fromJSON('[\"check\",\"backup\",\"secure-guardian\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
+    if: "!contains(fromJSON('[\"check\",\"backup\",\"secure-guardian\",\"recover-services\",\"package\",\"apply\",\"rollback\"]'), inputs.action)"
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:

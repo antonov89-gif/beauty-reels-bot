@@ -44,16 +44,37 @@ def guardian_content_summary(code):
     fetch = re.compile(r"\b(?:curl|wget)\b", re.I)
     urls = re.compile(r"""https?://[^\s"'<>;|]+""", re.I)
     loopback = re.compile(r"https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:[/?#]|$)", re.I)
+    variables = {}
+    for name in ("HOST", "PORT"):
+        matches = re.findall(rf"(?m)^\s*(?:export\s+)?{name}\s*=\s*([^;\n]+)", code)
+        if not matches:
+            continue
+        value = matches[-1].strip().strip("'\"")
+        default = re.search(r":-([^}]+)", value)
+        value = default.group(1).strip("'\"") if default else value
+        if name == "HOST" and re.fullmatch(r"[A-Za-z0-9.:-]+", value):
+            variables[name.lower()] = value
+        elif name == "PORT" and value.isdigit():
+            variables[name.lower()] = value
     installs = local = nonlocal_literal = unresolved = 0
     for line in code.splitlines():
         installs += bool(install.search(line))
         if not fetch.search(line):
             continue
         targets = urls.findall(line)
-        nonlocal_literal += any(not loopback.match(url) for url in targets)
-        if targets and all(loopback.match(url) for url in targets):
+        def is_loopback(url):
+            if loopback.match(url):
+                return True
+            reference = re.search(r"//\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", url)
+            return bool(reference and variables.get(reference.group(1).lower())
+                        in ("127.0.0.1", "localhost", "::1"))
+        local_count = sum(is_loopback(url) for url in targets)
+        nonlocal_literal += sum(not is_loopback(url) for url in targets)
+        if targets and local_count == len(targets):
             local += 1
-        if not targets or any(mark in line for mark in ("$", "\x60", "\\")):
+        refs = re.findall(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", line)
+        unknown = [ref for ref in refs if ref.lower() not in variables]
+        if not targets or unknown or "\x60" in line or "\\" in line:
             unresolved += 1
     print(f"OmniRoute guardian source indicators: install-command-lines={installs} "
           f"loopback-fetch-lines={local} nonloopback-literal-fetch-lines={nonlocal_literal} "
@@ -106,7 +127,8 @@ def guardian_audit():
         "existing-docker-start": r"\bdocker\s+(?:start|container\s+start)\b",
         "docker-compose": r"\bdocker(?:-compose|\s+compose)\b",
         "process-launch": r"\b(?:nohup|setsid|node|pm2|npm\s+(?:run|start))\b",
-        "install-or-fetch": r"\b(?:npx|sudo|apt(?:-get)?|curl|wget)\b|\b(?:npm|pnpm|pip|bun)\s+(?:install|ci)\b|\b(?:git|docker)\s+(?:clone|pull|build)\b",
+        "installer-or-package-manager": r"\b(?:npx|sudo|apt(?:-get)?)\b|\b(?:npm|pnpm|pip|bun)\s+(?:install|ci)\b|\b(?:git|docker)\s+(?:clone|pull|build)\b",
+        "fetch-command-present": r"\b(?:curl|wget)\b",
         "stop-or-delete": r"\b(?:kill|pkill|killall|rm|docker\s+(?:stop|restart|rm|run))\b",
         "sources-or-dynamic-execution": r"(?:^|[;&])\s*(?:source\b|\.\s|eval\b)|\bbash\s+-[a-z]*c\b",
         "port-20128": r"\b20128\b",
