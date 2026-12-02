@@ -70,7 +70,8 @@ def main(stock, candidate):
             (p / "memory.md").write_text("preserved fixture " + str(n))
         target = root / "opencode"; shutil.copy2(stock, target); target.chmod(0o755)
         config = home / ".config/opencode"; config.mkdir(parents=True)
-        for n in range(17):
+        # Sixteen on disk plus the existing embedded customize-opencode = 17.
+        for n in range(16):
             p = config / "skills" / ("fixture-" + str(n)); p.mkdir(parents=True)
             (p / "SKILL.md").write_text(f"---\nname: fixture-{n}\ndescription: preserved fixture\n---\n\nFixture\n")
         (config / "opencode.json").write_text(json.dumps({"autoupdate": False, "mcp": {
@@ -192,7 +193,8 @@ def main(stock, candidate):
                 assert m.audit.database_snapshot(database, None) == before
                 assert call(port, "/pty?directory=" + str(gone)) == (200, [])
                 assert call(port, "/command?directory=" + str(project))[0] == 200
-                assert len(call(port, "/skill?directory=" + str(project))[1]) == 17
+                skill_names = {s["name"] for s in call(port, "/skill?directory=" + str(project))[1]}
+                assert skill_names == {"customize-opencode"} | {f"fixture-{n}" for n in range(16)}, skill_names
                 assert len(call(port, "/agent?directory=" + str(project))[1]) == 7
                 assert "fixture" in call(port, "/mcp?directory=" + str(project))[1]
                 index = json.loads((tx / "private-files-index.json").read_text())
