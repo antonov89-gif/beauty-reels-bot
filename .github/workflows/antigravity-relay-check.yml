@@ -1,4 +1,5 @@
 name: antigravity-relay-check
+# Capture the earliest failure as well as the latest refresh errors.
 on:
   workflow_dispatch:
   push:

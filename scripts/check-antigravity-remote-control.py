@@ -78,8 +78,8 @@ def main():
         relevant = [line for line in lines if re.search(r'auth|credential|token|relay|tunnel|connect|register|hub|error|failed|fatal', line, re.I)]
         if index == 0:
             if len(sys.argv) == 2:
-                selected = [line for line in lines if re.search(r'remote control.*disabled|token exchange|handshake|context.*instance|refresh failed|not logged|keyring|eligible', line, re.I)]
-                payload = '\n'.join(selected[-18:]).encode()[:6000]
+                selected = [line for line in lines if re.search(r'remote control.*disabled|token exchange|handshake|context.*instance|refresh failed|not logged|keyring|eligible|secret storage|failed to get|authorization code', line, re.I)]
+                payload = '\n'.join(selected[:14] + selected[-4:]).encode()[:6000]
                 with tempfile.TemporaryDirectory(prefix='agy-relay-public-key-') as directory:
                     public_path = Path(directory) / 'public.pem'
                     public_path.write_bytes(base64.b64decode(sys.argv[1], validate=True))
