@@ -5,6 +5,7 @@ Runs in a separate process. EOF triggers owner-uid recovery before reopening.
 No password, token, response body or environment is printed to Actions.
 """
 import http.client
+import base64
 import json
 import os
 import select
@@ -47,7 +48,25 @@ def main():
         result = subprocess.run([sys.executable, str(Path(__file__).with_name("opencode-bootstrap-maintenance.py")),
                                  "recover", str(folder)], preexec_fn=drop, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, timeout=90)
-        return result.returncode == 0
+        if result.returncode != 0:
+            return False
+        journal = json.loads((folder / "journal.json").read_text())
+        env = journal["server"]["env"]
+        credentials = env.get("OPENCODE_SERVER_USERNAME", "opencode") + ":" + env["OPENCODE_SERVER_PASSWORD"]
+        auth = "Basic " + base64.b64encode(credentials.encode()).decode()
+        for headers, expected in (({}, 401), ({"Authorization": auth}, 200)):
+            c = http.client.HTTPConnection("127.0.0.1", ports[0], timeout=15)
+            try:
+                s = socket.socket(); s.settimeout(15)
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, mark)
+                s.connect(("127.0.0.1", ports[0])); c.sock = s
+                c.request("GET", "/global/health", headers=headers)
+                response = c.getresponse(); body = response.read(4096)
+                if response.status != expected or (expected == 200 and json.loads(body).get("healthy") is not True):
+                    return False
+            finally:
+                c.close()
+        return True
 
     try:
         for binary in ("iptables", "ip6tables"):

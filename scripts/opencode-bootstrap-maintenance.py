@@ -10,6 +10,7 @@ import re
 import select
 import signal
 import socket
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -238,6 +239,11 @@ def recover(folder):
         current = r.Server.discover()
         if current.pid == original.pid and current.start_time == original.start_time:
             return  # No shutdown occurred; active work stays running.
+        if (r.digest(current.executable) == journal["original"] and current.argv == original.argv
+                and current.cwd == original.cwd and current.env == original.env
+                and audit.database_snapshot(current.database(), None) == journal["database"]
+                and r.files_state(audit, {k: [Path(p) for p in v] for k, v in journal["paths"].items()}) == journal["files"]):
+            return  # A supervisor restored the exact original while admission stayed closed.
         raise r.Gate("Recovery found an unrecognized listener; admission remains closed")
     installed = r.digest(target)
     if installed != journal["original"]:
@@ -264,18 +270,23 @@ def recover(folder):
     raise r.Gate("Original server recovery failed")
 
 
-def transaction(folder, candidate, testing=False, fail=None):
+def transaction(folder, candidate, testing=False, fail=None, rollback_source=None):
     server = r.Server.discover()
     server.health()
     target = b.executable(server.executable)
     b.check_target(target)
-    if r.digest(target) != r.STOCK_SHA256:
-        raise r.Gate("Bootstrap requires exact original OpenCode binary")
-    b.inspect_candidate(target, candidate, CANDIDATE)
+    expected = CANDIDATE if rollback_source else r.STOCK_SHA256
+    intended = r.STOCK_SHA256 if rollback_source else CANDIDATE
+    if r.digest(target) != expected:
+        raise r.Gate("Installed executable does not match the pinned transition")
+    if rollback_source:
+        candidate = folder / "rollback-candidate"
+        shutil.copy2(rollback_source, candidate); candidate.chmod(0o700)
+    b.inspect_candidate(target, candidate, intended)
     contexts = r.inventory(server)
     missing = archive_scope(server, contexts, testing)
     # Refuse all known work before installing even a temporary admission fence.
-    count = idle(server, contexts, missing, True)
+    count = idle(server, contexts, missing, not rollback_source)
     if not testing and count < 135:
         raise r.Gate("Session set unexpectedly smaller than 135")
     if not testing and (not SHARED.is_dir() or len(list((SHARED / "snapshots").iterdir())) < 7):
@@ -287,7 +298,7 @@ def transaction(folder, candidate, testing=False, fail=None):
     paths["previous-patches"] = [p for p in (server.base("DATA") / "patches", server.base("STATE") / "patches",
         Path(server.env["HOME"]) / "youtube-factory/patches") if p.exists()]
     journal = {"port": r.PORT, "server": record_server(server), "original": r.digest(target),
-               "intended": CANDIDATE, "committed": False}
+               "intended": intended, "committed": False}
     save(folder / "journal.json", journal)
     fence = None
     changed = False
@@ -304,7 +315,7 @@ def transaction(folder, candidate, testing=False, fail=None):
         finally:
             s.close()
         for _ in range(2):
-            idle(server, contexts, missing, True)
+            idle(server, contexts, missing, not rollback_source)
             time.sleep(1)
         projects, skills = project_state(server, contexts)
         baseline = {"projects": projects, "database": audit.database_snapshot(server.database(), folder / "opencode.db"),
@@ -315,7 +326,7 @@ def transaction(folder, candidate, testing=False, fail=None):
         save(folder / "journal.json", journal)
         r.backup_files(folder, baseline["files"])
         save(folder / "backup-checksums.json", {p: r.digest(folder / p) for p in ("opencode.db", "private-files.tar", "private-files-index.json")})
-        idle(server, contexts, missing, True)
+        idle(server, contexts, missing, not rollback_source)
         if audit.database_snapshot(server.database(), None) != baseline["database"] or r.files_state(audit, paths) != baseline["files"]:
             raise r.Gate("Work or files changed during backup; original remains running")
         if fail == "before-stop":
@@ -323,7 +334,7 @@ def transaction(folder, candidate, testing=False, fail=None):
         graceful_stop(server)
         if audit.database_snapshot(server.database(), None) != baseline["database"]:
             raise r.Gate("Database changed at shutdown; installation cancelled")
-        b.apply(target, candidate, CANDIDATE, folder / "binary")
+        b.apply(target, candidate, intended, folder / "binary")
         changed = True
         if fail == "keeper-eof":
             os._exit(77)  # Isolated-test hook: verify independent keeper recovery.
@@ -332,17 +343,17 @@ def transaction(folder, candidate, testing=False, fail=None):
         current = healthy_start(server, folder, fence, journal)
         if fail == "after-start":
             raise r.Gate("Injected validation failure")
-        idle(current, contexts, missing, False)
+        idle(current, contexts, missing, bool(rollback_source))
         after, _ = project_state(current, contexts)
         if after != projects or audit.database_snapshot(current.database(), None) != baseline["database"] or r.files_state(audit, paths) != baseline["files"]:
             raise r.Gate("Sessions, tools, memory or configuration differ from backup")
         for context in contexts:
-            current.get("/command", r.query_for(context))
+            current.get("/command", r.query_for(context), accepted=(200, 499) if rollback_source else (200,))
         current.get("/event", r.query_for(contexts[0]))
         journal["committed"] = True
         save(folder / "journal.json", journal)
         fence.release(); fence = None
-        return {"status": "passed", "sessions": count, "sha256": CANDIDATE}
+        return {"status": "passed", "sessions": count, "sha256": intended}
     except Exception:
         # Keeper keeps admission closed until this recovery finishes or it handles EOF.
         recover(folder)
@@ -383,7 +394,9 @@ def main():
         recover(Path(sys.argv[2]))
         return
     request = json.loads(Path(sys.argv[2]).read_text())
-    if request.get("approval") != "I-APPROVE-OPENCODE-BOOTSTRAP-46990012307":
+    rollback = request.get("operation") == "rollback"
+    confirmation = "I-APPROVE-OPENCODE-BOOTSTRAP-ROLLBACK" if rollback else "I-APPROVE-OPENCODE-BOOTSTRAP-46990012307"
+    if request.get("approval") != confirmation:
         raise r.Gate("Separate owner confirmation required")
     run = request["run_id"]
     if not re.fullmatch(r"[0-9]{1,20}", run):
@@ -394,10 +407,19 @@ def main():
         raise r.Gate("Unsafe controller state root")
     folder = root / run
     folder.mkdir(mode=0o700)
+    rollback_source = None
+    if rollback:
+        previous = request.get("backup_run_id", "")
+        if not re.fullmatch(r"[0-9]{1,20}", previous):
+            raise r.Gate("Invalid apply operation ID")
+        rollback_source = root / previous / "binary/opencode.original"
+        journal = json.loads((root / previous / "journal.json").read_text())
+        if not journal.get("committed") or journal["intended"] != CANDIDATE or r.digest(rollback_source) != r.STOCK_SHA256:
+            raise r.Gate("Rollback source does not match a completed bootstrap installation")
     with (root / "controller.lock").open("ab") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
-            result = transaction(folder, Path(sys.argv[2]).with_name("opencode"))
+            result = transaction(folder, Path(sys.argv[2]).with_name("opencode"), rollback_source=rollback_source)
         except Exception as error:
             result = {"status": "blocked-or-rolled-back", "detail": str(error) if isinstance(error, r.Gate) else type(error).__name__}
         save(folder / "result.json", result)

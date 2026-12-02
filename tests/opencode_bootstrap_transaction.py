@@ -148,6 +148,12 @@ def main(stock, candidate):
                 index = json.loads((tx / "private-files-index.json").read_text())
                 assert str(shared) in index
                 print("PASS fenced install; PTY, command, SSE, MCP, auth, 135 sessions, 17 Skills and seven snapshots", flush=True)
+                installed_backup = tx / "binary/opencode.original"
+                tx = root / "manual-rollback"; tx.mkdir(mode=0o700)
+                result = m.transaction(tx, candidate, testing=True, rollback_source=installed_backup)
+                assert result["status"] == "passed" and m.r.digest(target) == m.r.STOCK_SHA256
+                assert m.audit.database_snapshot(database, None) == before
+                print("PASS explicit rollback to actual installed-original backup; current user data preserved", flush=True)
             finally:
                 if m.r.listener_pids():
                     current = m.r.Server.discover(); m.graceful_stop(current)
