@@ -165,6 +165,10 @@ def project_state(server, contexts):
             _, value = server.get(route, r.query_for(context))
             if route == "/session":
                 result[route] = sorted(item["id"] for item in value)
+            elif route in ("/agent", "/skill"):
+                result[route] = {item["name"]: item for item in value}
+                if len(result[route]) != len(value):
+                    raise r.Gate("Duplicate inventory names")
             else:
                 result[route] = value
             if route == "/skill":
@@ -345,8 +349,15 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
             raise r.Gate("Injected validation failure")
         idle(current, contexts, missing, bool(rollback_source))
         after, _ = project_state(current, contexts)
-        if after != projects or audit.database_snapshot(current.database(), None) != baseline["database"] or r.files_state(audit, paths) != baseline["files"]:
-            raise r.Gate("Sessions, tools, memory or configuration differ from backup")
+        if after != projects:
+            changes = sorted({route for context in set(after) | set(projects)
+                for route in set(after.get(context, {})) | set(projects.get(context, {}))
+                if after.get(context, {}).get(route) != projects.get(context, {}).get(route)})
+            raise r.Gate("Project inventory differs: " + ",".join(changes))
+        if audit.database_snapshot(current.database(), None) != baseline["database"]:
+            raise r.Gate("Session database differs from backup")
+        if r.files_state(audit, paths) != baseline["files"]:
+            raise r.Gate("Memory or configuration differs from backup")
         for context in contexts:
             current.get("/command", r.query_for(context), accepted=(200, 499) if rollback_source else (200,))
         current.get("/event", r.query_for(contexts[0]))

@@ -144,6 +144,7 @@ def main(stock, candidate):
                 assert call(port, "/pty?directory=" + str(gone)) == (200, [])
                 assert call(port, "/command?directory=" + str(project))[0] == 200
                 assert len(call(port, "/skill?directory=" + str(project))[1]) == 17
+                assert len(call(port, "/agent?directory=" + str(project))[1]) == 7
                 assert "fixture" in call(port, "/mcp?directory=" + str(project))[1]
                 index = json.loads((tx / "private-files-index.json").read_text())
                 assert str(shared) in index
