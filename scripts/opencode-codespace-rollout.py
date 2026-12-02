@@ -583,9 +583,16 @@ def diagnose_integrations(server, contexts):
                 mcps[name] = entry.get("status", "unknown")
     print(f"Authenticated registries on accessible contexts: agents={len(agents)} skills={len(skills)} "
           f"MCP={len(mcps)} active_mcp={sum(status == 'connected' for status in mcps.values())}.")
-    requested = ("graphify", "spec kit", "openmontage", "reverse engineer video", "code mode", "context mode", "rtk")
-    present = [needle for needle in requested if any(needle in item.casefold() for item in skills)]
+    requested = {
+        "Graphify": ("graphify",), "Spec Kit": ("spec kit", "speckit", "specify"),
+        "OpenMontage": ("openmontage",), "Reverse Engineer Video": ("reverse engineer video", "reverse-engineer-youtube-style"),
+        "Code Mode": ("code mode", "codemode"), "Context Mode": ("context mode", "contextmode"),
+        "RTK": ("rtk",),
+    }
+    present = [label for label, aliases in requested.items()
+               if any(alias in item.casefold() for alias in aliases for item in skills)]
     print("Requested skills present in OpenCode registry: " + (", ".join(present) if present else "none matched"))
+    print("OpenCode skill names: " + (", ".join(sorted(skills, key=str.casefold)) if skills else "none"))
     for port in (20128, 3001):
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
         try:
@@ -609,15 +616,15 @@ def diagnose_integrations(server, contexts):
         status, _ = server.get("/command", query_for(context), accepted=(200, 499))
         print(f"Read-only GET /command on accessible project: HTTP {status}.")
     binaries = {
-        "Antigravity CLI": ("antigravity", "agy"), "Gemini CLI": ("gemini",),
+        "Antigravity CLI": ("antigravity",), "Antigravity `agy` CLI": ("agy",), "Gemini CLI": ("gemini",),
         "RTK": ("rtk",), "Graphify": ("graphify",), "Spec Kit": ("specify", "spec-kit"),
         "OpenMontage": ("openmontage",), "Codex": ("codex",),
     }
     found = {}
     for label, names in binaries.items():
-        found[label] = next((shutil.which(name) for name in names if shutil.which(name)), None)
+        found[label] = next((name for name in names if shutil.which(name)), None)
     print("CLI presence (no commands launched): " + ", ".join(
-        f"{label}={'present' if path else 'absent'}" for label, path in found.items()))
+        f"{label}={name if name else 'absent'}" for label, name in found.items()))
     agy = shutil.which("agy")
     if agy:
         try:
@@ -632,7 +639,7 @@ def diagnose_integrations(server, contexts):
         except (OSError, subprocess.TimeoutExpired):
             print("Antigravity Remote Control status: unavailable; no settings changed.")
     else:
-        print("Antigravity Remote Control status: CLI `agy` not found on PATH.")
+        print("Antigravity Remote Control status: official `agy` CLI not found; not activated.")
     agy_config = Path(server.env.get("HOME", str(Path.home()))) / ".gemini/config/config.json"
     print(f"Antigravity CLI config file: {'present' if agy_config.is_file() else 'absent'}; contents not read.")
     try:
@@ -672,6 +679,8 @@ def diagnose_integrations(server, contexts):
             print(f"Local Google Cloud CLI active credential count: {active} (email values suppressed; no API call).")
         except (OSError, subprocess.TimeoutExpired):
             print("Local Google Cloud CLI credential check unavailable; no API call.")
+    else:
+        print("Local Google Cloud CLI credential check unavailable (`gcloud` absent); Google CLI auth unverified.")
 
 
 def preflight(memory_paths):
