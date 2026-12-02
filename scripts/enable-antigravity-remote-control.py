@@ -37,7 +37,7 @@ def native_environment():
             target = view / entry.name
             if not os.path.lexists(target):
                 target.symlink_to(entry.absolute())
-            elif not target.is_symlink() or os.readlink(target) != str(entry.absolute()):
+            elif not target.is_symlink() or target.resolve() != entry.resolve():
                 raise RuntimeError('Unexpected executable view entry; refusing replacement')
         result.append(str(view))
     return {'PATH': os.pathsep.join(result)}
