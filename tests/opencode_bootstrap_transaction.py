@@ -91,7 +91,7 @@ def main(stock, candidate):
                 before = m.audit.database_snapshot(database, None)
                 # A durable queued input must block before fencing or stopping anything.
                 with sqlite3.connect(database) as db:
-                    db.execute("INSERT INTO session_input (id,session_id,prompt,delivery,time_created) VALUES ('queued-fixture',?,'{}','steer',1)", (seed["id"],))
+                    db.execute("INSERT INTO session_input (id,session_id,prompt,delivery,admitted_seq,time_created) VALUES ('queued-fixture',?,'{}','steer',999999,1)", (seed["id"],))
                 tx = root / "pending"; tx.mkdir(mode=0o700)
                 try:
                     m.transaction(tx, candidate, testing=True)

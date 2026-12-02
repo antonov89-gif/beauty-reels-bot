@@ -61,6 +61,8 @@ jobs:
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
         run: |
           set -euo pipefail
-          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          echo "Existing Codespace state: $state"
+          test "$state" = Available
           tar -C scripts -cf - opencode-bootstrap-maintenance.py opencode-admission-fence.py opencode-codespace-rollout.py opencode-binary-maintenance.py opencode-state-audit.py |
             gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; tar -xf - -C "$d"; python3 -B "$d/opencode-bootstrap-maintenance.py" check'
