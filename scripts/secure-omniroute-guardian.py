@@ -93,6 +93,21 @@ def audit(run_id):
             destinations.add(parsed.hostname + (parsed.path or "/"))
     keywords = sorted(set(re.findall(r"\b(?:curl|wget|node|npm|pm2|docker|git|install|fetch|start|stop)\b", code, re.I)))
     fetch_templates = []
+    endpoint_sources = {}
+    for variable in ("HOST", "PORT"):
+        assignments = re.findall(rf"(?m)^\s*(?:export\s+)?{variable}\s*=\s*([^;\n]+)", code)
+        if not assignments:
+            continue
+        rhs = assignments[-1].strip().strip("'\"")
+        refs = sorted(set(re.findall(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", rhs)))
+        default = re.search(r":-([^}]+)", rhs)
+        literal = default.group(1).strip("'\"") if default else rhs
+        if variable == "HOST" and re.fullmatch(r"[A-Za-z0-9.-]+", literal):
+            endpoint_sources[variable] = {"static_value": literal, "from_variables": refs}
+        elif variable == "PORT" and literal.isdigit():
+            endpoint_sources[variable] = {"static_value": literal, "from_variables": refs}
+        else:
+            endpoint_sources[variable] = {"from_variables": refs, "value": "dynamic or redacted"}
     for line in code.splitlines():
         if not re.search(r"\b(?:curl|wget)\b", line, re.I):
             continue
@@ -112,6 +127,7 @@ def audit(run_id):
         "external_fetch_destinations_without_query": sorted(destinations),
         "external_literal_url_count": len(destinations),
         "external_fetch_command_templates_redacted": fetch_templates,
+        "endpoint_variable_sources": endpoint_sources,
     }, sort_keys=True))
 
 
