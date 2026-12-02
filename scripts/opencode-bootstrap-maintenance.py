@@ -92,6 +92,9 @@ class Fence:
         if self.process.wait(timeout=20) != 0:
             raise r.Gate("Admission rules cleanup failed")
 
+    def quiesce(self):
+        self.rpc({"op": "quiesce"})
+
 
 def attach(server, fence):
     server.get = lambda route, query=None, anonymous=False, accepted=(200,): fence.get(server, route, query, anonymous, accepted)
@@ -279,6 +282,8 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
     server.health()
     target = b.executable(server.executable)
     b.check_target(target)
+    if not os.access(target.parent, os.W_OK | os.X_OK):
+        raise r.Gate("Installed executable directory is not writable by its owner")
     expected = CANDIDATE if rollback_source else r.STOCK_SHA256
     intended = r.STOCK_SHA256 if rollback_source else CANDIDATE
     if r.digest(target) != expected:
@@ -321,9 +326,19 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
         for _ in range(2):
             idle(server, contexts, missing, not rollback_source)
             time.sleep(1)
+        fence.quiesce()
+        idle(server, contexts, missing, not rollback_source)
         projects, skills = project_state(server, contexts)
         baseline = {"projects": projects, "database": audit.database_snapshot(server.database(), folder / "opencode.db"),
                     "files": r.files_state(audit, paths)}
+        def size(path, node):
+            if "sha256" in node:
+                return path.stat().st_size
+            return sum(size(path / name, child) for name, child in node.get("files", {}).items())
+        # Backup must fit without pruning existing sessions, snapshots or earlier backups.
+        estimate = sum(size(Path(path), node) for section in baseline["files"].values() for path, node in section.items())
+        if shutil.disk_usage(folder).free < estimate * 2 + 3 * target.stat().st_size:
+            raise r.Gate("Insufficient free space for consistent backup and atomic executable replacement")
         journal["database"] = baseline["database"]
         journal["paths"] = {k: [str(p) for p in v] for k, v in paths.items()}
         journal["files"] = baseline["files"]

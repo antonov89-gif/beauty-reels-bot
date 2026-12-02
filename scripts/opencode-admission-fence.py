@@ -99,6 +99,14 @@ def main():
                 release = True
                 reply({"released": True})
                 return
+            if request.get("op") == "quiesce":
+                # Only after the controller has proved idleness. Discard existing
+                # keepalive buffers so blocked packets cannot replay on reopening.
+                for port in ports:
+                    subprocess.run(["ss", "-K", "sport", "=", ":" + str(port)], check=True,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                reply({"quiesced": True})
+                continue
             if request.get("op") != "get":
                 raise RuntimeError("Unknown fence request")
             route = request["route"]

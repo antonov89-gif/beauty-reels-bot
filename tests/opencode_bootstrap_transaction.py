@@ -131,8 +131,11 @@ def main(stock, candidate):
                     except (TimeoutError, socket.timeout): pass
                     assert m.audit.database_snapshot(database, None) == before
                     marked = m.attach(m.r.Server.discover(), fence); marked.health()
+                    fence.quiesce()
                 finally:
                     client.close(); fence.release()
+                time.sleep(.6)
+                assert m.audit.database_snapshot(database, None) == before
                 print("PASS existing HTTP connection blocked while marked controller remains authorized", flush=True)
                 # A running terminal also blocks without interrupting it.
                 code, terminal = call(port, "/pty?directory=" + str(project), "POST", {"command": "bash", "cwd": str(project)})
