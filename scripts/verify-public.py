@@ -69,6 +69,33 @@ def main():
         return 2
 
     auth = basic(args.user, pw)
+    # A newly opened Codespaces tunnel can return temporary empty 404 responses
+    # while its public routing propagates. Do not weaken the mandatory tests:
+    # require three consecutive authenticated upstream health responses AND
+    # gateway Basic challenges before running the complete verification suite.
+    if args.url.startswith("https://"):
+        deadline = time.monotonic() + 120
+        consecutive = 0
+        while time.monotonic() < deadline:
+            try:
+                s, h, b = get(args.url, "/global/health", {"Authorization": auth}, timeout=8)
+                u, uh, _ = get(args.url, "/global/health", timeout=8)
+                ready = (s == 200 and h.get("x-oc-upstream-response") == "1"
+                         and json.loads(b).get("healthy") is True
+                         and u == 401 and "location" not in uh
+                         and uh.get("www-authenticate", "").lower().startswith("basic "))
+                consecutive = consecutive + 1 if ready else 0
+                print(f"[READINESS] authenticated={s} unauthenticated={u} consecutive={consecutive}/3", flush=True)
+            except Exception as e:
+                consecutive = 0
+                print(f"[READINESS] {type(e).__name__}; retrying", flush=True)
+            if consecutive >= 3:
+                break
+            time.sleep(5)
+        if consecutive < 3:
+            print("[FAIL] Public tunnel readiness not confirmed; rollback required")
+            print("PUBLIC_VERIFY_FAIL")
+            return 1
     results = []
 
     # 1. Mobile path: Basic auth must be proxied.
