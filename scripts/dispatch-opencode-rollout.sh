@@ -4,7 +4,7 @@ umask 077
 
 request="${MODE:?Maintenance mode required}"
 case "$request" in
-  check|backup) ;;
+  check|backup|secure-guardian) ;;
   apply) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-APPLY ;;
   rollback) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-ROLLBACK ;;
   *) exit 2 ;;
@@ -50,6 +50,16 @@ if [ "$request" = backup ]; then
   cp "$source_dir"/{backup-opencode-instance,opencode-codespace-rollout}.py "$input/"
   tar -C "$input" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- \
     "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/backup-opencode-instance.py\" $GITHUB_RUN_ID"
+  exit 0
+fi
+if [ "$request" = secure-guardian ]; then
+  ports_private
+  [[ "${BACKUP_RUN_ID:-}" =~ ^[0-9]{1,20}$ ]]
+  input="$(mktemp -d)"
+  trap 'rm -rf -- "$input"' EXIT
+  cp "$source_dir/secure-omniroute-guardian.py" "$input/"
+  tar -C "$input" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- \
+    "set -eu; umask 077; directory=\$(mktemp -d); trap 'rm -rf -- \"\$directory\"' EXIT; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/secure-omniroute-guardian.py\" $BACKUP_RUN_ID"
   exit 0
 fi
 ports_private
