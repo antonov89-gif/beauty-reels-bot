@@ -9,6 +9,8 @@ import sys
 import hashlib
 import os
 import platform
+from pathlib import Path
+import stat
 
 
 def classify(output: str) -> tuple[str, str]:
@@ -61,8 +63,10 @@ def classify_error(output: str) -> str:
         return "google-auth-required"
     if re.search(r"remote control is not enabled|feature.*disabled|not available for (?:your )?account|not eligible", value):
         return "remote-control-disabled-or-ineligible"
-    if re.search(r"failed to connect to bus|no medium found|dbus|systemd.*(?:not|unavailable)|user manager", value):
+    if re.search(r"failed to connect to (?:user )?bus|no medium found|system has not been booted with systemd|systemd user (?:manager|service manager) (?:is )?(?:unavailable|not running)", value):
         return "headless-user-systemd-unavailable"
+    if re.search(r"failed to (?:start|enable|register)|unit .*not found|job for .*failed|systemctl.*exit status", value):
+        return "daemon-service-operation-failed"
     if re.search(r"keyring|secret service|credential.*(?:read|load|store)|permission denied", value):
         return "credential-store-unavailable"
     if re.search(r"network|proxy|connect.*(?:timeout|refused)|tls|certificate", value):
@@ -87,6 +91,57 @@ def user_systemd_state() -> str:
     if code == 0:
         return "available"
     return "unavailable-" + classify_error(output)
+
+
+def systemd_diagnostics(start_output: str) -> None:
+    """Emit fixed facts only; never publish command output or environment values."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    expected = Path("/run/user") / str(os.getuid())
+    print(f"Runtime environment: XDG_RUNTIME_DIR_set={bool(runtime)}, "
+          f"matches_uid_runtime={runtime == str(expected)}, "
+          f"DBUS_SESSION_BUS_ADDRESS_set={bool(os.environ.get('DBUS_SESSION_BUS_ADDRESS'))}.")
+    for label, path in (("uid-runtime", expected), ("selected-runtime", Path(runtime) if runtime else None)):
+        try:
+            info = path.stat() if path else None
+            bus = (path / "bus").stat() if path else None
+            print(f"DBus {label}: owner_matches={bool(info and info.st_uid == os.getuid())}, "
+                  f"bus_socket={bool(bus and stat.S_ISSOCK(bus.st_mode))}.")
+        except OSError:
+            print(f"DBus {label}: runtime-or-bus-absent.")
+    # Report exact known failure signatures rather than broad keyword guesses.
+    signatures = {
+        "dbus-connect-failed": r"failed to connect to (?:user )?bus",
+        "systemd-not-pid1": r"system has not been booted with systemd",
+        "unit-not-found": r"unit .{0,160} (?:not found|could not be found)",
+        "enable-failed": r"failed to enable",
+        "start-job-failed": r"job for .{0,160} failed|failed to start",
+        "linger-failed": r"(?:linger|loginctl).{0,100}(?:failed|denied|not permitted)",
+        "auth-required": r"authentication required|not logged in|no valid authentication",
+        "keyring-error": r"(?:keyring|secret service).{0,100}(?:failed|unavailable|error)",
+        "tty-unavailable": r"could not open.{0,20}tty|inappropriate ioctl",
+        "permission-denied": r"permission denied|access denied",
+    }
+    def evidence(label, output):
+        matches = [name for name, pattern in signatures.items() if re.search(pattern, output, re.I)]
+        print(f"{label} failure signatures: {','.join(matches) or 'none-recognized'}; raw output suppressed.")
+    evidence("CLI start", start_output)
+    systemctl = shutil.which("systemctl")
+    if systemctl:
+        for unit in ("antigravity-cli-daemon.service", "agy-remote-control.service"):
+            code, output = invoke(systemctl, "--user", "show", unit, "--no-pager",
+                                  "-p", "LoadState", "-p", "ActiveState", "-p", "SubState",
+                                  "-p", "Result", "-p", "ExecMainCode", "-p", "ExecMainStatus", "-p", "NRestarts")
+            fields = []
+            for line in output.splitlines():
+                if re.fullmatch(r"(?:LoadState|ActiveState|SubState|Result|ExecMainCode|ExecMainStatus|NRestarts)=[a-z0-9-]+", line):
+                    fields.append(line)
+            print(f"Service {unit}: query_exit={code}; " + ", ".join(fields))
+            evidence("Service query", output)
+            journal = shutil.which("journalctl")
+            if journal:
+                journal_code, logs = invoke(journal, "--user", "-u", unit, "-n", "40", "--since", "10 minutes ago", "--no-pager", "-o", "cat")
+                print(f"Service journal {unit}: query_exit={journal_code}.")
+                evidence("Service journal", logs)
 
 
 def main() -> int:
@@ -116,15 +171,8 @@ def main() -> int:
     start_error = classify_error(start_output) if start_code else "none"
     digest = hashlib.sha256(re.sub(r"https?://\S+|\b[A-Za-z0-9_-]{20,}\b", "<redacted>", start_output).encode()).hexdigest()
     print(f"Official daemon start command: exit={start_code}, reported_state={start_state}, error_class={start_error}, normalized_output_sha256={digest}; output suppressed.")
-    if start_code and start_error in ("credential-store-unavailable", "google-auth-required") and credential_markers:
-        # This only changes the child environment. It neither writes config nor exposes credentials.
-        forced_code, forced_output = invoke_with_env(agy, {"GEMINI_FORCE_FILE_STORAGE": "true"}, "remote-control", "start")
-        forced_state, _ = classify(forced_output)
-        forced_error = classify_error(forced_output) if forced_code else "none"
-        forced_digest = hashlib.sha256(re.sub(r"https?://\S+|\b[A-Za-z0-9_-]{20,}\b", "<redacted>", forced_output).encode()).hexdigest()
-        print(f"File-storage retry: exit={forced_code}, reported_state={forced_state}, error_class={forced_error}, normalized_output_sha256={forced_digest}; environment-only, output suppressed.")
-        if forced_code == 0:
-            start_code, start_output = forced_code, forced_output
+    if start_code:
+        systemd_diagnostics(start_output)
     verify_code, verify_output = invoke(agy, "remote-control", "status")
     verify_state, verify_auth = classify(verify_output)
     print(f"Antigravity Remote Control after: exit={verify_code}, state={verify_state}, auth={verify_auth}; output suppressed.")
