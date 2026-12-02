@@ -38,11 +38,17 @@ def digest(path):
 
 def guardian_audit():
     guardian = Path.home() / ".local/bin/omniroute-guardian.sh"
-    if not guardian.exists():
+    try:
+        info = guardian.lstat()
+    except FileNotFoundError:
         print("OmniRoute guardian: missing.")
         return
-    info = guardian.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+    regular = stat.S_ISREG(info.st_mode)
+    owner = info.st_uid == os.getuid()
+    safe_mode = not (info.st_mode & 0o022)
+    print(f"OmniRoute guardian metadata: regular={regular} symlink={stat.S_ISLNK(info.st_mode)} "
+          f"owner_matches={owner} mode={stat.S_IMODE(info.st_mode):04o}.")
+    if not (regular and owner and safe_mode):
         print("OmniRoute guardian: ownership/type checks failed.")
         return
     result = subprocess.run(["bash", "-n", guardian], env={"PATH": os.defpath},
@@ -222,6 +228,98 @@ def memory_roots(server, contexts, requested):
     return paths
 
 
+def diagnose_contexts(server, contexts):
+    """Report every project, then fail closed if any state is unverified."""
+    blocked = False
+    print(f"Registered local project/worktree contexts: {len(contexts)}.")
+    for index, context in enumerate(contexts, 1):
+        directory, workspace = context
+        path = Path(directory)
+        accessible = path.is_dir() and os.access(path, os.X_OK)
+        parts = [f"context={index}", f"directory={'accessible' if accessible else 'missing-or-inaccessible'}",
+                 f"workspace={'configured' if workspace else 'none'}"]
+        blocked |= not accessible
+        for route, shape in (("/session/status", dict), ("/pty", list)):
+            try:
+                code, data = server.get(route, query_for(context), accepted=(200, 400, 401, 403, 404, 409, 499, 500, 502, 503, 504))
+                parts.append(f"{route}=HTTP-{code}")
+                if code != 200 or not isinstance(data, shape):
+                    blocked = True
+                elif route == "/pty":
+                    parts.append(f"terminal_count={len(data)}")
+                    blocked |= bool(data)
+                else:
+                    valid = all(isinstance(item, dict) and item.get("type") in ("idle", "busy", "retry")
+                                for item in data.values())
+                    blocked |= not valid or any(isinstance(item, dict) and item.get("type") != "idle"
+                                                for item in data.values())
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                parts.append(f"{route}=error-{type(error).__name__}")
+                blocked = True
+        print(" ".join(parts))
+    if blocked:
+        raise Gate("At least one registered context did not prove idleness; installation remains blocked.")
+
+
+def diagnose_pty_devices():
+    for path in (Path("/dev/ptmx"), Path("/dev/pts/ptmx")):
+        try:
+            info = path.stat()
+            print(f"PTY device {path}: character={stat.S_ISCHR(info.st_mode)} "
+                  f"mode={stat.S_IMODE(info.st_mode):04o} rw={os.access(path, os.R_OK | os.W_OK)}.")
+        except OSError as error:
+            print(f"PTY device {path}: {type(error).__name__}.")
+    try:
+        is_mounted = any(" - devpts " in line and line.split()[4] == "/dev/pts"
+                         for line in Path("/proc/self/mountinfo").read_text().splitlines())
+        print(f"PTY /dev/pts mounted in diagnostic namespace: {is_mounted}.")
+    except OSError:
+        print("PTY /dev/pts mount state unavailable.")
+
+
+def diagnose_pty_logs(server):
+    """Read a bounded log tail and publish only fixed categories, never log content."""
+    home = Path(server.env.get("HOME", str(Path.home())))
+    log_dir = server.base("DATA") / "log"
+    try:
+        recent = sorted(log_dir.glob("*.log"), key=lambda path: path.name, reverse=True)[:3]
+    except OSError:
+        recent = []
+    files = [home / ".opencode-serve.log", *recent]
+    categories = {
+        "missing-path": r"ENOENT|no such file or directory",
+        "permissions": r"EACCES|EPERM|permission denied",
+        "native-module": r"ERR_DLOPEN_FAILED|dlopen|GLIBC_|cannot find module|failed to load native",
+        "resource-limit": r"ENOSPC|EMFILE|ENFILE|resource temporarily unavailable",
+        "database": r"SQLITE_[A-Z_]+|database is locked",
+        "missing-service": r"service not found|missing service",
+        "interrupted": r"interrupt|cancelled|canceled",
+    }
+    readable = matched = 0
+    hits = set()
+    for path in dict.fromkeys(files):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as handle:
+                info = os.fstat(handle.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                    continue
+                handle.seek(max(0, info.st_size - 256 * 1024))
+                data = handle.read(256 * 1024).decode(errors="replace")
+            readable += 1
+        except OSError:
+            continue
+        lines = data.splitlines()
+        for index, line in enumerate(lines):
+            if not re.search(r"/pty\b|PtyHttpApi|node-pty|openpty|devpts", line, re.I):
+                continue
+            matched += 1
+            window = "\n".join(lines[max(0, index - 1):index + 6])
+            hits.update(label for label, pattern in categories.items() if re.search(pattern, window, re.I))
+    print(f"OpenCode PTY log tails: readable={readable} matching_lines={matched} "
+          f"categories={','.join(sorted(hits)) or 'none'} (may include earlier requests).")
+
+
 def preflight(memory_paths):
     guardian_audit()
     server = Server.discover()
@@ -230,7 +328,14 @@ def preflight(memory_paths):
     print(f"Installed OpenCode {VERSION} SHA-256: {installed}")
     print(f"Official package baseline: {'matches' if installed == STOCK_SHA256 else 'different digest'}.")
     print("OpenCode Basic auth and health: HTTP 401/200.")
+    diagnose_pty_devices()
     contexts = inventory(server)
+    with closing(sqlite3.connect(server.database().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        print(f"OpenCode session count: {db.execute('SELECT COUNT(*) FROM session').fetchone()[0]}.")
+    try:
+        diagnose_contexts(server, contexts)
+    finally:
+        diagnose_pty_logs(server)
     require_idle(server, contexts)
     print(f"Idle local project/worktree contexts: {len(contexts)}.")
     count = len(memory_roots(server, contexts, memory_paths))
