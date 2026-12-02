@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import select
 import socket
 import subprocess
 import tempfile
@@ -47,6 +48,16 @@ class Upstream(BaseHTTPRequestHandler):
         if self.path == "/global/health":
             self.reply(200, b'{"healthy":true}')
             return
+        if self.path.startswith("/command?"):
+            self.server.received.set()
+            deadline = time.monotonic() + 2
+            while not self.server.finish.is_set() and time.monotonic() < deadline:
+                if select.select([self.connection], [], [], 0.02)[0] and not self.connection.recv(1, socket.MSG_PEEK):
+                    self.server.command_aborted.set()
+                    self.close_connection = True
+                    return
+            self.reply(200, b"[]")
+            return
         self.server.event_ids.append(self.headers.get("Last-Event-ID"))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -81,6 +92,7 @@ class GatewayTests(unittest.TestCase):
         self.upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
         self.upstream.posts, self.upstream.event_ids = [], []
         self.upstream.received, self.upstream.finish = threading.Event(), threading.Event()
+        self.upstream.command_aborted = threading.Event()
         threading.Thread(target=self.upstream.serve_forever, daemon=True).start()
         self.addCleanup(self.upstream.server_close)
         self.addCleanup(self.upstream.shutdown)
@@ -192,6 +204,15 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.prompt(body, **key)[0], 502)
         self.assertEqual(self.prompt(body, **key)[0], 409)
         self.assertEqual(self.upstream.posts, [body])
+
+    def test_disconnected_command_lookup_does_not_cancel_open_code(self):
+        path = "/command?directory=%2Fhome%2Fcodespace%2Fyoutube-factory"
+        with self.connection() as conn:
+            conn.request("GET", path, headers={"Authorization": AUTH})
+            self.assertTrue(self.upstream.received.wait(2))
+        self.assertFalse(self.upstream.command_aborted.wait(0.2))
+        self.upstream.finish.set()
+        self.assertEqual(self.request("GET", path, headers={"Authorization": AUTH})[::2], (200, b"[]"))
 
     def test_legacy_unkeyed_prompts_and_security(self):
         self.upstream.finish.set()

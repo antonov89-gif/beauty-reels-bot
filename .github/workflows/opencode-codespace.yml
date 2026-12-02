@@ -59,7 +59,7 @@ jobs:
       PUBLIC_MINUTES: ${{ inputs.public_minutes || '120' }}
       APPROVAL: ${{ inputs.approval }}
       GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
-      GATEWAY_HASH: 5b90ffffaef55f91911148acaedb4b2dcd8d309c
+      GATEWAY_HASH: de814acaeddfee10b1853eb379b4a7fd1afa6e6f
     steps:
       - uses: actions/checkout@v4
         with:
@@ -268,6 +268,34 @@ jobs:
           if [ -n "$vis" ] && [ "$vis" != private ]; then
             bash scripts/codespace-control.sh port-set 3001 private --require
           fi
+      - name: Recover existing OmniRoute on Codespace start
+        if: env.ACTION == 'start' || env.ACTION == 'open-public'
+        env:
+          OMNIROUTE_GUARDIAN_SHA256: ${{ vars.OMNIROUTE_GUARDIAN_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$OMNIROUTE_GUARDIAN_SHA256" ]; then
+            echo "::notice::OmniRoute recovery is pending review of the installed guardian."
+            exit 0
+          fi
+          if [[ ! "$OMNIROUTE_GUARDIAN_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid OmniRoute guardian SHA-256."
+            exit 1
+          fi
+          check_visibility() {
+            local status
+            status="$(bash scripts/codespace-control.sh port-status 20128)" || return 1
+            case "$status" in
+              ABSENT|"PRESENT private") ;;
+              *) echo "::error::OmniRoute port 20128 must be private or absent." >&2; return 1 ;;
+            esac
+          }
+          check_visibility
+          if ! gh codespace ssh -c "$CODESPACE_NAME" -- python3 - "$OMNIROUTE_GUARDIAN_SHA256" \
+            < scripts/restore-omniroute.py | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::OmniRoute recovery did not complete. No service restart was requested."
+          fi
+          check_visibility
       - name: Deploy scripts and start a fresh gateway
         if: env.ACTION == 'start' || env.ACTION == 'open-public'
         env:

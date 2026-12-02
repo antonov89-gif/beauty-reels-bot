@@ -314,6 +314,7 @@ const receiptTtl = 24 * HOUR;
 const maxReceipts = 8192;
 let receipts;
 let promptUploads = 0;
+let commandLookups = 0;
 
 function reservePrompt(key, digest) {
   if (!receipts) {
@@ -360,6 +361,12 @@ function reservePrompt(key, digest) {
 
 async function proxy(req, res, pathname) {
   const isSSE = req.method === 'GET' && ssePaths.has(pathname);
+  // OpenCode 1.19.6 can cache an interrupted command catalog initialization.
+  // Let the read finish after a mobile or tunnel disconnect within the normal deadline.
+  const commandLookup = req.method === 'GET' && pathname === '/command'
+    && !req.headers['transfer-encoding'] && !Number(req.headers['content-length']);
+  if (commandLookup && commandLookups >= 16)
+    return send(res, 503, 'Too many command lookups', undefined, { 'Retry-After': '2' });
   const promptRoute = req.method === 'POST' && pathname.match(/^\/session\/([^/]+)\/prompt_async\/?$/);
   const explicitKey = promptRoute ? req.headers['idempotency-key'] : undefined;
   const length = req.headers['content-length'];
@@ -483,18 +490,20 @@ async function proxy(req, res, pathname) {
       : 'OpenCode unavailable');
     else res.destroy();
   });
-  req.on('aborted', () => up.destroy());
-  res.on('close', () => { if (!receiptKey) up.destroy(); });
+  if (!commandLookup) req.on('aborted', () => up.destroy());
+  if (commandLookup) commandLookups++;
+  res.on('close', () => { if (!receiptKey && !commandLookup) up.destroy(); });
   // Registered so that closing the public window also kills an open SSE stream or a
   // long-running proxied request instead of letting it live past the deadline.
   const entry = track({ res, up, socket: req.socket, sse: isSSE });
   const untrackEntry = () => untrack(entry);
   res.on('finish', untrackEntry);
   up.on('close', () => {
+    if (commandLookup) commandLookups--;
     clearTimeout(headerDeadline);
     untrackEntry();
   });
-  if (body !== undefined) up.end(body);
+  if (body !== undefined || commandLookup) up.end(body);
   else req.pipe(up);
 }
 
