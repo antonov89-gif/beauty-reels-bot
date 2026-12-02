@@ -38,6 +38,9 @@ test "$(git rev-parse HEAD)" = "$upstream"
 verify "$lock_sha" bun.lock
 git apply --check "$patch"
 git apply "$patch"
+pty_patch="$review/patches/opencode-v1.19.6-pty-lazy-list.patch"
+git apply --check "$pty_patch"
+git apply "$pty_patch"
 bun install --frozen-lockfile
 acorn="$PWD/node_modules/.bun/acorn@8.15.0/node_modules/acorn/dist/acorn.mjs"
 node "$review/scripts/extract-opencode-models.mjs" "$work/opencode" "$acorn" "$work/stock-catalog.json"
@@ -54,6 +57,7 @@ echo "Embedded offline catalog matches the official executable byte for byte aft
 python3 -m unittest discover -s "$review/tests" -p 'opencode_*.py' -v
 cp "$review/tests/opencode_interrupt_cache.mjs" packages/opencode/.opencode-interrupt-repro.mjs
 node packages/opencode/.opencode-interrupt-repro.mjs
+python3 "$review/tests/opencode_pty_lazy_list.py" "$candidate"
 python3 "$review/tests/opencode_real_shell_stability.py" "$work/opencode" --candidate "$candidate" --http-only
 (
   cd packages/opencode
@@ -73,10 +77,11 @@ jq -n \
   --arg workflow_ref "${GITHUB_WORKFLOW_REF:-local}" --arg node "$(node --version)" --arg bun "$(bun --version)" \
   --arg archive_url "$release" --arg archive_sha "$archive_sha" --arg stock_sha "$stock_sha" \
   --arg bun_sha "$bun_sha" --arg lock_sha "$lock_sha" --arg catalog "$catalog_sha" \
+  --arg pty_patch "$(sha256sum "$pty_patch" | cut -d' ' -f1)" \
   --arg patch "$(sha256sum "$patch" | cut -d' ' -f1)" --arg candidate "$(cut -d' ' -f1 SHA256SUMS)" \
   '{version:$version,target:$target,upstream_commit:$upstream,review_commit:$review,
     workflow_run:$workflow_run,workflow_ref:$workflow_ref,node_version:$node,bun_version:$bun,bun_sha256:$bun_sha,
     bun_lock_sha256:$lock_sha,upstream_archive_url:$archive_url,upstream_archive_sha256:$archive_sha,
-    upstream_binary_sha256:$stock_sha,offline_catalog_sha256:$catalog,patch_sha256:$patch,binary_sha256:$candidate}' \
+    upstream_binary_sha256:$stock_sha,offline_catalog_sha256:$catalog,patch_sha256:$patch,pty_patch_sha256:$pty_patch,control_package_run:"46925470245",binary_sha256:$candidate}' \
   > provenance.json
 cat SHA256SUMS

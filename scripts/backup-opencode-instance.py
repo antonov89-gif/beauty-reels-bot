@@ -86,6 +86,7 @@ def main(run_id):
     # The patch under review and the installed binary are also captured when present.
     candidates.add(server.executable)
     candidates.update(Path(home / ".local/share/opencode/patches").glob("*.patch"))
+    candidates.add(Path("/workspaces/.arena-shared-memory"))
     sources = []
     for path in sorted(candidates, key=str):
         try:

@@ -310,7 +310,7 @@ def state_root():
 def memory_roots(server, contexts, requested):
     if not isinstance(requested, list) or any(not isinstance(path, str) or not Path(path).is_absolute() for path in requested):
         raise Gate("memory_paths must be a JSON array of absolute paths.")
-    inferred = {server.base("DATA") / "memory", server.base("CONFIG") / "memory", server.base("STATE") / "memory"}
+    inferred = {Path("/workspaces/.arena-shared-memory"), server.base("DATA") / "memory", server.base("CONFIG") / "memory", server.base("STATE") / "memory"}
     inferred.update(Path(directory) / ".opencode/memory" for directory, _ in contexts if directory != "/")
     paths = {Path(path) for path in requested} | {path for path in inferred if path.exists()}
     if any(path == Path("/") or not path.exists() for path in paths):
