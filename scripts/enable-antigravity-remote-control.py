@@ -13,6 +13,54 @@ from pathlib import Path
 import stat
 
 
+def native_environment():
+    """Expose original executables through private symlinks, excluding only systemctl."""
+    result = []
+    root = Path.home() / '.local/state/antigravity-remote-control-path'
+    for part in os.environ.get('PATH', '').split(os.pathsep):
+        if not part:
+            continue
+        source = Path(part)
+        if not (source / 'systemctl').exists():
+            result.append(part)
+            continue
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+            raise RuntimeError('Unsafe private executable view permissions')
+        view = root / hashlib.sha256(str(source.resolve()).encode()).hexdigest()[:16]
+        view.mkdir(mode=0o700, exist_ok=True)
+        if view.is_symlink() or view.stat().st_uid != os.getuid() or view.stat().st_mode & 0o077:
+            raise RuntimeError('Unsafe executable view directory')
+        for entry in source.iterdir():
+            if entry.name == 'systemctl' or not entry.is_file() or not os.access(entry, os.X_OK):
+                continue
+            target = view / entry.name
+            if not os.path.lexists(target):
+                target.symlink_to(entry.absolute())
+            elif not target.is_symlink() or os.readlink(target) != str(entry.absolute()):
+                raise RuntimeError('Unexpected executable view entry; refusing replacement')
+        result.append(str(view))
+    return {'PATH': os.pathsep.join(result)}
+
+
+def daemon_shell_missing():
+    matches = []
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            args = (proc / 'cmdline').read_bytes().split(b'\0')
+            if Path(os.fsdecode(args[0])).name != 'agy':
+                continue
+            env = dict(p.split(b'=', 1) for p in (proc / 'environ').read_bytes().split(b'\0') if b'=' in p)
+            matches.append((args, os.fsdecode(env.get(b'PATH', b''))))
+        except (OSError, ValueError):
+            continue
+    return len(matches) == 1 and b'remote-control' in matches[0][0] and not shutil.which('sh', path=matches[0][1])
+
+
 def classify(output: str) -> tuple[str, str]:
     value = output.casefold()
     negative = re.search(r"\b(?:not running|not registered|not connected|inactive|stopped|disabled)\b", value)
@@ -173,6 +221,18 @@ def main() -> int:
     code, output = invoke(agy, "remote-control", "status")
     state, auth = classify(output)
     print(f"Antigravity Remote Control before: exit={code}, state={state}, auth={auth}; output suppressed.")
+    if daemon_shell_missing():
+        environment = native_environment()
+        stop_code, _ = invoke_with_env(agy, environment, 'remote-control', 'stop')
+        print(f'Repair shell PATH on sole identified Remote Control daemon: official_stop_exit={stop_code}.')
+        if stop_code:
+            return 1
+        start_code, start_output = invoke_with_env(agy, environment, 'remote-control', 'start')
+        print(f'Official restart with original executable symlinks: exit={start_code}; no credentials changed.')
+        verify_code, verify_output = invoke_with_env(agy, environment, 'remote-control', 'status')
+        verify_state, verify_auth = classify(verify_output)
+        print(f'Remote Control after PATH repair: exit={verify_code}, state={verify_state}, auth={verify_auth}.')
+        return 0 if start_code == 0 and verify_code == 0 and verify_state == 'active' else 1
     if state == "active":
         print("Antigravity Remote Control: already active; no changes made.")
         return 0
@@ -201,9 +261,7 @@ def main() -> int:
             known_container_shim = False
         shim = probe_code == 0 and (known_container_shim or "systemd is not running" in plain)
         if shim:
-            paths = [part for part in os.environ.get("PATH", "").split(os.pathsep)
-                     if part and not (Path(part) / "systemctl").exists()]
-            child_environment = {"PATH": os.pathsep.join(paths)}
+            child_environment = native_environment()
             fallback_code, fallback_output = invoke_with_env(agy, child_environment, "remote-control", "start")
             print(f"Official no-systemd fallback: exit={fallback_code}, "
                   f"error_class={classify_error(fallback_output) if fallback_code else 'none'}; "

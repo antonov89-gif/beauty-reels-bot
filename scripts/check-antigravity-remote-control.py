@@ -12,7 +12,9 @@ import time
 def evidence(label, data):
     vocabulary = set('authentication authenticated authorize authorization oauth credentials credential token expired invalid refresh login logged sign signed in out required failed failure error connection connected connecting disconnected reconnect relay tunnel websocket hub register registration registered instance listening daemon active inactive stopped running not no cannot could deadline exceeded timeout refused denied permission network proxy certificate tls dns lookup resolve eof context canceled cancelled keyring secret service missing unavailable valid invalid_grant unauthenticated unauthorized forbidden account eligible eligibility enabled disabled quota exhausted'.split())
     vocabulary.update('load loading read reading source name method authenticated successfully using stored credentials profile selected current default personal enterprise account not eligible for this project found no valid authentication starting login please visit following url to authorize application enter code warning determine failed get assist response error getting token source you are into antigravity secret cannot find refresh invalid_grant expired request response http grpc status code permission denied unauthorized refresh failed establishing proxy server url empty host reconnect disconnected connected connecting connection tunnel remote control hub registration register instance device keychain file storage loaded access endpoint websocket wss https refused timeout unavailable generate available fallback background process serve start stop flags usage options help session no systemd'.split())
-    words = re.findall(r'[A-Za-z0-9_@./:+?=-]+', data.casefold())
+    vocabulary.update('antigravity google different continue switch change sign-in eligible eligibility data settings config configuration project cloud code assist load loadcodeassist response invalid request api key api-key subscription free paid plan organization policy profile identity signed-in refresh_token access_token selected cannot determine obtain client url proxyserverurl proxy_server_url empty invalid argument unauthenticated unauthorized blocked denied unavailable'.split())
+    cleaned = re.sub(r'https?://\S+|[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}', '_', data.casefold())
+    words = re.findall(r'[a-z_]+', cleaned)
     print(label + ': ' + ' '.join(w if w in vocabulary else '_' for w in words[-350:]))
 
 
@@ -42,11 +44,12 @@ def main():
                 continue
             count += 1
             flags = [os.fsdecode(a) for a in args[1:] if re.fullmatch(rb'--[a-z-]+', a)]
+            commands = [os.fsdecode(a) for a in args[1:] if a in (b'remote-control', b'serve', b'serve-process', b'start')]
             env = dict(pair.split(b'=', 1) for pair in (proc / 'environ').read_bytes().split(b'\0') if b'=' in pair)
             path = os.fsdecode(env.get(b'PATH', b''))
             stat_fields = (proc / 'stat').read_text().split(') ', 1)[1].split()
             elapsed = float(Path('/proc/uptime').read_text().split()[0]) - int(stat_fields[19]) / os.sysconf('SC_CLK_TCK')
-            print(f'agy process age_seconds={int(elapsed)} state={stat_fields[0]} flags={flags}; shell_available={bool(shutil.which("sh", path=path))}; bash_available={bool(shutil.which("bash", path=path))}.')
+            print(f'agy process age_seconds={int(elapsed)} state={stat_fields[0]} commands={commands} flags={flags}; shell_available={bool(shutil.which("sh", path=path))}; bash_available={bool(shutil.which("bash", path=path))}.')
         except (OSError, ValueError):
             continue
     print('agy process count=' + str(count))
