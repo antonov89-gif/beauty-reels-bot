@@ -631,11 +631,24 @@ def diagnose_integrations(server, contexts):
             status = subprocess.run([agy, "remote-control", "status"], capture_output=True, text=True,
                                     timeout=30, check=False)
             output = (status.stdout + "\n" + status.stderr).casefold()
-            signed_in = any(term in output for term in ("signed in", "authenticated", "connected"))
-            registered = any(term in output for term in ("registered", "running", "connected"))
+            negative = re.search(r"\b(?:not running|not registered|not connected|inactive|stopped|disabled)\b", output)
+            active = bool(re.search(r"\b(?:running|active|connected)\b", output)) and not negative
+            if active:
+                remote_state = "active"
+            elif negative:
+                remote_state = "inactive"
+            elif re.search(r"\bregistered\b", output):
+                remote_state = "registered"
+            else:
+                remote_state = "unknown"
+            if re.search(r"\b(?:not signed in|not authenticated|login required|sign in)\b", output):
+                auth_state = "needs-sign-in"
+            elif re.search(r"\b(?:signed in|authenticated)\b", output):
+                auth_state = "authenticated"
+            else:
+                auth_state = "unknown"
             print(f"Antigravity Remote Control status command: exit={status.returncode}, "
-                  f"signed_in_indicator={signed_in}, active_or_registered_indicator={registered}; "
-                  "output suppressed.")
+                  f"state={remote_state}, auth={auth_state}; output suppressed.")
         except subprocess.TimeoutExpired:
             print("Antigravity Remote Control status command timed out after 30s; no settings changed.")
         except OSError:
