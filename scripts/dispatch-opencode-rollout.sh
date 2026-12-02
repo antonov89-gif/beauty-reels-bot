@@ -4,7 +4,7 @@ umask 077
 
 request="${MODE:?Maintenance mode required}"
 case "$request" in
-  check|backup|secure-guardian|recover-services) ;;
+  check|backup|secure-guardian|recover-services|enable-antigravity-remote-control) ;;
   apply) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-APPLY ;;
   rollback) test "${APPROVAL:-}" = I-APPROVE-OPENCODE-ROLLBACK ;;
   *) exit 2 ;;
@@ -79,6 +79,15 @@ PY
 import pathlib, sys
 print(pathlib.Path(sys.argv[1]).read_text())
 PY
+  exit 0
+fi
+if [ "$request" = enable-antigravity-remote-control ]; then
+  ports_private
+  input="$(mktemp -d)"
+  trap 'rm -rf -- "$input"' EXIT
+  cp "$source_dir/enable-antigravity-remote-control.py" "$input/"
+  tar -C "$input" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- \
+    'set -eu; umask 077; directory=$(mktemp -d); trap '\''rm -rf -- "$directory"'\'' EXIT; tar -xf - -C "$directory"; python3 -B "$directory/enable-antigravity-remote-control.py"'
   exit 0
 fi
 ports_private
