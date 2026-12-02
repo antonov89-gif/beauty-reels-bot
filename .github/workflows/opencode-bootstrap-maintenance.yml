@@ -1,0 +1,63 @@
+name: opencode-bootstrap-maintenance
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        default: test
+        options: [test, check]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  test:
+    if: inputs.action == 'test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    env:
+      PACKAGE_RUN_ID: '46990012307'
+      PACKAGE_SHA256: 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify existing signed combined package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/package"
+      - name: Get original executable as isolated fixture
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 --max-time 180 https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz -o "$RUNNER_TEMP/stock.tgz"
+          echo "47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057  $RUNNER_TEMP/stock.tgz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/stock"
+          tar -xzf "$RUNNER_TEMP/stock.tgz" -C "$RUNNER_TEMP/stock" opencode
+          echo "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173  $RUNNER_TEMP/stock/opencode" | sha256sum --check
+      - name: Compile controller and run real transactions in isolated PID and network namespace
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/opencode-bootstrap-maintenance.py scripts/opencode-admission-fence.py tests/opencode_bootstrap_transaction.py
+          sudo unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B tests/opencode_bootstrap_transaction.py "$1" "$2"' test "$RUNNER_TEMP/stock/opencode" "$RUNNER_TEMP/package/opencode"
+  check:
+    if: inputs.action == 'check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Read-only bootstrap prerequisites on existing Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          tar -C scripts -cf - opencode-bootstrap-maintenance.py opencode-admission-fence.py opencode-codespace-rollout.py opencode-binary-maintenance.py opencode-state-audit.py |
+            gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; tar -xf - -C "$d"; python3 -B "$d/opencode-bootstrap-maintenance.py" check'

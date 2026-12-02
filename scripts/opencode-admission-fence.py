@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Privileged, temporary deny rules; authenticated controller GETs use SO_MARK.
+
+Runs in a separate process. EOF triggers owner-uid recovery before reopening.
+No password, token, response body or environment is printed to Actions.
+"""
+import http.client
+import json
+import os
+import select
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+
+def main():
+    if os.geteuid() != 0:
+        raise RuntimeError("Admission fence requires existing noninteractive sudo")
+    config = json.loads(sys.stdin.readline())
+    folder = Path(config["folder"])
+    owner, group = config["uid"], config["gid"]
+    info = folder.lstat()
+    if info.st_uid != owner or info.st_mode & 0o077 or folder.is_symlink():
+        raise RuntimeError("Unsafe transaction folder")
+    ports = config["ports"]
+    if len(ports) != 2 or any(not isinstance(p, int) or not 1024 <= p <= 65535 for p in ports):
+        raise RuntimeError("Invalid fenced ports")
+    mark = config["mark"]
+    if not isinstance(mark, int) or not 1 <= mark < 2**32:
+        raise RuntimeError("Invalid controller mark")
+    chain = "OCM_" + format(mark, "08x")
+    installed, linked = [], []
+    release = False
+
+    def command(binary, *args):
+        subprocess.run([binary, "--wait", "5", *args], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    def reply(value):
+        print(json.dumps(value), flush=True)
+
+    def recover():
+        def drop():
+            os.setgroups([])
+            os.setgid(group)
+            os.setuid(owner)
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name("opencode-bootstrap-maintenance.py")),
+                                 "recover", str(folder)], preexec_fn=drop, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=90)
+        return result.returncode == 0
+
+    try:
+        for binary in ("iptables", "ip6tables"):
+            command(binary, "-N", chain)
+            installed.append(binary)
+            command(binary, "-A", chain, "-m", "mark", "--mark", str(mark), "-j", "RETURN")
+            command(binary, "-A", chain, "-p", "tcp", "-m", "multiport", "--dports", ",".join(map(str, ports)), "-j", "DROP")
+            command(binary, "-I", "INPUT", "1", "-j", chain)
+            linked.append(binary)
+        reply({"ready": True})
+        # Bounded maintenance; no Codespace keepalive or idle timeout changes.
+        deadline = __import__("time").monotonic() + 540
+        while True:
+            remaining = deadline - __import__("time").monotonic()
+            if remaining <= 0 or not select.select([sys.stdin], [], [], remaining)[0]:
+                break
+            line = sys.stdin.readline()
+            if not line:
+                break
+            request = json.loads(line)
+            if request.get("op") == "release":
+                release = True
+                reply({"released": True})
+                return
+            if request.get("op") != "get":
+                raise RuntimeError("Unknown fence request")
+            route = request["route"]
+            if not isinstance(route, str) or not route.startswith("/") or "\r" in route or "\n" in route:
+                raise RuntimeError("Invalid controller route")
+            connection = http.client.HTTPConnection("127.0.0.1", ports[0], timeout=15)
+            try:
+                sock = socket.socket()
+                sock.settimeout(15)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, mark)
+                sock.connect(("127.0.0.1", ports[0]))
+                connection.sock = sock
+                connection.request("GET", route, headers=request.get("headers", {}))
+                response = connection.getresponse()
+                if route.split("?", 1)[0] == "/event":
+                    body = response.fp.readline(8192).decode(errors="replace")
+                else:
+                    body = response.read(32*1024*1024).decode()
+                reply({"status": response.status, "body": body, "content_type": response.getheader("Content-Type", "")})
+            except Exception as error:
+                reply({"error": type(error).__name__})
+            finally:
+                connection.close()
+        release = recover()
+    except Exception:
+        # Partial rule installation is safe to unwind before the controller can mutate.
+        release = len(linked) < 2 or recover()
+        raise
+    finally:
+        if release or len(linked) < 2:
+            for binary in reversed(linked):
+                command(binary, "-D", "INPUT", "-j", chain)
+            for binary in reversed(installed):
+                command(binary, "-F", chain)
+                command(binary, "-X", chain)
+        # A failed recovery deliberately leaves deny rules in place for operator recovery.
+
+
+if __name__ == "__main__":
+    main()
