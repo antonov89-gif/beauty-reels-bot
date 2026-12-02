@@ -77,20 +77,20 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
       - name: Build and test the patched OpenCode distribution
         run: bash scripts/package-opencode.sh "$RUNNER_TEMP/opencode-package"
       - name: Sign the binary build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: ${{ runner.temp }}/opencode-package/opencode
       - name: Publish the tested installation package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: opencode-linux-x64-1.19.6
           path: ${{ runner.temp }}/opencode-package/
@@ -102,7 +102,7 @@ jobs:
             echo "### OpenCode 1.19.6 package"
             echo "Package run ID: $GITHUB_RUN_ID"
             printf 'Binary SHA-256: `%s`\n' "$(cut -d' ' -f1 "$RUNNER_TEMP/opencode-package/SHA256SUMS")"
-            echo "The artifact contains the binary, SHA256SUMS and provenance.json."
+            echo "The artifact contains the binary, SHA256SUMS, provenance.json and upstream license."
           } >> "$GITHUB_STEP_SUMMARY"
   stability-maintenance:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check","apply","rollback"]'), inputs.action)

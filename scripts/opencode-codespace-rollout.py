@@ -103,7 +103,7 @@ class Server:
 
     def get(self, route, query=None, anonymous=False, accepted=(200,)):
         connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=12)
-        headers = {"Connection": "close"}
+        headers = {"Connection": "close", "Accept": "*/*"}
         if not anonymous:
             password = self.env.get("OPENCODE_SERVER_PASSWORD")
             if not password:

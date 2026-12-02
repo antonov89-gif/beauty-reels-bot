@@ -81,12 +81,14 @@ def project_snapshot(port, projects):
     def get(path, headers, expected=200):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:
-            conn.request("GET", path, headers=headers)
+            conn.request("GET", path, headers={"Connection": "close", "Accept": "*/*", **headers})
             response = conn.getresponse()
             if response.status != expected:
                 raise ValueError(f"OpenCode {path.split('?')[0]} returned {response.status}; expected {expected}.")
             if expected == 200:
                 return json.loads(response.read())
+        except TimeoutError as error:
+            raise ValueError(f"OpenCode {path.split('?')[0]} did not respond before the timeout.") from error
         finally:
             conn.close()
 

@@ -65,6 +65,7 @@ python3 "$review/tests/opencode_rollout_stability.py" "$work/opencode" "$candida
 )
 
 install -m 0755 "$candidate" "$output/opencode"
+cp "$work/source/LICENSE" "$output/LICENSE"
 cd "$output"
 sha256sum opencode > SHA256SUMS
 jq -n \
