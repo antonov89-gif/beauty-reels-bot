@@ -63,7 +63,7 @@ def classify_error(output: str) -> str:
         return "google-auth-required"
     if re.search(r"remote control is not enabled|feature.*disabled|not available for (?:your )?account|not eligible", value):
         return "remote-control-disabled-or-ineligible"
-    if re.search(r"failed to connect to (?:user )?bus|no medium found|system has not been booted with systemd|systemd user (?:manager|service manager) (?:is )?(?:unavailable|not running)", value):
+    if re.search(r"failed to connect to (?:user )?bus|no medium found|system has not been booted with systemd|systemd is not running|systemd user (?:manager|service manager) (?:is )?(?:unavailable|not running)", value):
         return "headless-user-systemd-unavailable"
     if re.search(r"failed to (?:start|enable|register)|unit .*not found|job for .*failed|systemctl.*exit status", value):
         return "daemon-service-operation-failed"
@@ -88,7 +88,7 @@ def user_systemd_state() -> str:
     if not systemctl:
         return "absent"
     code, output = invoke(systemctl, "--user", "show-environment")
-    if code == 0:
+    if code == 0 and not re.search(r"systemd is not running", output, re.I):
         return "available"
     return "unavailable-" + classify_error(output)
 
@@ -188,7 +188,24 @@ def main() -> int:
     print(f"Official daemon start command: exit={start_code}, reported_state={start_state}, error_class={start_error}, normalized_output_sha256={digest}; output suppressed.")
     if start_code:
         systemd_diagnostics(start_output)
-    verify_code, verify_output = invoke(agy, "remote-control", "status")
+    child_environment = {}
+    systemctl = shutil.which("systemctl")
+    if start_code and systemctl:
+        probe_code, probe_output = invoke(systemctl, "--version")
+        # Some devcontainers install a systemctl compatibility script that exits zero
+        # while saying systemd is absent. Let agy's own no-systemd backend handle it.
+        shim = probe_code == 0 and "systemd is not running" in probe_output.casefold()
+        if shim:
+            paths = [part for part in os.environ.get("PATH", "").split(os.pathsep)
+                     if part and not (Path(part) / "systemctl").exists()]
+            child_environment = {"PATH": os.pathsep.join(paths)}
+            fallback_code, fallback_output = invoke_with_env(agy, child_environment, "remote-control", "start")
+            print(f"Official no-systemd fallback: exit={fallback_code}, "
+                  f"error_class={classify_error(fallback_output) if fallback_code else 'none'}; "
+                  "systemctl wrapper excluded only from child PATH; output suppressed.")
+            if fallback_code:
+                systemd_diagnostics(fallback_output)
+    verify_code, verify_output = invoke_with_env(agy, child_environment, "remote-control", "status")
     verify_state, verify_auth = classify(verify_output)
     print(f"Antigravity Remote Control after: exit={verify_code}, state={verify_state}, auth={verify_auth}; output suppressed.")
     if verify_code == 0 and verify_state == "active":
