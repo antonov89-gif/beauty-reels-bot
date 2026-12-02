@@ -260,18 +260,32 @@ def query_for(context):
 
 
 def require_idle(server, contexts):
-    busy = 0
-    for context in contexts:
-        _, states = server.get("/session/status", query_for(context))
-        if not isinstance(states, dict) or any(not isinstance(item, dict) or "type" not in item for item in states.values()):
+    """Установка начинается только при доказанной пассивности всех контекстов.
+
+    Каждый каталог опрашивается отдельным запросом с ?directory=: состояние
+    экземпляра в OpenCode 1.19.6 привязано к directory, поэтому «глобального»
+    ответа не существует. Для архивных каталогов запрос работает так же, а
+    дополнительно проверяются история сессий и процессы. Любая неопределённость —
+    отказ, а не «наверное, всё в порядке».
+    """
+    live, archived, blocking = split_contexts(contexts)
+    if blocking:
+        raise Gate("A registered context outside the ephemeral temp scope is unavailable.")
+    busy_total = 0
+    for context in live:
+        busy, terminals = directory_activity(server, context)
+        if busy is None:
             raise Gate("OpenCode session status has an unexpected shape.")
-        busy += sum(item["type"] != "idle" for item in states.values())
-        _, terminals = server.get("/pty", query_for(context))
-        if not isinstance(terminals, list):
-            raise Gate("OpenCode terminal status has an unexpected shape.")
-        busy += len(terminals)
-    if busy:
-        raise Gate(f"Active OpenCode session or terminal statuses found: {busy}.")
+        busy_total += len(busy) + terminals
+    if busy_total:
+        raise Gate(f"Active OpenCode session or terminal statuses found: {busy_total}.")
+    if archived:
+        try:
+            blocked = archived_context_report(server, archived, False)
+        except (OSError, ValueError) as error:
+            raise Gate(f"Archived temporary contexts could not be inspected ({type(error).__name__}).")
+        if blocked:
+            raise Gate("Archived temporary contexts did not prove inactivity; installation remains blocked.")
     database = server.database()
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
         db.execute("BEGIN")
@@ -328,6 +342,349 @@ def describe_context_path(path):
     if not stat.S_ISDIR(info.st_mode):
         return "not-a-directory"
     return "accessible" if os.access(path, os.X_OK) else "permission-denied"
+
+
+EPHEMERAL_ROOTS = ("/tmp", "/var/tmp", "/dev/shm")
+ARCHIVED_CONFIRMATION_FILE = "archived-contexts.json"
+CONFIRMATION_MAX_BYTES = 64 * 1024
+MAX_ARCHIVED_ENTRIES = 32
+
+
+def ephemeral_scope(path):
+    """Возвращает корень временной ФС, если путь под ним, иначе None."""
+    resolved = os.path.normpath(str(path))
+    for root in EPHEMERAL_ROOTS:
+        if resolved == root or resolved.startswith(root + os.sep):
+            return root
+    return None
+
+
+def is_ephemeral_missing(path, state):
+    return state in ("missing-directory", "missing-parent", "broken-symlink") and bool(ephemeral_scope(path))
+
+
+def archived_confirmation_path():
+    override = os.environ.get("OPENCODE_ARCHIVED_CONTEXTS_FILE")
+    if override:
+        return Path(override)
+    return Path.home() / ".local/state/opencode-rollout" / ARCHIVED_CONFIRMATION_FILE
+
+
+def confirmation_file_problem(path):
+    """Файл подтверждения — обычный файл владельца с правами 600 и без симлинков."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return f"no origin confirmation ({path.name})"
+    except OSError as error:
+        return f"unreadable origin confirmation ({type(error).__name__})"
+    if stat.S_ISLNK(info.st_mode):
+        return "origin confirmation is a symbolic link"
+    if not stat.S_ISREG(info.st_mode):
+        return "origin confirmation is not a regular file"
+    if info.st_uid != os.getuid():
+        return "origin confirmation is owned by a different user"
+    if info.st_mode & 0o077:
+        return "origin confirmation is readable or writable by other users"
+    if info.st_size > CONFIRMATION_MAX_BYTES:
+        return "origin confirmation is unexpectedly large"
+    parent = path.parent
+    try:
+        parent_info = parent.lstat()
+    except OSError:
+        return "origin confirmation directory is unavailable"
+    if stat.S_ISLNK(parent_info.st_mode) or parent_info.st_uid != os.getuid():
+        return "origin confirmation directory is not owned by this user"
+    if parent_info.st_mode & 0o022:
+        return "origin confirmation directory is writable by other users"
+    return None
+
+
+def load_archived_confirmation(path):
+    """Читает подтверждение происхождения архивных каталогов (схема 2).
+
+    {"version": 2, "entries": [{"directory": "/tmp/...", "sessions": ["ses_..."],
+    "reason": "..."}]}. Список идентификаторов обязателен: он сверяется с базой,
+    поэтому подтверждение нельзя «подогнать» числом. Любое отклонение — отказ.
+    """
+    problem = confirmation_file_problem(path)
+    if problem:
+        return None, problem
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None, "origin confirmation is not valid JSON"
+    except OSError as error:
+        return None, f"unreadable origin confirmation ({type(error).__name__})"
+    if not isinstance(document, dict) or document.get("version") != 2:
+        return None, "origin confirmation has an unexpected schema"
+    entries = document.get("entries")
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_ARCHIVED_ENTRIES:
+        return None, "origin confirmation has an unexpected entry count"
+    confirmed = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            return None, "origin confirmation entry is not an object"
+        directory, reason, sessions = entry.get("directory"), entry.get("reason"), entry.get("sessions")
+        if not isinstance(directory, str) or not os.path.isabs(directory):
+            return None, "origin confirmation has a non-absolute directory"
+        if not ephemeral_scope(directory):
+            return None, "origin confirmation names a directory outside the temporary filesystem"
+        if not isinstance(reason, str) or len(reason.strip()) < 8:
+            return None, "origin confirmation has an entry without a reason"
+        if (not isinstance(sessions, list) or not sessions
+                or any(not isinstance(item, str) or not item for item in sessions)
+                or len(set(sessions)) != len(sessions)):
+            return None, "origin confirmation has an entry without a session identifier list"
+        if directory in confirmed:
+            return None, "origin confirmation repeats a directory"
+        confirmed[directory] = {"directory": directory, "reason": reason.strip(), "sessions": sorted(sessions)}
+    return confirmed, None
+
+
+def split_contexts(contexts):
+    """Делит контексты на живые, архивные и блокирующие.
+
+    Архивный контекст — запись в SQLite, чей каталог был во временной ФС и исчез.
+    Его по-прежнему можно опросить по HTTP: сервер 1.19.6 создаёт экземпляр для
+    отсутствующего каталога и не создаёт сам каталог (проверено на настоящем
+    бинарнике), поэтому активность внутри InstanceState видна. Всё, что вне
+    временной ФС, блокирует установку.
+    """
+    live, archived, blocking = [], [], []
+    for context in contexts:
+        path = Path(context[0])
+        state = describe_context_path(path)
+        if state == "accessible":
+            live.append(context)
+        elif is_ephemeral_missing(path, state):
+            archived.append((context, state))
+        else:
+            blocking.append((context, state))
+    return live, archived, blocking
+
+
+def proc_activity(directories, proc_root=None, uid=None, handle_cap=200000):
+    """Процессы, чей cwd или любой открытый дескриптор лежит в этих каталогах.
+
+    Дескрипторы перебираются полностью: урезание списка делало проверку неполной.
+    Нечитаемый процесс того же uid или превышение лимита — неопределённость
+    (unknown), и вызывающий код обязан заблокировать установку.
+    """
+    proc_root = Path(proc_root or "/proc")
+    uid = os.getuid() if uid is None else uid
+    wanted = [os.path.normpath(str(directory)) for directory in directories]
+
+    def inside(target):
+        target = target[: -len(" (deleted)")] if target.endswith(" (deleted)") else target
+        if not target.startswith(os.sep):
+            return False
+        return any(target == directory or target.startswith(directory + os.sep) for directory in wanted)
+
+    pids, unknown, inspected = [], 0, 0
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return [], 1
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            if entry.stat().st_uid != uid:
+                continue
+        except OSError:
+            continue
+        try:
+            cwd = os.readlink(entry / "cwd")
+        except PermissionError:
+            unknown += 1
+            continue
+        except OSError:
+            continue
+        if inside(cwd):
+            pids.append(entry.name)
+            continue
+        try:
+            handles = os.listdir(entry / "fd")
+        except PermissionError:
+            unknown += 1
+            continue
+        except OSError:
+            continue
+        inspected += len(handles)
+        if inspected > handle_cap:
+            return pids, unknown + 1
+        for handle in handles:
+            try:
+                link = os.readlink(entry / "fd" / handle)
+            except OSError:
+                continue
+            if inside(link):
+                pids.append(entry.name)
+                break
+    return pids, unknown
+
+
+def session_rows_by_directory(server, directories):
+    wanted = {str(directory): set() for directory in directories}
+    if not wanted:
+        return wanted
+    with closing(sqlite3.connect(server.database().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        db.execute("BEGIN")
+        for directory, session_id in db.execute("SELECT directory, id FROM session"):
+            if directory in wanted:
+                wanted[directory].add(session_id)
+    return wanted
+
+
+def boot_epoch_seconds():
+    try:
+        for line in Path("/proc/stat").read_text().splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1])
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def process_started_at_ms(start_time):
+    """Момент запуска сервера в epoch-миллисекундах.
+
+    pid_start возвращает поле 22 из /proc/<pid>/stat — тики после загрузки, а не
+    время. Без пересчёта сравнение с time_updated (epoch-мс) было бы бессмысленным.
+    """
+    boot = boot_epoch_seconds()
+    if boot is None:
+        return None
+    try:
+        ticks = int(start_time)
+    except (TypeError, ValueError):
+        return None
+    return int((boot + ticks / os.sysconf("SC_CLK_TCK")) * 1000)
+
+
+def session_activity_evidence(server, session_ids):
+    """Свежие признаки работы по базе: последняя правка сессии и незавершённые шаги."""
+    if not session_ids:
+        return None
+    marks = ",".join("?" for _ in session_ids)
+    with closing(sqlite3.connect(server.database().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        db.execute("BEGIN")
+        row = db.execute(f"SELECT MAX(time_updated), COUNT(*) FROM session WHERE id IN ({marks})",
+                         tuple(session_ids)).fetchone()
+        running = db.execute(
+            f"""SELECT COUNT(*) FROM part WHERE session_id IN ({marks})
+                AND json_extract(data, '$.type') = 'tool'
+                AND json_extract(data, '$.state.status') IN ('pending', 'running')""",
+            tuple(session_ids)).fetchone()[0]
+        queued = db.execute(
+            f"SELECT COUNT(*) FROM session_input WHERE promoted_seq IS NULL AND session_id IN ({marks})",
+            tuple(session_ids)).fetchone()[0]
+    return {"updated": row[0], "rows": row[1], "running": running, "queued": queued}
+
+
+def directory_activity(server, context):
+    """Активность одного экземпляра: запрос идёт с ?directory= именно этого каталога.
+
+    Возвращает (busy_ids, terminal_count) или (None, None), если ответ непригоден.
+    """
+    try:
+        code, states = server.get("/session/status", query_for(context), accepted=(200, 400, 401, 403, 404, 409, 499, 500, 502, 503, 504))
+    except (OSError, ValueError, http.client.HTTPException):
+        return None, None
+    if code != 200 or not isinstance(states, dict):
+        return None, None
+    if any(not isinstance(item, dict) or item.get("type") not in ("idle", "busy", "retry")
+           for item in states.values()):
+        return None, None
+    try:
+        code, terminals = server.get("/pty", query_for(context), accepted=(200, 400, 401, 403, 404, 409, 499, 500, 502, 503, 504))
+    except (OSError, ValueError, http.client.HTTPException):
+        return None, None
+    if code != 200 or not isinstance(terminals, list):
+        return None, None
+    busy = {key for key, item in states.items() if item.get("type") != "idle"}
+    return busy, len(terminals)
+
+
+def archived_context_report(server, archived, blocked):
+    """Проверяет архивные контексты тремя независимыми источниками.
+
+    1. HTTP по ?directory= самого каталога: сервер 1.19.6 отвечает и для
+       отсутствующего каталога, причём активный терминал в нём виден (проверено
+       на настоящем бинарнике). Пустой статус и пустой список терминалов —
+       единственное доказательство отсутствия задачи внутри InstanceState.
+    2. История сессий из базы: идентификаторы из подтверждения должны совпасть
+       с базой, последняя правка — раньше запуска текущего сервера, незавершённых
+       шагов нет.
+    3. ОС: ни один процесс этого пользователя не держит cwd или дескриптор
+       внутри каталога; неполная проверка процесс-листа блокирует установку.
+    Любая неопределённость — блокировка.
+    """
+    if not archived:
+        return blocked
+    wanted = {str(context[0]) for context, _ in archived}
+    rows = session_rows_by_directory(server, wanted)
+    confirmed, problem = load_archived_confirmation(archived_confirmation_path())
+    if confirmed is None:
+        print(f"Archived contexts: {len(archived)} temporary directories are gone and the origin "
+              f"confirmation is unusable ({problem}); installation stays blocked.")
+        return True
+    if set(confirmed) != wanted:
+        print(f"Archived contexts: the origin confirmation lists {len(confirmed)} directories but "
+              f"{len(wanted)} are registered; installation stays blocked.")
+        return True
+    pids, unknown = proc_activity(sorted(wanted))
+    if unknown:
+        print(f"Archived contexts: {unknown} process or descriptor source(s) of this user could not be "
+              f"inspected; installation stays blocked.")
+        return True
+    if pids:
+        print(f"Archived contexts: {len(pids)} process(es) still hold a working directory or descriptor "
+              f"inside {len(archived)} archived temporary directories; installation stays blocked.")
+        return True
+    describe = context_records(server)
+    for context, state in archived:
+        directory = str(context[0])
+        entry = confirmed[directory]
+        stored = rows.get(directory, set())
+        busy, terminals = directory_activity(server, context)
+        evidence = session_activity_evidence(server, sorted(stored))
+        problems = []
+        if busy is None or terminals is None:
+            problems.append("instance-status-unavailable")
+        else:
+            if busy:
+                problems.append(f"busy-sessions={len(busy)}")
+            if terminals:
+                problems.append(f"terminals={terminals}")
+        if sorted(entry["sessions"]) != sorted(stored):
+            problems.append("session-identifiers-differ")
+        if evidence is None or evidence["rows"] != len(stored):
+            problems.append("session-rows-unavailable")
+        else:
+            if evidence["running"] or evidence["queued"]:
+                problems.append(f"unfinished-work={evidence['running'] + evidence['queued']}")
+            started_at = process_started_at_ms(server.start_time)
+            if started_at is None:
+                problems.append("server-start-time-unknown")
+            elif evidence["updated"] is not None and evidence["updated"] >= started_at:
+                problems.append("session-touched-since-server-start")
+        print(f"archived-context directory={state} scope=temporary rows={len(stored)} "
+              f"confirmed={len(entry['sessions'])} processes=0 busy={len(busy or ())} "
+              f"terminals={terminals if terminals is not None else 'unknown'} "
+              f"last_update={evidence['updated'] if evidence else 'unknown'} "
+              f"problems={','.join(problems) or 'none'} {describe(Path(directory))}")
+        if problems:
+            blocked = True
+    if blocked:
+        print("Archived contexts: at least one archived temporary directory did not prove inactivity; "
+              "installation stays blocked.")
+        return True
+    print(f"Archived contexts: {len(archived)} temporary directories are gone; every instance report is "
+          f"empty, session identifiers match the database, last activity predates the running server and "
+          f"no process refers to them. Their sessions stay in the database unchanged.")
+    return False
 
 
 def context_records(server):
@@ -476,7 +833,8 @@ def diagnose_contexts(server, contexts):
     blocked = False
     print(f"Registered local project/worktree contexts: {len(contexts)}.")
     describe = context_records(server)
-    for index, context in enumerate(contexts, 1):
+    live, archived, blocking = split_contexts(contexts)
+    for index, context in enumerate(live, 1):
         directory, workspace = context
         path = Path(directory)
         state = describe_context_path(path)
@@ -501,6 +859,11 @@ def diagnose_contexts(server, contexts):
                 parts.append(f"{route}=error-{type(error).__name__}")
                 blocked = True
         print(" ".join(parts))
+    for context, state in blocking:
+        print(f"blocked-context directory={state} {describe(Path(context[0]))} "
+              f"workspace={'configured' if context[1] else 'none'}")
+        blocked = True
+    blocked = archived_context_report(server, archived, blocked)
     if blocked:
         raise Gate("At least one registered context did not prove idleness; installation remains blocked.")
 
@@ -785,9 +1148,19 @@ def file_roots(server, contexts, skills, request):
     config.update((home / ".config/opencode-server.env", server.base("DATA") / "auth.json"))
     if server.env.get("OPENCODE_CONFIG"):
         config.add(Path(server.env["OPENCODE_CONFIG"]))
+    # Агенты, команды, плагины и инструменты лежат каталогами и не попадают в список
+    # конфигурационных файлов, поэтому они добавляются отдельным разделом: без этого
+    # сравнение состояния не заметило бы их правку или пропажу.
+    asset_dirs = ("agent", "agents", "command", "commands", "plugin", "tool", "skills")
+    assets = {root / name for root in config_dirs for name in asset_dirs if (root / name).exists()}
+    for directory, _ in contexts:
+        base = Path(directory)
+        if base.is_dir():
+            assets.update(base / ".opencode" / name for name in asset_dirs if (base / ".opencode" / name).exists())
     return {
         "memory": sorted(memory),
         "skills": sorted(skills | {root / "skills" for root in config_dirs if (root / "skills").exists()}),
+        "assets": sorted(assets),
         "config": sorted(path for path in config if path.is_file()),
     }
 
