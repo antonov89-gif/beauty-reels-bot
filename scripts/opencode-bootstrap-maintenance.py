@@ -169,7 +169,7 @@ def project_state(server, contexts):
             if route == "/session":
                 result[route] = sorted(item["id"] for item in value)
             elif route in ("/agent", "/skill"):
-                result[route] = {item["name"]: item for item in value}
+                result[route] = {item["name"]: comparable_agent(item) if route == "/agent" else item for item in value}
                 if len(result[route]) != len(value):
                     raise r.Gate("Duplicate inventory names")
             else:
@@ -178,6 +178,33 @@ def project_state(server, contexts):
                 skills.update(Path(item["location"]).parent for item in value if item.get("location"))
         projects[json.dumps(context)] = result
     return projects, skills
+
+
+def comparable_agent(item):
+    """Compare commutative allow runs, preserving every rule and all deny boundaries.
+
+    Skill discovery can change the order of consecutive external-directory allow
+    entries across restarts. Their action is identical even for overlapping paths.
+    This comparison never rewrites actual agent/configuration permissions.
+    """
+    result = dict(item)
+    rules = item.get("permission")
+    if not isinstance(rules, list):
+        return result
+    normalized, run = [], []
+    def flush():
+        normalized.extend(sorted(run, key=lambda rule: rule["pattern"]))
+        run.clear()
+    for rule in rules:
+        if (isinstance(rule, dict) and set(rule) == {"permission", "pattern", "action"}
+                and rule["permission"] == "external_directory" and rule["action"] == "allow"
+                and isinstance(rule["pattern"], str)):
+            run.append(rule)
+        else:
+            flush(); normalized.append(rule)
+    flush()
+    result["permission"] = normalized
+    return result
 
 
 def record_server(server):

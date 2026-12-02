@@ -47,6 +47,14 @@ def wait(check, timeout=40):
 
 def main(stock, candidate):
     assert os.geteuid() == 0
+    allow_a = {"permission": "external_directory", "pattern": "/a/*", "action": "allow"}
+    allow_b = {"permission": "external_directory", "pattern": "/b/*", "action": "allow"}
+    deny_a = {"permission": "external_directory", "pattern": "/a/*", "action": "deny"}
+    canonical = lambda rules: m.comparable_agent({"permission": rules})
+    assert canonical([allow_a, allow_b, deny_a]) == canonical([allow_b, allow_a, deny_a])
+    assert canonical([allow_a, deny_a]) != canonical([deny_a, allow_a])
+    assert canonical([allow_a]) != canonical([allow_b])
+    print("PASS permission comparison retains rules, scope and deny precedence", flush=True)
     with tempfile.TemporaryDirectory(prefix="bootstrap-test-") as folder:
         root = Path(folder); home = root / "home"; home.mkdir()
         project = home / "youtube-factory"; project.mkdir()
