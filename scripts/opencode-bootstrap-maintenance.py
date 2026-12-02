@@ -350,6 +350,15 @@ def transaction(folder, candidate, testing=False, fail=None, rollback_source=Non
         idle(current, contexts, missing, bool(rollback_source))
         after, _ = project_state(current, contexts)
         if after != projects:
+            if testing:
+                emitted = 0
+                for context in projects:
+                    for name, previous in projects[context].get("/agent", {}).items():
+                        present = after.get(context, {}).get("/agent", {}).get(name, {})
+                        for key in set(previous) | set(present):
+                            if previous.get(key) != present.get(key) and emitted < 20:
+                                print("FIXTURE agent difference", name, key, repr(previous.get(key))[:350], repr(present.get(key))[:350], flush=True)
+                                emitted += 1
             changes = sorted({route for context in set(after) | set(projects)
                 for route in set(after.get(context, {})) | set(projects.get(context, {}))
                 if after.get(context, {}).get(route) != projects.get(context, {}).get(route)})

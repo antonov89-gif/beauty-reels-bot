@@ -66,6 +66,14 @@ def main():
                     return False
             finally:
                 c.close()
+        result = {"status": "passed" if journal.get("committed") else "rolled-back",
+                  "detail": "Independent keeper completed recovery after controller exit",
+                  "sha256": journal["intended"] if journal.get("committed") else journal["original"]}
+        temporary = folder / ".keeper-result.tmp"
+        with temporary.open("w") as f:
+            json.dump(result, f); f.flush(); os.fsync(f.fileno())
+        os.chmod(temporary, 0o600); os.chown(temporary, owner, group)
+        os.replace(temporary, folder / "result.json")
         return True
 
     try:

@@ -46,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile scripts/opencode-bootstrap-maintenance.py scripts/opencode-admission-fence.py tests/opencode_bootstrap_transaction.py
+          bash -n scripts/dispatch-bootstrap-maintenance.sh
           sudo unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B tests/opencode_bootstrap_transaction.py "$1" "$2"' test "$RUNNER_TEMP/stock/opencode" "$RUNNER_TEMP/package/opencode"
   check:
     if: inputs.action == 'check'

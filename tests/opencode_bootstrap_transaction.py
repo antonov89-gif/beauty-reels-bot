@@ -101,6 +101,39 @@ def main(stock, candidate):
                 assert process.poll() is None and m.r.digest(target) == m.r.STOCK_SHA256
                 with sqlite3.connect(database) as db: db.execute("DELETE FROM session_input WHERE id='queued-fixture'")
                 print("PASS queued work refused; original server unchanged", flush=True)
+                with sqlite3.connect(database) as db:
+                    db.execute("INSERT INTO message VALUES ('msg_running_fixture',?,1,1,'{}')", (seed["id"],))
+                    db.execute("INSERT INTO part VALUES ('part_running_fixture','msg_running_fixture',?,1,1,?)", (seed["id"], json.dumps({"type": "tool", "state": {"status": "running"}})))
+                tx = root / "running-tool"; tx.mkdir(mode=0o700)
+                try:
+                    m.transaction(tx, candidate, testing=True)
+                    raise AssertionError("Running tool was accepted")
+                except m.r.Gate as exc:
+                    assert "Unfinished work" in str(exc), str(exc)
+                assert process.poll() is None
+                with sqlite3.connect(database) as db:
+                    db.execute("DELETE FROM part WHERE id='part_running_fixture'")
+                    db.execute("DELETE FROM message WHERE id='msg_running_fixture'")
+                print("PASS running tool refused and original work preserved", flush=True)
+                # The deny rules must cover already connected HTTP clients as well.
+                tx = root / "fence-client"; tx.mkdir(mode=0o700)
+                client = http.client.HTTPConnection("127.0.0.1", port, timeout=.5)
+                auth = "Basic " + base64.b64encode(b"opencode:fixture-private-password").decode()
+                client.request("GET", "/global/health", headers={"Authorization": auth})
+                reply = client.getresponse(); assert reply.status == 200; reply.read()
+                assert client.sock is not None
+                fence = m.Fence(tx, [port, port + 1])
+                try:
+                    client.request("POST", "/session?directory=" + str(project), '{}', {"Authorization": auth, "Content-Type": "application/json"})
+                    try:
+                        client.getresponse()
+                        raise AssertionError("Existing connection bypassed admission fence")
+                    except (TimeoutError, socket.timeout): pass
+                    assert m.audit.database_snapshot(database, None) == before
+                    marked = m.attach(m.r.Server.discover(), fence); marked.health()
+                finally:
+                    client.close(); fence.release()
+                print("PASS existing HTTP connection blocked while marked controller remains authorized", flush=True)
                 # A running terminal also blocks without interrupting it.
                 code, terminal = call(port, "/pty?directory=" + str(project), "POST", {"command": "bash", "cwd": str(project)})
                 assert code == 200
