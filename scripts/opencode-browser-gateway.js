@@ -19,8 +19,8 @@
 //    of forwarding headers only classifies a request as coming from the tunnel.
 //  - Existing connections are terminated when the window closes: SSE streams and proxied
 //    requests are tracked and destroyed at the deadline (never left open past it).
-//  - SSE: per-connection timeouts disabled only for GET /event, keep-alive comment every
-//    20s of silence, headers flushed immediately.
+//  - SSE: flush headers, bound upstream silence, and send keep-alive comments only
+//    between events. Reconnection is a fresh GET, independent of prompt submission.
 //  - /__oc_gateway_health: pid/uptime only to loopback peers; everyone else sees flags.
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -38,6 +38,7 @@ const upstreamPort = Number(process.env.OPENCODE_PORT || 4096);
 const upstreamHost = `127.0.0.1:${upstreamPort}`;
 const upstreamOrigin = `http://${upstreamHost}`;
 const keepaliveMs = Number(process.env.GATEWAY_SSE_KEEPALIVE_MS || 20000);
+const sseTimeoutMs = Number(process.env.GATEWAY_SSE_TIMEOUT_MS || 90000);
 const expiryFile = process.env.GATEWAY_EXPIRY_FILE
   || path.join(os.homedir(), '.config', 'opencode-browser-gateway', 'public_until');
 // Deadline is always read from the owner's on-disk marker.
@@ -45,6 +46,9 @@ const trustXff = process.env.GATEWAY_TRUST_XFF === '1';   // opt-in, never defau
 
 if (!password || !origin || new URL(origin).protocol !== 'https:') throw Error('Missing gateway configuration');
 if (!frontPassword) throw Error('Separate gateway password required');
+if (!Number.isSafeInteger(keepaliveMs) || !Number.isSafeInteger(sseTimeoutMs)
+    || keepaliveMs < 20 || sseTimeoutMs <= keepaliveMs || sseTimeoutMs > 300000)
+  throw Error('Invalid SSE timeouts');
 if (process.env.GATEWAY_PASSWORD) {
   if (String(process.env.GATEWAY_PASSWORD).length < 24) throw Error('GATEWAY_PASSWORD too short (min 24 chars)');
   if (process.env.GATEWAY_PASSWORD === password) throw Error('GATEWAY_PASSWORD must differ from OPENCODE_SERVER_PASSWORD');
@@ -303,7 +307,113 @@ if (expiryGuard.unref) expiryGuard.unref();
 
 // ---------------------------------------------------------------- proxy
 const hop = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'authorization', 'cookie', 'x-github-token', 'forwarded', 'referer']);
-function proxy(req, res) {
+const ssePaths = new Set(['/event', '/global/event']);
+const maxPromptBytes = 1024 * 1024;
+const maxPromptUploads = 16;
+const receiptTtl = 24 * HOUR;
+const maxReceipts = 8192;
+let receipts;
+let promptUploads = 0;
+
+function reservePrompt(key, digest) {
+  if (!receipts) {
+    const { DatabaseSync } = require('node:sqlite');
+    const dir = path.join(os.homedir(), '.local', 'state', 'opencode-browser-gateway');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, 'prompt-receipts.sqlite');
+    fs.closeSync(fs.openSync(file, 'a', 0o600));
+    const db = new DatabaseSync(file);
+    try {
+      db.exec(`PRAGMA busy_timeout=1000;
+        PRAGMA synchronous=FULL;
+        CREATE TABLE IF NOT EXISTS receipts (
+          key TEXT PRIMARY KEY, digest TEXT NOT NULL, expires INTEGER NOT NULL,
+          accepted INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS receipts_expiry ON receipts(expires);`);
+      receipts = db;
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+  }
+  receipts.exec('BEGIN IMMEDIATE');
+  try {
+    const now = Date.now();
+    receipts.prepare('DELETE FROM receipts WHERE expires <= ?').run(now);
+    const existing = receipts.prepare('SELECT digest, accepted FROM receipts WHERE key = ?').get(key);
+    let result = 'reserved';
+    if (existing) {
+      result = existing.digest === digest && existing.accepted ? 'accepted' : 'conflict';
+    } else if (receipts.prepare('SELECT count(*) AS total FROM receipts').get().total >= maxReceipts) {
+      result = 'full';
+    } else {
+      receipts.prepare('INSERT INTO receipts (key, digest, expires) VALUES (?, ?, ?)').run(key, digest, now + receiptTtl);
+    }
+    receipts.exec('COMMIT');
+    return result;
+  } catch (err) {
+    receipts.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+async function proxy(req, res, pathname) {
+  const isSSE = req.method === 'GET' && ssePaths.has(pathname);
+  const promptRoute = req.method === 'POST' && pathname.match(/^\/session\/([^/]+)\/prompt_async\/?$/);
+  const explicitKey = promptRoute ? req.headers['idempotency-key'] : undefined;
+  const length = req.headers['content-length'];
+  let body;
+  let receiptKey;
+  if (explicitKey !== undefined && !/^[\w.:-]{1,128}$/.test(explicitKey))
+    return send(res, 400, 'Invalid Idempotency-Key');
+  if (explicitKey !== undefined && Number(length) > maxPromptBytes)
+    return send(res, 413, 'Keyed prompt exceeds 1 MiB');
+  const nativeJson = promptRoute && !req.headers['content-encoding']
+    && /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '');
+  if (explicitKey !== undefined || (nativeJson && length !== undefined && Number(length) <= maxPromptBytes)) {
+    if (promptUploads >= maxPromptUploads) return send(res, 429, 'Too many prompt uploads', undefined, { 'Retry-After': '2' });
+    promptUploads++;
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        size += chunk.length;
+        if (size > maxPromptBytes) {
+          res.setHeader('Connection', 'close');
+          return send(res, 413, 'Keyed prompt exceeds 1 MiB');
+        }
+        chunks.push(chunk);
+      }
+      body = Buffer.concat(chunks, size);
+    } finally {
+      promptUploads--;
+    }
+    if (res.destroyed) return;
+    if (windowState() !== 'active') return expiredResponse(res, windowState());
+    let messageID;
+    if (nativeJson) {
+      try { messageID = JSON.parse(body)?.messageID; } catch { /* upstream validates JSON */ }
+    }
+    const nativeKey = typeof messageID === 'string' && /^msg_[\w-]{1,124}$/.test(messageID) ? messageID : '';
+    if (nativeKey || explicitKey) {
+      receiptKey = hash(JSON.stringify([decodeURIComponent(promptRoute[1]), nativeKey ? 'message' : 'header', nativeKey || explicitKey])).toString('hex');
+      let state;
+      try {
+        state = reservePrompt(receiptKey, hash(body).toString('hex'));
+      } catch {
+        return send(res, 503, 'Prompt receipt storage unavailable; request was not submitted');
+      }
+      if (state === 'accepted') {
+        res.writeHead(204, { 'Cache-Control': 'no-store', 'X-Oc-Prompt-Replay': '1' });
+        return res.end();
+      }
+      if (state === 'conflict')
+        return send(res, 409, 'Prompt already submitted or outcome unknown. Check the session before submitting again.');
+      if (state === 'full') return send(res, 503, 'Prompt receipt storage full; request was not submitted');
+    }
+  }
+
   const headers = {};
   const connectionTokens = (req.headers.connection || '').toLowerCase().split(',').map(s => s.trim());
   for (const [k, v] of Object.entries(req.headers)) {
@@ -312,11 +422,15 @@ function proxy(req, res) {
   headers.host = upstreamHost;
   headers.authorization = basic;
   if (headers.origin) headers.origin = upstreamOrigin;
-
-  let isSSE = false;
-  try { isSSE = new URL(req.url, origin).pathname === '/event' && req.method === 'GET'; } catch { isSSE = false; }
+  if (isSSE) headers['accept-encoding'] = 'identity';
+  if (body !== undefined) headers['content-length'] = body.length;
 
   const up = http.request({ hostname: '127.0.0.1', port: upstreamPort, path: req.url, method: req.method, headers }, r => {
+    if (receiptKey && r.statusCode === 204) {
+      try { receipts.prepare('UPDATE receipts SET accepted = 1 WHERE key = ?').run(receiptKey); }
+      catch { console.error('gateway: could not record prompt acknowledgement'); }
+    }
+    if (res.destroyed) { r.resume(); return; }
     const h = { ...r.headers };
     for (const k of ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'set-cookie', 'www-authenticate', 'proxy-authenticate', ...(h.connection || '').split(',').map(x => x.trim().toLowerCase())]) delete h[k];
     h['cache-control'] = 'no-store';
@@ -328,35 +442,60 @@ function proxy(req, res) {
     if (r.statusCode === 401) { r.resume(); send(res, 502, 'OpenCode upstream authorization failed'); return; }
     if (h.location && h.location.startsWith(upstreamOrigin + '/')) h.location = h.location.slice(upstreamOrigin.length);
     res.writeHead(r.statusCode, h);
-    if (isSSE && r.statusCode === 200 && typeof res.flushHeaders === 'function') { try { res.flushHeaders(); } catch { /* ignore */ } }
+    const stream = isSSE && r.statusCode === 200 && /^text\/event-stream(?:[\s;]|$)/i.test(h['content-type'] || '');
+    if (isSSE) {
+      // Retain transport liveness even when the downstream socket is kept alive by comments.
+      r.setTimeout(sseTimeoutMs, () => r.destroy());
+    }
+    if (stream) {
+      res.flushHeaders();
+    }
     r.pipe(res);
-    if (isSSE && r.statusCode === 200) {
+    if (stream && !h['content-length'] && (!h['content-encoding'] || h['content-encoding'] === 'identity')) {
       let idle = Date.now();
+      let trailing = '';
       const beat = setInterval(() => {
         if (res.writableEnded || res.destroyed) { clearInterval(beat); return; }
-        if (Date.now() - idle >= keepaliveMs) {
+        // A TCP chunk can end inside a JSON string or between two UTF-8 bytes.
+        if (!res.writableNeedDrain && (trailing === '' || /\n\r?\n$/.test(trailing))
+            && Date.now() - idle >= keepaliveMs) {
           try { res.write(': oc-keepalive\n\n'); idle = Date.now(); } catch { clearInterval(beat); }
         }
       }, Math.min(5000, keepaliveMs));
       if (beat.unref) beat.unref();
-      r.on('data', () => { idle = Date.now(); });
+      r.on('data', chunk => {
+        trailing = (trailing + chunk.subarray(-4).toString('latin1')).slice(-4);
+        idle = Date.now();
+      });
       const stop = () => clearInterval(beat);
       r.on('end', stop); r.on('error', stop); res.on('close', stop);
     }
     r.on('error', () => res.destroy());
+    r.on('aborted', () => res.destroy());
   });
+  const headerDeadline = setTimeout(() => up.destroy(new Error('upstream response timeout')), 30000);
+  up.on('response', () => clearTimeout(headerDeadline));
   if (!isSSE) up.setTimeout(30000, () => up.destroy(new Error('upstream timeout')));
-  up.on('error', () => { if (!res.headersSent) send(res, 502, 'OpenCode unavailable'); else res.destroy(); });
+  up.on('error', () => {
+    if (res.destroyed) return;
+    if (!res.headersSent) send(res, 502, receiptKey
+      ? 'Prompt outcome unknown. Check the session before submitting again.'
+      : 'OpenCode unavailable');
+    else res.destroy();
+  });
   req.on('aborted', () => up.destroy());
-  res.on('close', () => up.destroy());
+  res.on('close', () => { if (!receiptKey) up.destroy(); });
   // Registered so that closing the public window also kills an open SSE stream or a
   // long-running proxied request instead of letting it live past the deadline.
   const entry = track({ res, up, socket: req.socket, sse: isSSE });
   const untrackEntry = () => untrack(entry);
-  res.on('close', untrackEntry);
   res.on('finish', untrackEntry);
-  up.on('close', untrackEntry);
-  req.pipe(up);
+  up.on('close', () => {
+    clearTimeout(headerDeadline);
+    untrackEntry();
+  });
+  if (body !== undefined) up.end(body);
+  else req.pipe(up);
 }
 
 // ---------------------------------------------------------------- server
@@ -400,9 +539,6 @@ const server = http.createServer(async (req, res) => {
     if (state === 'absent') return expiredResponse(res, 'absent');
     armExpiry();
 
-    if (pathname === '/event' && req.method === 'GET') {
-      try { req.socket.setTimeout(0); res.setTimeout(0); } catch { /* ignore */ }
-    }
     // Browser-native Basic login avoids a form POST through the tunnel.
     // The password remains in the Authorization header, never in a URL.
     if (pathname === '/__oc_browser_login' && req.method === 'GET') {
@@ -473,7 +609,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 403, 'Cross-site request refused');
         }
       }
-      return proxy(req, res);
+      return await proxy(req, res, pathname);
     }
     if (!valid(req)) {
       if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) return login(res);
@@ -481,8 +617,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !browserMutationAllowed(req)) return send(res, 403, 'Invalid request origin');
     if (req.headers['sec-fetch-scheme'] === 'cross-site' || req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, 'Cross-site request refused');
-    proxy(req, res);
+    await proxy(req, res, pathname);
   } catch {
+    if (res.destroyed) return;
     if (!res.headersSent) send(res, 400, 'Request failed'); else res.destroy();
   }
 });

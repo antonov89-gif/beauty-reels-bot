@@ -30,6 +30,11 @@ LOG_FILE="${OPENCODE_LOG_FILE:-$HOME/.opencode-serve.log}"
 PROJECT_DIR_DEFAULT="${OPENCODE_PROJECT_DIR:-/workspaces/youtube-content-factory}"
 
 mkdir -p "$HOME/.config" "$HOME/.local/bin"
+[[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( PORT <= 65535 )) || exit 2
+umask 077
+# cron, the user unit, an SSH launch and interactive shells can arrive together.
+exec 9>"$HOME/.config/opencode-guardian-$PORT.lock"
+flock -w 20 9 || { echo "OpenCode guardian: another check is still running" >&2; exit 1; }
 
 # --- разбор аргументов -------------------------------------------------------
 PASSWORD_FILE=""
@@ -100,35 +105,70 @@ find_opencode() {
 
 # --- проверка здоровья: ответ должен быть JSON, а не HTML ---------------------
 health_json() {
-  # $1 = "auth" | "noauth"
-  local out
-  if [ "$1" = "auth" ]; then
-    # Пароль передаётся через stdin (-K -), а не через аргументы curl
-    out="$(printf 'user = "opencode:%s"\n' "$OPENCODE_SERVER_PASSWORD" \
-      | curl -sS -m 8 -K - "http://127.0.0.1:${PORT}/global/health" 2>/dev/null || true)"
-  else
-    out="$(curl -sS -m 8 "http://127.0.0.1:${PORT}/global/health" 2>/dev/null || true)"
-  fi
-  case "$out" in
-    \{*) return 0 ;;
-    *) return 1 ;;
-  esac
+  OPENCODE_SERVER_PASSWORD="$OPENCODE_SERVER_PASSWORD" python3 - "$PORT" <<'PY'
+import base64, http.client, json, os, sys
+
+def probe(headers):
+    connection = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=2)
+    try:
+        connection.request("GET", "/global/health", headers=headers)
+        response = connection.getresponse()
+        return response.status, response.read(4096)
+    finally:
+        connection.close()
+
+try:
+    if probe({})[0] != 401:
+        sys.exit(1)
+    username = os.environ.get("OPENCODE_SERVER_USERNAME", "opencode")
+    token = base64.b64encode((username + ":" + os.environ["OPENCODE_SERVER_PASSWORD"]).encode())
+    status, body = probe({"Authorization": "Basic " + token.decode()})
+    sys.exit(0 if status == 200 and json.loads(body).get("healthy") is True else 1)
+except (OSError, http.client.HTTPException, ValueError, AttributeError):
+    sys.exit(1)
+PY
 }
 
 BIN="$(find_opencode)" || { echo "ОШИБКА: бинарник opencode не найден (запуск без установки новой версии)" >&2; exit 1; }
 
 # --- если сервер здоров и пароль не менялся — выходим -------------------------
-if [ "$PW_CHANGED" -eq 0 ] && [ "$FORCE_RESTART" -eq 0 ] && health_json auth; then
-  save_env
+if [ "$PW_CHANGED" -eq 0 ] && [ "$FORCE_RESTART" -eq 0 ] && health_json; then
   echo "OK: OpenCode уже работает на порту $PORT (JSON /global/health подтверждён)"
   exit 0
 fi
 
 # --- запуск ------------------------------------------------------------------
-# Останавливаем только процессы сервера (данные и сессии не трогаются)
-# Якорь ^ — совпадает только с процессом сервера, а не с оболочкой, в которой выполняется скрипт
-pkill -f "^[^ ]*opencode serve --hostname" 2>/dev/null || true
-sleep 1
+listeners="$(ss -Hltnp "sport = :$PORT")"
+if [ -n "$listeners" ]; then
+  if [ "$FORCE_RESTART" -eq 0 ] && [ -z "$PASSWORD_FILE" ]; then
+    echo "OpenCode guardian: occupied port failed health check; no process stopped" >&2
+    exit 1
+  fi
+  # Explicit maintenance can stop only the verified owner of this listening port.
+  # A pidfd avoids signalling a different process after PID reuse.
+  python3 - "$PORT" "$listeners" <<'PY'
+import os, pathlib, re, signal, sys
+
+port, listeners = sys.argv[1:]
+pids = set(re.findall(r"\bpid=(\d+)", listeners))
+if len(pids) != 1 or any("pid=" not in line for line in listeners.splitlines()):
+    sys.exit("OpenCode guardian: listening process cannot be identified")
+pid = int(pids.pop())
+with os.fdopen(os.pidfd_open(pid), "rb") as process:
+    proc = pathlib.Path("/proc") / str(pid)
+    argv = (proc / "cmdline").read_bytes().split(b"\0")
+    if proc.stat().st_uid != os.getuid() or len(argv) < 4 or (
+        pathlib.Path(os.fsdecode(argv[0])).name, argv[1]
+    ) != ("opencode", b"serve") or [argv[i + 1] for i in range(2, len(argv) - 1) if argv[i] == b"--port"] != [port.encode()]:
+        sys.exit("OpenCode guardian: refusing to stop an unrelated listener")
+    signal.pidfd_send_signal(process.fileno(), signal.SIGTERM)
+PY
+  for _ in $(seq 1 10); do
+    [ -z "$(ss -Hltn "sport = :$PORT")" ] && break
+    sleep 1
+  done
+  [ -z "$(ss -Hltn "sport = :$PORT")" ] || { echo "OpenCode guardian: port still occupied" >&2; exit 1; }
+fi
 
 cd "${OPENCODE_PROJECT_DIR:-$PROJECT_DIR_DEFAULT}" 2>/dev/null || cd "$HOME"
 save_env
@@ -136,26 +176,22 @@ save_env
 echo "Запуск: $BIN serve --hostname $HOST --port $PORT (каталог: $PWD)"
 # Пароль уходит в окружение процесса, а не в его командную строку
 OPENCODE_SERVER_PASSWORD="$OPENCODE_SERVER_PASSWORD" \
-  setsid nohup $BIN serve --hostname "$HOST" --port "$PORT" \
-  >> "$LOG_FILE" 2>&1 < /dev/null &
+  setsid nohup "$BIN" serve --hostname "$HOST" --port "$PORT" \
+  >> "$LOG_FILE" 2>&1 < /dev/null 9>&- &
 sleep 2
 
 OK=0
-for _ in $(seq 1 45); do
-  if health_json auth; then OK=1; break; fi
+deadline=$((SECONDS + 45))
+while (( SECONDS < deadline )); do
+  if health_json; then OK=1; break; fi
   sleep 1
 done
 
 if [ "$OK" -eq 1 ]; then
   echo "OK: OpenCode запущен и отвечает JSON на /global/health (порт $PORT)"
-  if health_json noauth; then
-    echo "ОШИБКА: сервер отвечает БЕЗ пароля — защита не активна" >&2
-    exit 1
-  fi
   echo "OK: Basic auth активен (запрос без пароля отклоняется)"
   exit 0
 fi
 
-echo "ОШИБКА: сервер не ответил JSON за 45 с. Последние строки лога ($LOG_FILE):" >&2
-tail -n 30 "$LOG_FILE" >&2 || true
+echo "ОШИБКА: OpenCode не подтвердил 401/200. Локальный журнал: $LOG_FILE" >&2
 exit 1
