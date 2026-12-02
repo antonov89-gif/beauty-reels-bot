@@ -20,12 +20,13 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Gateway actions or OpenCode deployment preflight"
+        description: "Gateway actions or OpenCode package and deployment"
         type: choice
         default: status
         options:
           - status
           - check
+          - package
           - start
           - open-public
           - close-public
@@ -46,9 +47,45 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: opencode-codespace
+  group: ${{ inputs.action == 'package' && 'opencode-package' || 'opencode-codespace' }}
   cancel-in-progress: false
 jobs:
+  stability-package:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'package'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build and test the patched OpenCode distribution
+        run: bash scripts/package-opencode.sh "$RUNNER_TEMP/opencode-package"
+      - name: Sign the binary build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/opencode-package/opencode
+      - name: Publish the tested installation package
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-linux-x64-1.19.6
+          path: ${{ runner.temp }}/opencode-package/
+          if-no-files-found: error
+      - name: Record the package coordinates
+        run: |
+          set -euo pipefail
+          {
+            echo "### OpenCode 1.19.6 package"
+            echo "Package run ID: $GITHUB_RUN_ID"
+            printf 'Binary SHA-256: `%s`\n' "$(cut -d' ' -f1 "$RUNNER_TEMP/opencode-package/SHA256SUMS")"
+            echo "The artifact contains the binary, SHA256SUMS and provenance.json."
+          } >> "$GITHUB_STEP_SUMMARY"
   stability-preflight:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'check'
     runs-on: ubuntu-latest
@@ -71,7 +108,7 @@ jobs:
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - check \
             < scripts/opencode-codespace-rollout.py | tee -a "$GITHUB_STEP_SUMMARY"
   browser-gateway:
-    if: inputs.action != 'check'
+    if: inputs.action != 'check' && inputs.action != 'package'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
