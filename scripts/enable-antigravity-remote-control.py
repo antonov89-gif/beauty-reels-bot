@@ -194,7 +194,12 @@ def main() -> int:
         probe_code, probe_output = invoke(systemctl, "--version")
         # Some devcontainers install a systemctl compatibility script that exits zero
         # while saying systemd is absent. Let agy's own no-systemd backend handle it.
-        shim = probe_code == 0 and "systemd is not running" in probe_output.casefold()
+        plain = ' '.join(re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', probe_output).casefold().split())
+        try:
+            known_container_shim = hashlib.sha256(Path(systemctl).resolve().read_bytes()).hexdigest() == 'f064824354f8151bcb760542f1d908c10b27d4e020de2e9336889b6509bfde41'
+        except OSError:
+            known_container_shim = False
+        shim = probe_code == 0 and (known_container_shim or "systemd is not running" in plain)
         if shim:
             paths = [part for part in os.environ.get("PATH", "").split(os.pathsep)
                      if part and not (Path(part) / "systemctl").exists()]
