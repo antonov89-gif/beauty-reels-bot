@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Read-only health checks. No inference, no session creation, no provider credentials in output."""
 import base64, http.client, json, os, re, shutil, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 PROBE = "/__oc_readonly_diagnostic_nonexistent_20261202"
 SERVICES = {4096: "OpenCode", 4097: "Gateway", 3001: "FreeLLMAPI", 20128: "OmniRoute"}
+PROJECT = urlencode({"directory": "/home/codespace/youtube-factory"})
+
 def req(base, path, method="GET", headers=None, body=None):
     u = urlsplit(base)
     cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
@@ -20,6 +24,52 @@ def req(base, path, method="GET", headers=None, body=None):
 
 def basic(pw):
     return "Basic " + base64.b64encode(("opencode:" + pw).encode()).decode()
+
+def command_probe(label, base, endpoint, auth):
+    u = urlsplit(base)
+    cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+    connection = cls(u.hostname, u.port, timeout=35)
+    path = f"{endpoint}?{PROJECT}" if endpoint in {"/command", "/session/status"} else endpoint
+    stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    start = time.monotonic()
+    try:
+        connection.request("GET", path, headers={"Authorization": auth})
+        response = connection.getresponse()
+        header_ms = (time.monotonic() - start) * 1000
+        route = "upstream" if response.getheader("X-Oc-Upstream-Response") == "1" else "no-upstream-marker"
+        data = response.read(2 * 1024 * 1024)
+        content_type = (response.getheader("Content-Type") or "").split(";")[0]
+        detail = ""
+        if response.status == 200 and content_type == "application/json":
+            payload = json.loads(data)
+            if endpoint == "/session/status" and isinstance(payload, dict):
+                types = [v.get("type") for v in payload.values() if isinstance(v, dict)]
+                detail = f" busy={types.count('busy')} retry={types.count('retry')}"
+            elif endpoint == "/global/health" and isinstance(payload, dict):
+                version = str(payload.get("version", ""))
+                if re.fullmatch(r"[\w.+-]{1,60}", version):
+                    detail = f" version={version}"
+            elif endpoint == "/command":
+                detail = f" array={isinstance(payload, list)}"
+        print(f"{stamp} {label} {endpoint}: HTTP {response.status} {route}, {header_ms:.0f} ms to headers, "
+              f"{len(data)} bytes, {(time.monotonic() - start) * 1000:.0f} ms total{detail}")
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        print(f"{stamp} {label} {endpoint}: {type(error).__name__} after {(time.monotonic() - start) * 1000:.0f} ms")
+    finally:
+        connection.close()
+
+def command_samples(targets):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for attempt in range(2):
+            pending = [
+                pool.submit(command_probe, label, base, endpoint, auth)
+                for label, base, auth in targets
+                for endpoint in ("/command", "/global/health", "/session/status")
+            ]
+            for check in pending:
+                check.result()
+            if attempt == 0:
+                time.sleep(1)
 
 def probe(label, base, path, method="GET", headers=None, body=None):
     try:
@@ -92,6 +142,13 @@ def process_usage():
             cpu = (current[0] - previous[0]) * 100 / (os.sysconf("SC_CLK_TCK") * interval)
             print(f"  PID {pid}: RSS {current[2] / 1024**2:.1f} MiB, CPU {cpu:.1f}% of one core (1 s)")
     guard_count()
+    print("PID 1: " + Path("/proc/1/comm").read_text().strip())
+    group = Path("/sys/fs/cgroup")
+    for name in ("memory.current", "memory.max", "memory.events"):
+        metric = group / name
+        if metric.is_file():
+            value = ", ".join(metric.read_text().splitlines())
+            print(f"cgroup {name}: {value}")
     if shutil.which("systemctl"):
         units = subprocess.run(
             ["systemctl", "--user", "list-unit-files", "--type=service",
@@ -101,9 +158,15 @@ def process_usage():
         if units.returncode == 0:
             for row in units.stdout.splitlines()[:30]:
                 fields = row.split()
-                if len(fields) >= 2:
+                if len(fields) >= 2 and re.fullmatch(r"[\w@.-]+\.service", fields[0]):
                     print(f"User service {fields[0]}: {fields[1]}")
     home = Path.home()
+    for exe in ("omniroute", "docker", "rtk", "graphify"):
+        print(f"{exe} in PATH: {bool(shutil.which(exe))}")
+    for candidate in (home / ".local/bin/omniroute-guardian.sh",
+                      home / ".config/systemd/user/omniroute.service",
+                      home / ".local/bin/freellmapi-guardian.sh"):
+        print(f"{candidate.name} exists: {candidate.is_file() and not candidate.is_symlink()}")
     for disk in (home, Path("/workspaces")):
         if disk.is_dir():
             usage = shutil.disk_usage(disk)
@@ -158,6 +221,7 @@ def external():
         print("Gateway credential unavailable")
         return
     auth = {"Authorization":basic(pw)}
+    command_samples([("Tunnel", base, auth["Authorization"])])
     probe("Public authenticated health", base, "/global/health", headers=auth)
     try:
         status, headers, _ = req(base, "/__oc_browser_login", headers=auth)
@@ -178,4 +242,14 @@ def external():
     print("Only authenticated health and nonexistent POST routes were tested; no inference.")
 
 if __name__=="__main__":
-    local() if len(sys.argv)>1 and sys.argv[1]=="local" else external()
+    if len(sys.argv) > 1 and sys.argv[1] == "local":
+        targets = []
+        for label, port, name in (("OpenCode", 4096, "OPENCODE_SERVER_PASSWORD"),
+                                  ("Local gateway", 4097, "GATEWAY_PASSWORD")):
+            password = os.environ.get(name)
+            if password:
+                targets.append((label, f"http://127.0.0.1:{port}", basic(password)))
+        command_samples(targets)
+        local()
+    else:
+        external()
