@@ -1,0 +1,50 @@
+name: opencode-orphan-recovery-review
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-orphan-recovery-review.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Stage existing helpers and new recovery tests only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/orphan-review/scripts" "$RUNNER_TEMP/orphan-review/tests"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/orphan-review/scripts/$name.py"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/opencode-admission-fence.py?ref=7cf5a7eb82967161132499849e833f07965346a8" --jq .content | base64 -d > "$RUNNER_TEMP/orphan-review/scripts/opencode-admission-fence.py"
+          cp scripts/opencode-orphan-plan.py scripts/opencode-orphan-artifacts.py "$RUNNER_TEMP/orphan-review/scripts/"
+          cp tests/test-orphan-reconciliation.py "$RUNNER_TEMP/orphan-review/tests/"
+      - name: Preserve artifacts and test only the private isolated copy INSIDE Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
+        run: |
+          set -euo pipefail
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+          tar -C "$RUNNER_TEMP/orphan-review" -cf - . |
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'sudo rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; python3 -B \"\$d/scripts/opencode-orphan-artifacts.py\" $GITHUB_RUN_ID; cp /usr/local/share/nvm/versions/node/v24.22.2/lib/node_modules/opencode-ai/bin/opencode.exe \"\$d/opencode\"; chmod 755 \"\$d/opencode\"; echo aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173 \"\$d/opencode\" | sha256sum --check; sudo timeout --signal=TERM --kill-after=10 240 unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B \"\$1/tests/test-orphan-reconciliation.py\" \"\$1/opencode\" \"\$2\" \"\$3\"' test \"\$d\" \"\$HOME/.local/state/opencode-archive-diagnostics/47086581974/backup/opencode.db\" \"\$HOME/.local/state/opencode-archive-diagnostics/$GITHUB_RUN_ID/recovery-plan.json\""
+      - name: Return only encrypted metadata report; private database stays inside Codespace
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
+        run: gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
