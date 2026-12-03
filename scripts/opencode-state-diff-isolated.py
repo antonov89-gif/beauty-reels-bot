@@ -240,6 +240,7 @@ def cached_facts():
  timed=json.loads(Path('/var/tmp/opencode-state-diff-47110161180/private-result.json').read_text())
  before,after=tx['launch_before'],tx['launch_after']
  out={'limits_equal_original_managed':before['limits']==after['limits'],'limits_equal_host_fixture':host['launch']['limits']==after['limits'],
+      'host_limits':host['launch']['limits'],'fixture_limits':after['limits'],
       'env_diff_keys':[field for field,*_ in d.differences(before['env'],after['env'])],
       'cwd_equal':before['cwd']==after['cwd'],'argv_tail_equal':before['argv'][1:]==after['argv'][1:],
       'executable_before':before['executable'],'executable_after':after['executable'],

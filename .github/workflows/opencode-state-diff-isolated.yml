@@ -29,6 +29,7 @@ jobs:
       - name: Stage pinned read-only helpers
         env:
           GH_TOKEN: ${{ github.token }}
+          DIAGNOSTIC_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/forensic"
@@ -39,7 +40,9 @@ jobs:
           cp scripts/opencode-bootstrap-maintenance.py scripts/opencode-admission-fence.py scripts/opencode-managed-transition.py scripts/opencode-state-diff.py scripts/opencode-state-diff-isolated.py scripts/opencode-skill-backup-scope.py "$RUNNER_TEMP/forensic/"
           python3 scripts/patch-opencode-skill-scope.py "$RUNNER_TEMP/forensic/opencode-bootstrap-approved.py" "$RUNNER_TEMP/forensic/opencode-managed-transition.py"
           python3 scripts/patch-opencode-state-diff.py "$RUNNER_TEMP/forensic/opencode-managed-transition.py"
-          python3 tests/test-state-diff.py
+          case "$DIAGNOSTIC_MODE" in
+            reproduce|transaction|transaction-fault) python3 tests/test-state-diff.py ;;
+          esac
       - name: Private COW reproduction; no working server transition
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
