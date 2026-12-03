@@ -3,9 +3,9 @@
 import base64,fcntl,hashlib,http.client,importlib.util,json,os,re,shutil,socket,sqlite3,stat,subprocess,sys,time
 from pathlib import Path
 from urllib.parse import urlencode
-PLAN_SHA='19f2b5f5c5cd253cdac509456f5f3595d5d14ffd869f77045fec3b9567a6faf9'
-APPROVAL='I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-19F2B5F5'
-REVIEW='c08dcf4d9ebe08db7b93c69c924ca079570fcf43'
+PLAN_SHA='d0ab4bad90cb9663a8832e104a6aa50f0ccf65c833e303777a368321467c52b9'
+APPROVAL='I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-SCHEMA2-D0AB4BAD'
+REVIEW='18fdc75bbc4ec428de26ba0ccf11f836485b33ad'
 def mod(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
 m=mod('opencode-bootstrap-maintenance');r=m.r;a=m.audit;p=mod('opencode-orphan-plan');transport=mod('opencode-orphan-transport')
@@ -210,9 +210,7 @@ def transaction(folder,plan_path,testing=False):
   if fence:fence.process.stdin.close();fence.process.wait(timeout=100)
 def main():
  os.umask(0o077)
- # Schema 1 authorization was superseded by the owner's stop instruction.
- # Schema 2 has no production authorization yet, so no writer mode is callable.
- raise r.Gate('Production recovery paused: schema 2 requires renewed owner approval')
+ # Only the renewed schema-2 authorization below permits production execution.
  if sys.argv[1]=='bridge':
   try:print(json.dumps(bridge(Path(sys.argv[2]),int(sys.argv[3]))))
   except Exception as e:print(json.dumps({'status':'blocked','type':type(e).__name__,'detail':str(e) if isinstance(e,r.Gate) else type(e).__name__}));raise SystemExit(1)
@@ -226,7 +224,7 @@ def main():
  with os.fdopen(fd,'ab') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
   folder=root/run;folder.mkdir(mode=0o700)
-  try:result=transaction(folder,Path.home()/'.local/state/opencode-archive-diagnostics/47088314552/recovery-plan.json')
+  try:result=transaction(folder,Path.home()/'.local/state/opencode-archive-diagnostics/47097448940/recovery-plan-v2.json')
   except Exception as e:
    result={'status':'blocked','type':type(e).__name__,'detail':str(e) if isinstance(e,r.Gate) else 'Inspect private error evidence'}
    import traceback

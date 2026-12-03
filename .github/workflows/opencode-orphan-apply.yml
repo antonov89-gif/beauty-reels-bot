@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: ${{ false }} # Superseded by schema-2 review; no schema-1 execution
+    if: github.event_name == 'push' || inputs.action == 'test'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -39,7 +39,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/input/scripts/$name.py"
           done
           gh api "repos/$GITHUB_REPOSITORY/contents/scripts/opencode-admission-fence.py?ref=7cf5a7eb82967161132499849e833f07965346a8" --jq .content | base64 -d > "$RUNNER_TEMP/input/scripts/opencode-admission-fence.py"
-          cp scripts/opencode-orphan-plan.py scripts/opencode-orphan-apply.py "$RUNNER_TEMP/input/scripts/"
+          cp scripts/opencode-orphan-plan.py scripts/opencode-orphan-transport.py scripts/opencode-orphan-apply.py "$RUNNER_TEMP/input/scripts/"
           cp tests/test-orphan-production-driver.py "$RUNNER_TEMP/input/tests/"
       - name: Test new controller and bridge only, private copy stays inside Codespace
         env:
@@ -50,9 +50,9 @@ jobs:
           bash scripts/codespace-control.sh ensure-available
           bash scripts/codespace-control.sh ssh-ready
           tar -C "$RUNNER_TEMP/input" -cf - . |
-            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'sudo rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; cp /usr/local/share/nvm/versions/node/v24.22.2/lib/node_modules/opencode-ai/bin/opencode.exe \"\$d/opencode\"; chmod 755 \"\$d/opencode\"; echo aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173 \"\$d/opencode\" | sha256sum --check; sudo timeout --signal=TERM --kill-after=10 360 unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B \"\$1/tests/test-orphan-production-driver.py\" \"\$1/opencode\" \"\$2\" \"\$3\"' test \"\$d\" \"\$HOME/.local/state/opencode-archive-diagnostics/47086581974/backup/opencode.db\" \"\$HOME/.local/state/opencode-archive-diagnostics/47088314552/recovery-plan.json\""
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'sudo rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; cp /usr/local/share/nvm/versions/node/v24.22.2/lib/node_modules/opencode-ai/bin/opencode.exe \"\$d/opencode\"; chmod 755 \"\$d/opencode\"; echo aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173 \"\$d/opencode\" | sha256sum --check; sudo timeout --signal=TERM --kill-after=10 360 unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B \"\$1/tests/test-orphan-production-driver.py\" \"\$1/opencode\" \"\$2\" \"\$3\"' test \"\$d\" \"\$HOME/.local/state/opencode-archive-diagnostics/47086581974/backup/opencode.db\" \"\$HOME/.local/state/opencode-archive-diagnostics/47097448940/recovery-plan-v2.json\""
   apply:
-    if: ${{ false }} # Paused: schema 2 requires renewed owner approval
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:
@@ -69,7 +69,7 @@ jobs:
           APPROVAL: ${{ inputs.approval }}
         run: |
           set -euo pipefail
-          test "$APPROVAL" = I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-19F2B5F5
+          test "$APPROVAL" = I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-SCHEMA2-D0AB4BAD
           [[ "$TEST_RUN" =~ ^[0-9]{1,20}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" > "$RUNNER_TEMP/test.json"
           jq -e --arg sha "$GITHUB_SHA" '.status=="completed" and .conclusion=="success" and .head_sha==$sha and .name=="opencode-orphan-apply"' "$RUNNER_TEMP/test.json" >/dev/null
@@ -83,8 +83,8 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/apply/$name.py"
           done
           gh api "repos/$GITHUB_REPOSITORY/contents/scripts/opencode-admission-fence.py?ref=7cf5a7eb82967161132499849e833f07965346a8" --jq .content | base64 -d > "$RUNNER_TEMP/apply/opencode-admission-fence.py"
-          cp scripts/opencode-orphan-plan.py scripts/opencode-orphan-apply.py "$RUNNER_TEMP/apply/"
-          jq -n --arg run "$GITHUB_RUN_ID" '{run_id:$run,approval:"I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-19F2B5F5",review_commit:"c08dcf4d9ebe08db7b93c69c924ca079570fcf43",plan_sha256:"19f2b5f5c5cd253cdac509456f5f3595d5d14ffd869f77045fec3b9567a6faf9"}' > "$RUNNER_TEMP/apply/request.json"
+          cp scripts/opencode-orphan-plan.py scripts/opencode-orphan-transport.py scripts/opencode-orphan-apply.py "$RUNNER_TEMP/apply/"
+          jq -n --arg run "$GITHUB_RUN_ID" '{run_id:$run,approval:"I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-SCHEMA2-D0AB4BAD",review_commit:"18fdc75bbc4ec428de26ba0ccf11f836485b33ad",plan_sha256:"d0ab4bad90cb9663a8832e104a6aa50f0ccf65c833e303777a368321467c52b9"}' > "$RUNNER_TEMP/apply/request.json"
       - name: Apply only the seven approved historical native API transitions
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
