@@ -15,7 +15,7 @@ def file_hash(path):
 def private(path,owner,directory=False):
  s=path.lstat()
  if s.st_uid!=owner or s.st_mode&0o077 or path.is_symlink() or (not directory and (not stat.S_ISREG(s.st_mode) or s.st_nlink!=1)):
-  raise r.Gate('Unsafe private reconciliation file')
+  raise r.Gate(f'Unsafe private reconciliation file: {path.name}, uid={s.st_uid}, mode={oct(stat.S_IMODE(s.st_mode))}, nlink={s.st_nlink}, expected_uid={owner}')
  return s
 def load_plan(path):
  if file_hash(path)!=PLAN_SHA:raise r.Gate('Approved plan SHA-256 differs')
