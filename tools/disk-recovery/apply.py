@@ -34,6 +34,17 @@ for row in audit['sources']:
     assert all(set(v)=={'/session','/agent','/skill','/mcp','/config','/provider'} for v in payload['projects'].values())
     assert all(all(isinstance(s,str) for s in v['/session']) for v in payload['projects'].values())
    selected.append((0,target,node['sha256']))
+  elif rel in ('transaction/state-before-api.json','transaction/state-after-api.json','transaction/state-diff.json'):
+   selected.append((0,target,node['sha256']))
+  elif rel=='seed.db' and root.name=='opencode-state-diff-47109371455':
+   # This is an offline diagnostic control image, not the working SQLite.
+   # Two independently stored, byte-identical raw control images must remain.
+   for sibling in ('opencode-state-diff-47109733608','opencode-state-diff-47110161180'):
+    peer=Path('/var/tmp')/sibling/'seed.db'
+    assert peer.is_file() and not peer.is_symlink() and p.arena.sha(peer)==node['sha256']
+   if target.exists():
+    with target.open('rb') as control:assert control.read(16)==b'SQLite format 3\0'
+   selected.append((0,target,node['sha256']))
   elif rel=='private-result.json':
    # Exact file produced by the completed private state-diff harness; its full
    # bytes, including any historical embedded text, remain in the verified tar.
@@ -63,9 +74,13 @@ try:
    p.verify(folder/'archive.tar.gz',source.name,({'':d['record']},[]))
   else:
    assert source.resolve()==source and p.arena.sha(source)==expected
+   p.arena.check_mounts(source.parent)
    d=p.supervise(source,folder,lock_fds=locks)
   report['archives'].append({'source':str(source),'archive':str(folder/'archive.tar.gz'),'sha256':d['archive_sha256'],'original_sha256':d['record']['sha256'],'state':d['state']});save_report()
- report['status']='passed';report['free_after']=shutil.disk_usage(h).free
+ report['free_after']=shutil.disk_usage(h).free
+ report['required_before_installer_staging']=1420000000
+ report['status']='passed' if report['free_after']>=1420000000 else 'insufficient-for-installer-staging'
+ if report['status']!='passed':raise RuntimeError('Insufficient capacity for staged package, cold preflight and unchanged installer gate')
 except BaseException as exc:
  report['status']='blocked';report['error']=str(exc);save_report();raise
 save_report();print(json.dumps({'status':report['status'],'files':len(report['archives']),'free_after':report['free_after']}))

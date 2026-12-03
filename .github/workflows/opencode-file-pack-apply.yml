@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Read-only preservation and filesystem capability audit
+      - name: Archive proven inactive diagnostic copies with read-back and recovery
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -58,7 +58,7 @@ jobs:
           bash scripts/codespace-control.sh ensure-available
           bash scripts/codespace-control.sh ssh-ready
           tar -C tools -cf - disk-recovery diagnostic-archive |
-            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/disk-recovery/test_file_pack.py\" -v; sudo -n python3 -B \"\$d/disk-recovery/apply.py\" $GITHUB_RUN_ID"
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n env PYTHONDONTWRITEBYTECODE=1 python3 -B \"\$d/disk-recovery/test_file_pack.py\" -v; sudo -n env PYTHONDONTWRITEBYTECODE=1 python3 -B \"\$d/disk-recovery/apply.py\" $GITHUB_RUN_ID"
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
       - name: Continue the already approved signed installation after completed archival
         if: success()
