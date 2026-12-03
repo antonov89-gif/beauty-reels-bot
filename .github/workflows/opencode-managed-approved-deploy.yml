@@ -46,7 +46,17 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SCOPE_TEST_RUN" =~ ^[0-9]{1,20}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SCOPE_TEST_RUN" | jq -e --arg sha "$GITHUB_SHA" ' .conclusion=="success" and .status=="completed" and .head_sha==$sha and .name=="opencode-skill-backup-scope" ' >/dev/null
+          scope_ref="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SCOPE_TEST_RUN" | jq -er 'select(.conclusion=="success" and .status=="completed" and .name=="opencode-skill-backup-scope")|.head_sha')"
+          [[ "$scope_ref" = f62a313e05f46be162b20415a4cb80b30c201013 ]]
+          for name in opencode-skill-backup-scope.py patch-opencode-skill-scope.py; do
+            tested="$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=$scope_ref" --jq .sha)"
+            test "$(git hash-object "scripts/$name")" = "$tested"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47114326192" | jq -e '.conclusion=="success" and .status=="completed" and .head_sha=="0c8ff60ff629244513a87682bafb623209669a41"' >/dev/null
+          for name in opencode-state-diff.py patch-opencode-state-diff.py; do
+            tested="$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=0c8ff60ff629244513a87682bafb623209669a41" --jq .sha)"
+            test "$(git hash-object "scripts/$name")" = "$tested"
+          done
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/47026420364" --jq '{conclusion,head_sha}' | jq -e '.conclusion=="success" and .head_sha=="7cf5a7eb82967161132499849e833f07965346a8"' >/dev/null
           for name in opencode-managed-transition.py opencode-admission-fence.py opencode-bootstrap-maintenance.py dispatch-managed-transition.sh verify-opencode-package.sh; do
             original="$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=7cf5a7eb82967161132499849e833f07965346a8" --jq .sha)"
@@ -67,6 +77,7 @@ jobs:
           bash scripts/codespace-control.sh ssh-ready
           gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
           gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$REPAIR_RUN/repair-result.json\"" | jq -e '.status=="passed" and .changed_parts==7 and .new_events==7 and .plan_sha256=="d0ab4bad90cb9663a8832e104a6aa50f0ccf65c833e303777a368321467c52b9"' >/dev/null
+          gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-archive-diagnostics/47114326192/report.json\"" | jq -e '.exit_code==0 and .host_unchanged==true and (.fixture_assertions|all(.[];.==true))' >/dev/null
           if [ "$OPERATION" = install ]; then
             [[ "$MIGRATION_RUN" =~ ^[0-9]{1,20}$ ]]
             gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$MIGRATION_RUN/result.json\"" | jq -e '.status=="passed" and .managed=="/home/codespace/.local/share/opencode-managed/opencode" and .sha256=="aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173" and .original_links==2' >/dev/null
@@ -81,6 +92,7 @@ jobs:
           set -euo pipefail
           cp scripts/dispatch-managed-transition.sh "$RUNNER_TEMP/dispatch-managed.sh"
           python3 scripts/patch-opencode-skill-scope.py "$RUNNER_TEMP/dispatch-managed.sh"
+          python3 scripts/stage-opencode-state-diff.py "$RUNNER_TEMP/dispatch-managed.sh"
           bash -n "$RUNNER_TEMP/dispatch-managed.sh"
           bash "$RUNNER_TEMP/dispatch-managed.sh"
       - name: Verify existing signed package before installation, without rebuilding
