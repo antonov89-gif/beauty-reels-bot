@@ -1,4 +1,6 @@
-import importlib.util,json,os,tempfile,unittest
+import importlib.util,json,os,tempfile,unittest,sqlite3
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('diff',Path(__file__).resolve().parents[1]/'scripts/opencode-state-diff.py')
 d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
@@ -28,4 +30,36 @@ class Tests(unittest.TestCase):
    with self.assertRaises(ValueError):d.private_save(root/'state-diff.json',{})
  def test_arrays_remain_order_sensitive(self):self.assertTrue(list(d.differences(['a','b'],['b','a'])))
  def test_missing_field(self):self.assertEqual(list(d.differences({'x':1},{}))[0][3],'missing-field')
+ def test_failed_endpoint_capture_survives_recovery(self):
+  with tempfile.TemporaryDirectory() as folder:
+   target=Path(folder)/'api.json'
+   def get(*args,**kwargs):raise TimeoutError('fixture deadline')
+   server=SimpleNamespace(get=get)
+   module=SimpleNamespace(project_state=lambda s,contexts:s.get('/mcp',{'directory':'/project'}))
+   with patch.object(d,'launch_state',lambda _:{}):
+    with self.assertRaises(TimeoutError):d.capture(module,server,[],target)
+   observed=json.loads(target.read_text())
+   self.assertEqual(observed['responses'][0]['endpoint'],'/mcp')
+   self.assertEqual(observed['responses'][0]['error_class'],'TimeoutError')
+   self.assertIs(server.get,get)
+ def test_database_row_identity_and_original_data_retained(self):
+  with tempfile.TemporaryDirectory() as folder:
+   files=[Path(folder)/x for x in ('before.db','after.db')]
+   for path,status in zip(files,('running','error')):
+    with sqlite3.connect(path) as db:
+     db.execute('create table part (id text, session_id text, data text)')
+     db.execute('insert into part values (?,?,?)',('part-one','session-one',json.dumps({'callID':'call-one','state':{'status':status}})))
+   changes=d.database_rows(*files,{'part':'id'})
+   self.assertEqual(changes[0]['session_id'],'session-one');self.assertEqual(changes[0]['tool_call_id'],'call-one')
+   self.assertEqual(json.loads(changes[0]['expected'])['state']['status'],'running')
+   self.assertEqual(json.loads(changes[0]['actual'])['state']['status'],'error')
+ def test_patcher_preserves_strict_gate_and_saves_before_recovery(self):
+  spec=importlib.util.spec_from_file_location('patcher',Path(__file__).resolve().parents[1]/'scripts/patch-opencode-state-diff.py')
+  p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+  with tempfile.TemporaryDirectory() as folder:
+   target=Path(folder)/'controller.py';target.write_text((Path(__file__).resolve().parents[1]/'scripts/opencode-managed-transition.py').read_text());p.patch(target);text=target.read_text()
+   self.assertIn("if actual!=projects or actual_database!=baseline['database'] or actual_files!=expected:",text)
+   self.assertLess(text.index('evidence=state_diff.record'),text.index("raise r.Gate('Managed copy does not preserve"))
+   self.assertLess(text.index("state_diff.private_save(folder/'state-diff-failure.json'"),text.index('            recover(folder)'))
+   with self.assertRaises(ValueError):p.patch(target)
 if __name__=='__main__':unittest.main()

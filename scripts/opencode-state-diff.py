@@ -1,5 +1,5 @@
 """Strict, private state diagnostics. No field is dropped or treated as equivalent."""
-import hashlib,json,os,stat,sqlite3
+import hashlib,json,os,stat,sqlite3,time
 from pathlib import Path
 
 ABSENT={"diagnostic_absent":True}
@@ -11,6 +11,47 @@ def context_ids(database,contexts):
             rows=db.execute('select id,project_id from session where directory=? and workspace_id IS ?',context).fetchall()
             key=json.dumps(context);projects[key]=sorted(set(row[1] for row in rows));sessions[key]=sorted(row[0] for row in rows)
     return projects,sessions
+
+def launch_state(server):
+    root=Path('/proc')/str(server.pid)
+    return {'pid':server.pid,'start_time':server.start_time,'executable':str(server.executable),
+            'cwd':str(server.cwd),'argv':server.argv,'env':server.env,
+            'limits':(root/'limits').read_text(),'status':(root/'status').read_text(),
+            'timestamp_ns':time.time_ns()}
+
+def capture(module,server,contexts,path):
+    """Retain full raw API responses, including a partial capture on GET failure."""
+    responses=[];get=server.get;launch=launch_state(server)
+    def traced(endpoint,query=None,*args,**kwargs):
+        started=time.monotonic()
+        try:
+            status,value=get(endpoint,query,*args,**kwargs)
+            responses.append({'endpoint':endpoint,'query':query,'status':status,'value':value,'seconds':time.monotonic()-started})
+            return status,value
+        except Exception as error:
+            responses.append({'endpoint':endpoint,'query':query,'error_class':type(error).__name__,'error':str(error),'seconds':time.monotonic()-started})
+            raise
+    server.get=traced
+    try:return module.project_state(server,contexts)
+    finally:
+        server.get=get
+        private_save(path,{'responses':responses,'launch':launch})
+
+def database_rows(expected_file,actual_file,table_keys):
+    """Field diagnostics from two online backup images; no SQL writes."""
+    out=[]
+    with sqlite3.connect(Path(expected_file).as_uri()+'?mode=ro',uri=True) as before,sqlite3.connect(Path(actual_file).as_uri()+'?mode=ro',uri=True) as after:
+        before.row_factory=after.row_factory=sqlite3.Row
+        for table,order in table_keys.items():
+            keys=[x.strip() for x in order.split(',')]
+            def rows(db):return {json.dumps([row[k] for k in keys]):dict(row) for row in db.execute('SELECT * FROM "'+table+'"')}
+            a,b=rows(before),rows(after)
+            for key in sorted(a.keys()|b.keys()):
+                for field,want,got,kind in differences(a.get(key,ABSENT),b.get(key,ABSENT)):
+                    row=b.get(key,a.get(key,{}));data=json.loads(row.get('data','{}')) if isinstance(row.get('data'),str) else {}
+                    out.append({'endpoint':'sqlite-readonly:'+table,'project_id':row.get('project_id'),'session_id':row.get('session_id',row.get('id') if table=='session' else None),
+                                'tool_call_id':data.get('callID'),'row_key':key,'field':field,'expected':want,'actual':got,'classification':'durable-'+kind})
+    return out
 
 def differences(expected,actual,path=""):
     if type(expected) is not type(actual):

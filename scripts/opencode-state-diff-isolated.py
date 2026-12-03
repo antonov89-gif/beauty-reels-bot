@@ -117,6 +117,31 @@ def host(run):
  print(json.dumps({'status':'isolated-complete' if cp.returncode==0 else 'isolated-blocked','exit_code':cp.returncode,'host_unchanged':unchanged,'report_sha256':r.digest(report/'report.json')}))
  if not unchanged:raise RuntimeError('Host changed during read-only diagnosis; do not retry production')
 
+def compare_host(run,prior):
+ if not run.isdigit() or not prior.isdigit():raise ValueError('Invalid diagnostic ID')
+ os.umask(0o077);live=r.Server.discover();live.health();contexts=r.inventory(live)
+ scratch=Path('/var/tmp')/('opencode-state-diff-'+prior)
+ previous=json.loads((scratch/'private-result.json').read_text())
+ folder=Path(live.env['HOME'])/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
+ before=t.a.database_snapshot(live.database(),None)
+ projects,skills=d.capture(m,live,contexts,folder/'host-api.json');pids,sids=ids(live.database(),contexts)
+ full={};summary={}
+ for mode in ('original','managed'):
+  value=previous['samples'][mode][-1]['projects'];changes=d.project_diff(projects,value,pids,sids)
+  full[mode]=changes;summary[mode]={'count':len(changes),'first':changes[:60]}
+ d.private_save(folder/'host-comparison.json',full)
+ log=Path(live.env['HOME'])/'.local/state/opencode-rollout/47105817490/server.log'
+ loglines=log.read_text(errors='replace').splitlines()
+ selected=[line for line in loglines if any(x in line.lower() for x in ('error','failed','mcp','provider','config'))]
+ d.private_save(folder/'previous-candidate-log.json',{'lines':selected})
+ after=r.Server.discover();unchanged=(after.pid,after.start_time)==(live.pid,live.start_time) and t.a.database_snapshot(after.database(),None)==before
+ out={'host_unchanged':unchanged,'comparisons':summary,'previous_log_lines':selected[-50:],
+      'comparison_sha256':r.digest(folder/'host-comparison.json'),'api_sha256':r.digest(folder/'host-api.json')}
+ d.private_save(folder/'report.json',out)
+ print(json.dumps({'status':'read-only-host-compared','host_unchanged':unchanged,'differences':{k:v['count'] for k,v in summary.items()},'report_sha256':r.digest(folder/'report.json')}))
+ if not unchanged:raise RuntimeError('Working state changed during read-only comparison')
+
 if __name__=='__main__':
  if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
+ elif sys.argv[1]=='compare-host':compare_host(sys.argv[2],sys.argv[3])
  else:host(sys.argv[1])
