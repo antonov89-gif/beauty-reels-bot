@@ -1,0 +1,16 @@
+name: opencode-archive-namespace-tests
+on:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-archive-namespace-tests.yml]
+permissions:
+  contents: read
+jobs:
+  namespaces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: sudo python3 -B -m unittest discover -s tools/diagnostic-archive/tests -p test_namespace_evidence.py -v
