@@ -60,6 +60,31 @@ def main(stock,candidate):
       if n<9:v['directory']=str(gone)
       db.execute('insert into session ('+','.join(cols)+') values ('+','.join('?' for c in cols)+')',tuple(v[c] for c in cols))
     gone.rmdir();before=t.a.database_snapshot(database,None)
+    # Real production gate: API may be idle while durable tools remain unfinished.
+    # Do not erase or relabel such work to make a deployment pass.
+    with sqlite3.connect(database) as db:
+     now=int(time.time()*1000)
+     db.execute('insert into message (id,session_id,time_created,time_updated,data) values (?,?,?,?,?)',
+                ('msg_unfinished_gate',seed['id'],now,now,json.dumps({'role':'assistant'})))
+     for n in range(7):
+      db.execute('insert into part (id,message_id,session_id,time_created,time_updated,data) values (?,?,?,?,?,?)',
+                 (f'prt_unfinished_{n}','msg_unfinished_gate',seed['id'],now,now,
+                  json.dumps({'type':'tool','tool':'bash','state':{'status':'pending' if n==6 else 'running'}})))
+    unfinished=t.a.database_snapshot(database,None);live=t.r.Server.discover()
+    out=base/'unfinished-gate';out.mkdir(mode=0o700)
+    try:t.transition(out,testing=True);raise AssertionError('Unfinished tools must block migration')
+    except t.r.Gate as e:assert 'Unfinished work: 7 tools, 0 inputs' in str(e),str(e)
+    current=t.r.Server.discover()
+    assert (current.pid,current.start_time)==(live.pid,live.start_time)
+    assert not managed.exists() and not (out/'journal.json').exists()
+    assert t.r.digest(guardian)==t.GUARDIAN_SHA and t.source_identity(source)==original
+    assert t.a.database_snapshot(database,None)==unfinished
+    print('PASS seven unfinished tools block before journal, backup, copy or shutdown; database unchanged',flush=True)
+    # Remove only the artificial records inside this disposable CI fixture.
+    with sqlite3.connect(database) as db:
+     db.execute("delete from part where message_id='msg_unfinished_gate'")
+     db.execute("delete from message where id='msg_unfinished_gate'")
+    assert t.a.database_snapshot(database,None)==before
     for fail in ('after-guardian','after-stop','after-start'):
      out=base/fail;out.mkdir(mode=0o700)
      try:t.transition(out,testing=True,fail=fail);raise AssertionError('Expected injected failure')
