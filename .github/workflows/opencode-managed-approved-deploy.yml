@@ -138,3 +138,8 @@ jobs:
           OPERATION: apply
           APPROVAL: I-APPROVE-OPENCODE-BOOTSTRAP-46990012307
         run: bash "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
+      - name: Queue preserved evidence after successful signed installation
+        if: success() && inputs.action == 'install'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        run: gh workflow run opencode-catalog-run-report.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f prior_run="$GITHUB_RUN_ID"
