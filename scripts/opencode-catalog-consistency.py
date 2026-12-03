@@ -45,7 +45,11 @@ class Lease:
    (self.lock/'heartbeat').touch(mode=0o600,exist_ok=False)
    d.private_save(self.lock/'meta.json',{'token':self.token,'pid':os.getpid(),'hostname':socket.gethostname(),'createdAt':datetime.now(timezone.utc).isoformat()})
    self.thread=threading.Thread(target=self._heartbeat,daemon=True);self.thread.start()
-   info=regular(self.cache);data=self.cache.read_bytes();json.loads(data)
+   info=regular(self.cache);data=self.cache.read_bytes()
+   def invalid_constant(_):raise CatalogError('Catalog contains a non-JSON numeric constant')
+   try:parsed=json.loads(data.decode('utf-8'),parse_constant=invalid_constant)
+   except (UnicodeError,json.JSONDecodeError) as error:raise CatalogError('Catalog is not strict UTF-8 JSON') from error
+   if not isinstance(parsed,dict):raise CatalogError('Catalog is not a provider record; compiled fallback is not a captured snapshot')
    if self.cache.stat().st_ino!=info.st_ino:raise CatalogError('Catalog changed while acquiring native lease')
    self.sha=hashlib.sha256(data).hexdigest();self.snapshot=self.folder/'catalog-snapshot.json'
    fd=os.open(self.snapshot,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
