@@ -22,8 +22,13 @@ def collect(folder):
  for mode,executable in [('original',original),('managed',target)]:
   # A new SQLite online backup image for each process, only in COW home.
   database=server.database()
-  shutil.copyfile(folder/'seed.db',database)
+  database.unlink()
   for suffix in ('-wal','-shm'):Path(str(database)+suffix).unlink(missing_ok=True)
+  shutil.copyfile(folder/'seed.db',database)
+  # Materialize fresh COW sidecars with a writable connection before a read-only
+  # audit. Never use lower-layer live WAL/shm in a private snapshot.
+  with sqlite3.connect(database) as db:
+   db.execute('PRAGMA journal_mode=DELETE');db.execute('PRAGMA journal_mode=WAL')
   result['database'][mode+'-before']=t.a.database_snapshot(database,None)
   argv=server.argv if mode=='original' else [str(target),*server.argv[1:]]
   log=(folder/(mode+'.log')).open('ab')
