@@ -1,106 +1,86 @@
 #!/usr/bin/env python3
-"""Read-only work/lifecycle metadata; private report, never prompts or tool arguments."""
-import hashlib, importlib.util, json, os, re, sqlite3, stat, sys, time
+"""Bounded read-only seven-call forensics, with verified online backup. No execution."""
+import hashlib,importlib.util,json,os,re,shlex,shutil,sqlite3,stat,sys,time
 from pathlib import Path
-
-def module(name):
-    spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'))
-    value=importlib.util.module_from_spec(spec);sys.modules[name]=value;spec.loader.exec_module(value);return value
-
-r=module('opencode-codespace-rollout')
-
-def meta(path):
-    s=path.lstat()
-    value={'path':str(path),'uid':s.st_uid,'mode':oct(stat.S_IMODE(s.st_mode)),
-           'device':s.st_dev,'inode':s.st_ino,'nlink':s.st_nlink,'size':s.st_size}
-    if stat.S_ISREG(s.st_mode):value['sha256']=r.digest(path)
-    return value
-
-def collect():
-    server=r.Server.discover();server.health();contexts=r.inventory(server)
-    result={'captured_at':time.time(),'server':meta(server.executable),'server_pid':server.pid,
-            'server_start':server.start_time,'contexts':[]}
-    for context in contexts:
-        code,states=server.get('/session/status',r.query_for(context))
-        result['contexts'].append({'directory':context[0],'status_http':code,'states':states})
-    with sqlite3.connect(server.database().as_uri()+'?mode=ro',uri=True) as db:
-        db.row_factory=sqlite3.Row
-        db.execute('BEGIN')
-        result['sqlite_quick_check']=[row[0] for row in db.execute('PRAGMA quick_check')]
-        result['sessions']=db.execute('SELECT count(*) FROM session').fetchone()[0]
-        result['queued_inputs']=db.execute('SELECT count(*) FROM session_input WHERE promoted_seq IS NULL').fetchone()[0]
-        # Deliberately omit tool input/output, session titles, prompts, messages and auth.
-        result['unfinished_tools']=[dict(row) for row in db.execute('''
-          SELECT p.id,p.session_id,p.message_id,p.time_created,p.time_updated,
-                 json_extract(p.data,'$.tool') AS tool,
-                 json_extract(p.data,'$.state.status') AS status,
-                 json_extract(p.data,'$.state.time.start') AS tool_started,
-                 s.directory,s.time_updated AS session_updated,
-                 json_extract(m.data,'$.time.completed') AS message_completed,
-                 json_extract(m.data,'$.finish') AS message_finish,
-                 json_extract(m.data,'$.error.name') AS message_error_class
-          FROM part p JOIN session s ON s.id=p.session_id
-          LEFT JOIN message m ON m.id=p.message_id
-          WHERE json_extract(p.data,'$.type')='tool'
-            AND json_extract(p.data,'$.state.status') IN ('pending','running')
-          ORDER BY p.time_created,p.id''')]
-    result['processes']=[]
-    for p in Path('/proc').glob('[0-9]*'):
-        try:
-            if p.stat().st_uid!=os.getuid():continue
-            argv=[os.fsdecode(a) for a in (p/'cmdline').read_bytes().split(b'\0') if a]
-            exe=os.readlink(p/'exe')
-            if not argv:continue
-            result['processes'].append({'pid':int(p.name),'executable':exe,
-                  'cwd':os.readlink(p/'cwd'),'start':r.pid_start(int(p.name)),
-                  'gateway':any(Path(a).name=='opencode-browser-gateway.js' for a in argv),
-                  'opencode_server':any(a in ('serve','web') for a in argv) and 'opencode' in Path(exe).name})
-        except (FileNotFoundError,ProcessLookupError):continue
-        except PermissionError:result.setdefault('unreadable_processes',[]).append(int(p.name))
-    home=Path(server.env['HOME']);state=home/'.local/state'
-    locks=[state/'opencode-guardian.lock',state/'opencode-startup/startup.lock',
-           state/'opencode-rollout/controller.lock',home/'.local/share/opencode-managed/.opencode.maintenance.lock']
-    locks.extend(state.glob('**/engine.lock'));locks.extend(state.glob('**/maintenance.lock'))
-    raw_locks=Path('/proc/locks').read_text().splitlines()
-    result['locks']=[]
-    for path in sorted(set(locks)):
-        if not path.exists():continue
-        entry=meta(path);info=path.stat();identity=f'{os.major(info.st_dev):02x}:{os.minor(info.st_dev):02x}:{info.st_ino}'
-        entry['kernel_locks']=[line for line in raw_locks if identity in line.split()]
-        result['locks'].append(entry)
-    root=state/'opencode-rollout';result['transactions']=[]
-    for directory in sorted(root.glob('[0-9]*')):
-        entry={'run':directory.name,'files':sorted(p.name for p in directory.iterdir())}
-        for name in ('journal','result','recovery'):
-            p=directory/(name+'.json')
-            if not p.exists():continue
-            obj=json.loads(p.read_text())
-            if name=='journal':
-                entry[name]={k:obj[k] for k in ('committed','original','intended','candidate_pid','candidate_start','guardian_before','guardian_after') if k in obj}
-                prior=obj.get('server',{})
-                entry[name]['original_pid']=prior.get('pid')
-                entry[name]['original_start']=prior.get('start_time')
-            else:entry[name]=obj
-        result['transactions'].append(entry)
-    result['gateway_files']=[]
-    for directory in home.glob('.local/share/opencode-browser-gateway.*'):
-        for tail in ('scripts/start-browser-gateway.py','scripts/opencode-browser-gateway.js','scripts/gateway.env','scripts/gateway.log'):
-            p=directory/tail
-            if p.is_file():result['gateway_files'].append(meta(p))
-    for p in (home/'.config/opencode-browser-gateway.env',home/'.config/opencode-browser-gateway/public_until'):
-        if p.is_file():result['gateway_files'].append(meta(p))
-    result['managed_exists']=(home/'.local/share/opencode-managed/opencode').exists()
-    result['shared_snapshots']=len(list(Path('/workspaces/.arena-shared-memory/snapshots').iterdir()))
-    return result
-
-if __name__=='__main__':
-    os.umask(0o077)
-    run=sys.argv[1]
-    if not re.fullmatch('[0-9]{1,20}',run):raise SystemExit('Invalid diagnostic ID')
-    out=collect();root=Path.home()/'.local/state/opencode-archive-diagnostics'/run;root.mkdir(mode=0o700)
-    payload=json.dumps(out,sort_keys=True).encode()
-    with (root/'report.json').open('xb') as f:f.write(payload);f.flush();os.fsync(f.fileno())
-    print(json.dumps({'status':'read-only-metadata-collected','sessions':out['sessions'],
-          'unfinished_tools':len(out['unfinished_tools']),'queued_inputs':out['queued_inputs'],
-          'managed_exists':out['managed_exists'],'snapshots':out['shared_snapshots'],
-          'sha256':hashlib.sha256(payload).hexdigest()}))
+IDS=['prt_229be7b0c0017KnEVnfyW1C9Fk','prt_22ecc889a001wm7lfq5D3xFrjI','prt_22f24cecf001g4bzvBFGkLfwXe','prt_22fe0924d001ZbEcRSX6KGJBc6','prt_2321519900017MQtHzqsODVoAb','prt_23426da06001KgUv5BZq3WwIcf','prt_236aa96b3001ycI67TJ6iTmSXo']
+def mod(name):
+ s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));m=importlib.util.module_from_spec(s);sys.modules[name]=m;s.loader.exec_module(m);return m
+r=mod('opencode-codespace-rollout');a=mod('opencode-state-audit')
+def save(p,v):
+ with p.open('x') as f:json.dump(v,f);f.flush();os.fsync(f.fileno())
+def digest(p):
+ with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def bounded(v,n=12000):
+ s=json.dumps(v,ensure_ascii=False);return v if len(s)<=n else {'truncated':True,'bytes':len(s),'sha256':hashlib.sha256(s.encode()).hexdigest(),'preview':s[:n]}
+def main(run):
+ os.umask(0o077)
+ if not re.fullmatch('[0-9]{1,20}',run):raise ValueError('Invalid run ID')
+ server=r.Server.discover();server.health();contexts=r.inventory(server)
+ home=Path(server.env['HOME']);root=home/'.local/state/opencode-archive-diagnostics'/run;root.mkdir(mode=0o700)
+ backup=root/'backup';backup.mkdir(mode=0o700)
+ paths=[home/'.config/opencode',home/'.config/opencode-server.env',server.base('DATA')/'auth.json',Path('/workspaces/.arena-shared-memory')]
+ paths += [p for d,_ in contexts if Path(d).is_dir() for p in (Path(d)/'state',Path(d)/'memory',Path(d)/'AGENTS.md',Path(d)/'.opencode') if p.exists()]
+ paths += [p for p in (server.base('DATA')/'patches',server.base('STATE')/'patches',home/'youtube-factory/patches') if p.exists()]
+ paths=sorted(set(p for p in paths if p.exists()))
+ state=r.files_state(a,{'related-state':paths})
+ def size(p,n):return p.stat().st_size if 'sha256' in n else sum(size(p/k,v) for k,v in n.get('files',{}).items())
+ estimate=sum(size(Path(p),n) for p,n in state['related-state'].items())
+ if shutil.disk_usage(root).free<estimate*2+server.database().stat().st_size*3:raise ValueError('Backup space insufficient; no pruning')
+ dbbefore=a.database_snapshot(server.database(),backup/'opencode.db')
+ r.backup_files(backup,state)
+ manifest={'database':dbbefore,'files':state,'checksums':{n:digest(backup/n) for n in ('opencode.db','private-files.tar','private-files-index.json')}}
+ save(backup/'manifest.json',manifest)
+ out={'captured_at':time.time(),'backup':{'directory':str(backup),'manifest_sha256':digest(backup/'manifest.json'),**manifest['checksums']},'calls':[],'contexts':[]}
+ for c in contexts:
+  code,states=server.get('/session/status',r.query_for(c));out['contexts'].append({'context':c,'http':code,'states':states})
+ ticks=os.sysconf('SC_CLK_TCK');boot=int(next(l.split()[1] for l in Path('/proc/stat').read_text().splitlines() if l.startswith('btime ')))
+ out['server']={'pid':server.pid,'start_ticks':server.start_time,'start_wall':boot+int(server.start_time)/ticks,'executable':str(server.executable),'sha256':digest(server.executable)}
+ with sqlite3.connect((backup/'opencode.db').as_uri()+'?mode=ro',uri=True) as db:
+  db.row_factory=sqlite3.Row
+  out['sessions']=db.execute('select count(*) from session').fetchone()[0]
+  out['all_unfinished_ids']=[v[0] for v in db.execute("select id from part where json_extract(data,'$.type')='tool' and json_extract(data,'$.state.status') in ('pending','running') order by id")]
+  out['queued_inputs']=db.execute('select count(*) from session_input where promoted_seq is null').fetchone()[0]
+  for ident in IDS:
+   row=dict(db.execute('select * from part where id=?',(ident,)).fetchone());data=json.loads(row['data'])
+   msg=dict(db.execute('select * from message where id=?',(row['message_id'],)).fetchone());msg['data']=json.loads(msg['data'])
+   sess=dict(db.execute('select * from session where id=?',(row['session_id'],)).fetchone())
+   prev=db.execute("select * from message where session_id=? and time_created<=? and json_extract(data,'$.role')='user' order by time_created desc,id desc limit 1",(row['session_id'],msg['time_created'])).fetchone()
+   task=[]
+   if prev:
+    for p in db.execute('select data from part where message_id=? order by id',(prev['id'],)):
+     v=json.loads(p[0]);task.append(bounded(v,6000))
+   peers=[bounded(json.loads(p[0]),6000) for p in db.execute('select data from part where message_id=? and id!=? order by id',(row['message_id'],ident))]
+   later=[dict(x) for x in db.execute("select id,time_created,json_extract(data,'$.role') role,json_extract(data,'$.time.completed') completed,json_extract(data,'$.finish') finish,json_extract(data,'$.error.name') error_class from message where session_id=? and time_created>? order by time_created limit 20",(row['session_id'],msg['time_created']))]
+   literals=[]
+   inp=data.get('state',{}).get('input',{})
+   def strings(v):
+    if isinstance(v,str):yield v
+    elif isinstance(v,dict):
+     for x in v.values():yield from strings(x)
+    elif isinstance(v,list):
+     for x in v:yield from strings(x)
+   for val in strings(inp):
+    for match in re.findall(r'(?:/home/|/workspaces/|/tmp/)[^\s\x00"\'<>;|()]+',val):
+     if '$' not in match and '`' not in match:literals.append(match.rstrip(',.:'))
+   artifacts=[]
+   for name in sorted(set(literals))[:80]:
+    p=Path(name);item={'path':name,'exists':p.exists(),'symlink':p.is_symlink()}
+    if p.exists():
+     s=p.stat();item.update(size=s.st_size,mtime_ns=s.st_mtime_ns,mode=oct(stat.S_IMODE(s.st_mode)),directory=p.is_dir())
+     if p.is_file() and s.st_size<32*1024*1024:item['sha256']=digest(p)
+    artifacts.append(item)
+   out['calls'].append({'row':{k:v for k,v in row.items() if k!='data'},'data':bounded(data,22000),'session':sess,'parent_message':msg,'task':task,'peer_parts':peers,'later_messages':later,'literal_artifacts':artifacts})
+ out['processes']=[];out['unreadable_processes']=[]
+ for p in Path('/proc').glob('[0-9]*'):
+  try:
+   if p.stat().st_uid!=os.getuid():continue
+   argv=[os.fsdecode(x) for x in (p/'cmdline').read_bytes().split(b'\0') if x]
+   st=(p/'stat').read_text().rsplit(')',1)[1].split();cwd=os.readlink(p/'cwd');exe=os.readlink(p/'exe')
+   out['processes'].append({'pid':int(p.name),'ppid':int(st[1]),'start_ticks':int(st[19]),'start_wall':boot+int(st[19])/ticks,'cwd':cwd,'executable':exe,'argv':argv})
+  except (FileNotFoundError,ProcessLookupError):continue
+  except PermissionError:out['unreadable_processes'].append(int(p.name))
+ out['unchanged_during_collection']={'database':a.database_snapshot(server.database(),None)==dbbefore,'related_state':r.files_state(a,{'related-state':paths})==state}
+ out['shared_snapshots']=len(list(Path('/workspaces/.arena-shared-memory/snapshots').iterdir()))
+ save(root/'report.json',out)
+ print(json.dumps({'status':'private-forensics-collected','calls':len(out['calls']),'sessions':out['sessions'],'snapshots':out['shared_snapshots'],'consistent':out['unchanged_during_collection'],'backup_manifest_sha256':out['backup']['manifest_sha256'],'report_sha256':digest(root/'report.json')}))
+if __name__=='__main__':main(sys.argv[1])
