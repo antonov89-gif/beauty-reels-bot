@@ -41,6 +41,10 @@ def main():
     # leave a launch race at stop/switch, and a controller-only lock would die
     # before this independent keeper has completed rollback.
     journal = json.loads((folder / "journal.json").read_text())
+    managed = Path(journal["server"]["env"]["HOME"]) / ".local/share/opencode-managed/opencode"
+    if (journal["original"] != journal["intended"]
+            and Path(journal["server"]["executable"]) != managed):
+        raise RuntimeError("Binary replacement is restricted to the approved managed path")
     state = Path(journal["server"]["env"]["HOME"]) / ".local/state"
     state_info = state.lstat()
     if (not stat.S_ISDIR(state_info.st_mode) or state.is_symlink()
