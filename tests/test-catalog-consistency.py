@@ -1,4 +1,5 @@
 import importlib.util,json,os,tempfile,time,unittest
+from types import SimpleNamespace
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def load(name):
@@ -6,6 +7,11 @@ def load(name):
  s=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
 c=load('opencode-catalog-consistency')
 class Tests(unittest.TestCase):
+ def test_cold_database_or_config_outside_cow_rejected_before_launch(self):
+  server=SimpleNamespace(env={'HOME':'/home/codespace'},cwd=Path('/home/codespace/project'),database=lambda:Path('/var/tmp/real.db'),base=lambda _:Path('/home/codespace/.cache'))
+  with self.assertRaises(c.CatalogError):c.preflight_scope(server,[])
+  server.database=lambda:Path('/home/codespace/.local/share/opencode/opencode.db');server.env['OPENCODE_CONFIG_DIR']='/var/tmp/real-config'
+  with self.assertRaises(c.CatalogError):c.preflight_scope(server,[])
  def setup_fixture(self,root):
   env={'HOME':str(root),'OPENCODE_MODELS_URL':'http://127.0.0.1:1234'};_,cache,_=c.paths(env)
   cache.parent.mkdir(parents=True);cache.write_text('{"fixture":{"models":{}}}');return env,cache

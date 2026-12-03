@@ -86,8 +86,22 @@ class Lease:
 
 def provider_state(projects):return {k:v['/provider'] for k,v in projects.items()}
 
+def preflight_scope(server,contexts):
+ # The existing COW harness covers these persistent roots and private /tmp.
+ # Resolve before launch: a custom DB/config symlink must never escape COW.
+ roots=(Path('/home/codespace'),Path('/workspaces'))
+ paths=[Path(server.env['HOME']),Path(server.cwd),server.database()]
+ paths.extend(server.base(key) for key in ('CONFIG','DATA','STATE','CACHE'))
+ paths.extend(Path(server.env[key]) for key in ('OPENCODE_CONFIG_DIR','OPENCODE_CONFIG') if server.env.get(key))
+ paths.extend(Path(directory) for directory,_ in contexts if Path(directory).is_dir())
+ for path in paths:
+  resolved=path.resolve()
+  if not any(resolved==root or resolved.is_relative_to(root) for root in roots):
+   raise CatalogError('Mutable preflight path outside audited COW roots; no transition')
+
 def preflight(lease,m,server,contexts,folder):
  """Cold original in the existing audited COW namespace; no host listener change."""
+ preflight_scope(server,contexts)
  lease.check();warm,_=m.project_state(server,contexts);scratch=Path(tempfile.mkdtemp(prefix='catalog-preflight-',dir='/var/tmp'))
  for path in Path(__file__).parent.glob('*.py'):shutil.copyfile(path,scratch/path.name)
  d.private_save(scratch/'input.json',{'server':m.record_server(server),'contexts':contexts,'uid':os.getuid(),'gid':os.getgid(),'groups':os.getgroups()})

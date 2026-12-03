@@ -37,6 +37,7 @@ jobs:
           cp scripts/opencode-managed-transition.py "$RUNNER_TEMP/controller-patched.py"
           cp "$RUNNER_TEMP/controller-before.py" scripts/opencode-managed-transition.py
           python3 tests/test-catalog-consistency.py
+          python3 tests/test-catalog-staging.py
           cp "$RUNNER_TEMP/controller-patched.py" scripts/opencode-managed-transition.py
       - name: Get verified original ELF fixture; no rebuild
         run: |

@@ -5,7 +5,7 @@ def load(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
 ns=load('opencode-state-diff-isolated');c=load('opencode-catalog-consistency')
 def cold(folder):
- cfg=json.loads((folder/'input.json').read_text());server=ns.m.stored_server(cfg['server']);database=server.database();database.unlink()
+ cfg=json.loads((folder/'input.json').read_text());server=ns.m.stored_server(cfg['server']);c.preflight_scope(server,cfg['contexts']);database=server.database();database.unlink()
  for suffix in ('-wal','-shm'):Path(str(database)+suffix).unlink(missing_ok=True)
  shutil.copyfile(folder/'seed.db',database)
  with sqlite3.connect(database) as db:db.execute('PRAGMA journal_mode=DELETE');db.execute('PRAGMA journal_mode=WAL')
