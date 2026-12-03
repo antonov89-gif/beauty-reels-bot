@@ -21,7 +21,9 @@ def physical_roots(items):
    if stat.S_ISREG(info.st_mode):return
    if not stat.S_ISDIR(info.st_mode) or resolved in ancestors:raise ValueError('Special file or recursive Skill symlink')
    for child in p.iterdir():visit(child,ancestors|{resolved})
-  visit(root,set());roots.add(root)
+  # Retain the absolute lexical root so the existing backup manifest also
+  # fingerprints a safe directory alias, rather than silently losing that link.
+  visit(root,set());roots.add(path.parent)
  return roots
 def check_boundaries(paths,controller):
  controller=Path(controller).resolve(strict=True)

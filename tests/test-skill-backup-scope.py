@@ -20,6 +20,9 @@ class SkillScope(unittest.TestCase):
    with self.subTest(path=v),self.assertRaises((ValueError,OSError)):scope.physical_roots([self.item(v)])
  def test_internal_alias_preserves_source(self):
   (self.skill/'alias.md').symlink_to(self.file);self.assertEqual(scope.physical_roots([self.item(self.file)]),{self.skill})
+ def test_safe_directory_alias_remains_in_manifest_scope(self):
+  alias=self.root/'alias-root';alias.symlink_to(self.skill,target_is_directory=True)
+  self.assertEqual(scope.physical_roots([self.item(alias/'SKILL.md')]),{alias})
  def test_escaping_file_and_tree_links_refused(self):
   other=self.root/'outside';other.write_text('not inside skill');link=self.skill/'external';link.symlink_to(other)
   with self.assertRaises(ValueError):scope.physical_roots([self.item(link)])
