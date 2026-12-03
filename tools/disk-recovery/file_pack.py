@@ -50,7 +50,10 @@ def recover(journal):
   verify(archive,source.name,({'':r},[]));d['state']='archived'
  old=d['parent'];s=parent.lstat()
  if (s.st_dev,s.st_ino)!=tuple(old['identity']):raise Blocked('recovery parent conflict')
- os.chown(parent,old['uid'],old['gid']);os.chmod(parent,old['mode']);save(journal,d)
+ os.chown(parent,old['uid'],old['gid']);os.chmod(parent,old['mode'])
+ after=parent.stat()
+ if (after.st_uid,after.st_gid,stat.S_IMODE(after.st_mode))!=(old['uid'],old['gid'],old['mode']) or os.listxattr(parent,follow_symlinks=False):raise Blocked('parent metadata restore mismatch')
+ save(journal,d)
 def pack(source,folder,hook=lambda _:None):
  if os.geteuid()!=0:raise Blocked('root required')
  def lease_break(*_):raise Blocked('kernel lease break; source retained')
@@ -58,7 +61,7 @@ def pack(source,folder,hook=lambda _:None):
  source=Path(source);folder=Path(folder);parent=source.parent
  if source.resolve()!=source or parent.is_symlink():raise Blocked('ambiguous source')
  folder.mkdir(mode=0o700);journal=folder/'journal.json';s=source.lstat();ps=parent.lstat();r=record(source)
- if os.listxattr(parent,follow_symlinks=False) or ps.st_mode&0o7000:raise Blocked('parent metadata requires whole-tree procedure')
+ if os.listxattr(parent,follow_symlinks=False) or ps.st_mode&stat.S_ISUID:raise Blocked('parent metadata requires whole-tree procedure: mode='+oct(stat.S_IMODE(ps.st_mode))+' attrs='+str(os.listxattr(parent,follow_symlinks=False)))
  d={'kind':'single-file-diagnostic-archive','schema':1,'state':'prepared','source':str(source),'identity':[s.st_dev,s.st_ino],'record':r,'parent':{'identity':[ps.st_dev,ps.st_ino],'uid':ps.st_uid,'gid':ps.st_gid,'mode':stat.S_IMODE(ps.st_mode)}}
  save(journal,d);hook('prepared');fd=None
  try:

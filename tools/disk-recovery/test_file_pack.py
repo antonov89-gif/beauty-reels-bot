@@ -20,15 +20,15 @@ class Tests(unittest.TestCase):
   finally:proc.communicate(input='')
   self.assertEqual(p.record(self.file),self.original)
  def test_uid_writer_denied_by_persistent_fence(self):
-  self.root.chmod(0o755);os.chown(self.src,1001,1001);os.chown(self.file,1001,1001)
+  self.root.chmod(0o755);os.chown(self.src,1001,1001);self.src.chmod(0o2700);os.chown(self.file,1001,1001)
   before=p.record(self.file)
-  command=[sys.executable,'-c','import sys;open(sys.argv[1],"r+b").close()',str(self.file)]
+  command=['/bin/sh','-c','exec 3<> "$1"','fixture',str(self.file)]
   self.assertEqual(subprocess.run(command,user=1001,group=1001,capture_output=True).returncode,0)
   def hook(state):
    if state=='fenced':self.assertNotEqual(subprocess.run(command,user=1001,group=1001,capture_output=True).returncode,0)
   p.pack(self.file,self.root/'archive',hook)
   p.verify(self.root/'archive/archive.tar.gz','artifact',({'':before},[]))
-  self.assertEqual(self.src.stat().st_uid,1001)
+  self.assertEqual(self.src.stat().st_uid,1001);self.assertEqual(self.src.stat().st_mode&0o7777,0o2700)
  def test_supervisor(self):
   result=p.supervise(self.file,self.root/'archive');self.assertEqual(result['state'],'archived')
  def test_crash_recovery(self):

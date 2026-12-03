@@ -25,11 +25,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47209068391" | jq -e '.conclusion=="success" and .head_sha=="e8a67ac0bfc56f2268fc88e62402a419f4cd74a2"' >/dev/null
-          for name in file_pack.py test_file_pack.py; do
-            expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/tools/disk-recovery/$name?ref=e8a67ac0bfc56f2268fc88e62402a419f4cd74a2" --jq .sha)"
-            test "$(git hash-object "tools/disk-recovery/$name")" = "$expected"
+          # The separate isolated-test workflow runs exactly once for this source SHA.
+          for attempt in $(seq 1 24); do
+            evidence="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/opencode-file-pack-tests.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=5")"
+            status="$(jq -r --arg sha "$GITHUB_SHA" '.workflow_runs[]|select(.head_sha==$sha)|.status' <<< "$evidence")"
+            if [ "$status" = completed ]; then
+              jq -e --arg sha "$GITHUB_SHA" '[.workflow_runs[]|select(.head_sha==$sha)]|length==1 and .[0].conclusion=="success"' <<< "$evidence" >/dev/null
+              break
+            fi
+            sleep 5
           done
+          test "$status" = completed
           (cd tools/diagnostic-archive; sha256sum -c SHA256SUMS)
   audit:
     needs: tests
