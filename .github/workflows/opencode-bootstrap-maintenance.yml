@@ -1,14 +1,20 @@
 name: opencode-bootstrap-maintenance
 on:
-  push:
-    branches: [chatgpt/opencode-stability-engine-review]
-    paths: [.github/workflows/opencode-bootstrap-maintenance.yml]
   workflow_dispatch:
     inputs:
       action:
         type: choice
         default: test
-        options: [test, check]
+        options: [test, check, apply, rollback]
+      approval:
+        type: string
+        default: ""
+      review_commit:
+        type: string
+        default: ""
+      backup_run_id:
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -16,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: github.event_name == 'push' || inputs.action == 'test'
+    if: inputs.action == 'test'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -67,3 +73,59 @@ jobs:
           test "$state" = Available
           tar -C scripts -cf - opencode-bootstrap-maintenance.py opencode-admission-fence.py opencode-codespace-rollout.py opencode-binary-maintenance.py opencode-state-audit.py |
             gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; tar -xf - -C "$d"; python3 -B "$d/opencode-bootstrap-maintenance.py" check'
+  install:
+    if: inputs.action == 'apply' || inputs.action == 'rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    env:
+      PACKAGE_RUN_ID: '46990012307'
+      PACKAGE_SHA256: 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require owner approval of this exact review commit
+        env:
+          OPERATION: ${{ inputs.action }}
+          APPROVAL: ${{ inputs.approval }}
+          REVIEW_COMMIT: ${{ inputs.review_commit }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEW_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$REVIEW_COMMIT"
+          case "$OPERATION" in
+            apply) test "$APPROVAL" = I-APPROVE-OPENCODE-BOOTSTRAP-46990012307 ;;
+            rollback) test "$APPROVAL" = I-APPROVE-OPENCODE-BOOTSTRAP-ROLLBACK
+              [[ "$BACKUP_RUN_ID" =~ ^[0-9]{1,20}$ ]] ;;
+            *) exit 2 ;;
+          esac
+      - name: Verify procedure source matches the successful isolated test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_RUN_ID: 46997588609
+        run: |
+          set -euo pipefail
+          tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN_ID" --jq 'select(.conclusion == "success" and .head_branch == "chatgpt/opencode-stability-engine-review" and .path == ".github/workflows/opencode-bootstrap-maintenance.yml") | .head_sha')"
+          [[ "$tested" =~ ^[0-9a-f]{40}$ ]]
+          for path in scripts/opencode-bootstrap-maintenance.py scripts/opencode-admission-fence.py scripts/dispatch-bootstrap-maintenance.sh scripts/opencode-codespace-rollout.py scripts/opencode-binary-maintenance.py scripts/opencode-state-audit.py tests/opencode_bootstrap_transaction.py; do
+            expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$tested" --jq .sha)"
+            test "$(git hash-object "$path")" = "$expected"
+          done
+      - name: Verify signed combined binary without rebuilding
+        if: inputs.action == 'apply'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/opencode-selected-package"
+      - name: Perform only the explicitly approved existing-Codespace maintenance
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          OPERATION: ${{ inputs.action }}
+          APPROVAL: ${{ inputs.approval }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+        run: bash scripts/dispatch-bootstrap-maintenance.sh
