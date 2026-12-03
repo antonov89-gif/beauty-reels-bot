@@ -24,7 +24,9 @@ def paths(env):
  cache=lexical(Path(env.get('XDG_CACHE_HOME') or home/'.cache')/'opencode')
  default=cache/('models.json' if source=='https://models.opencode.ai' else 'models-'+hashlib.sha1(source.encode()).hexdigest()+'.json')
  # A custom read path is not governed by the native cache writer's lease.
- if 'OPENCODE_MODELS_PATH' in env and (not env['OPENCODE_MODELS_PATH'] or lexical(env['OPENCODE_MODELS_PATH'])!=default):
+ # Unlike Global.Path.cache, this flag is passed straight to readJson. Do not
+ # normalize a symlink/.. alias into apparent equality with the native target.
+ if 'OPENCODE_MODELS_PATH' in env and env['OPENCODE_MODELS_PATH']!=str(default):
   raise CatalogError('Custom OPENCODE_MODELS_PATH requires a separately proven writer protocol; no transition')
  root=lexical(Path(env.get('XDG_STATE_HOME') or home/'.local/state')/'opencode/locks')
  return source,default,root/(hashlib.sha1(('models-dev:'+str(default)).encode()).hexdigest()+'.lock')
