@@ -12,6 +12,10 @@ on:
       scope_test_run:
         type: string
         required: true
+      catalog_review_commit:
+        type: string
+        default: 617de216a20a632b3cf234698ac6ded236d2d4f2
+        required: true
       migration_run:
         type: string
         default: ''
@@ -43,9 +47,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SCOPE_TEST_RUN: ${{ inputs.scope_test_run }}
+          CATALOG_REVIEW_COMMIT: ${{ inputs.catalog_review_commit }}
         run: |
           set -euo pipefail
           [[ "$SCOPE_TEST_RUN" =~ ^[0-9]{1,20}$ ]]
+          test "$CATALOG_REVIEW_COMMIT" = 617de216a20a632b3cf234698ac6ded236d2d4f2
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47154610223" | jq -e '.conclusion=="success" and .status=="completed" and .head_sha=="dc161c9738d9f2d8b7fcb81072a71600d8fd2af3"' >/dev/null
+          for name in opencode-catalog-consistency.py opencode-catalog-preflight.py patch-opencode-catalog-consistency.py stage-opencode-catalog-consistency.py opencode-state-diff-isolated.py; do
+            expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=$CATALOG_REVIEW_COMMIT" --jq .sha)"
+            test "$(git hash-object "scripts/$name")" = "$expected"
+          done
           scope_ref="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SCOPE_TEST_RUN" | jq -er 'select(.conclusion=="success" and .status=="completed" and .name=="opencode-skill-backup-scope")|.head_sha')"
           [[ "$scope_ref" = f62a313e05f46be162b20415a4cb80b30c201013 ]]
           for name in opencode-skill-backup-scope.py patch-opencode-skill-scope.py; do
@@ -93,6 +104,7 @@ jobs:
           cp scripts/dispatch-managed-transition.sh "$RUNNER_TEMP/dispatch-managed.sh"
           python3 scripts/patch-opencode-skill-scope.py "$RUNNER_TEMP/dispatch-managed.sh"
           python3 scripts/stage-opencode-state-diff.py "$RUNNER_TEMP/dispatch-managed.sh"
+          python3 scripts/stage-opencode-catalog-consistency.py managed "$RUNNER_TEMP/dispatch-managed.sh"
           bash -n "$RUNNER_TEMP/dispatch-managed.sh"
           bash "$RUNNER_TEMP/dispatch-managed.sh"
       - name: Verify existing signed package before installation, without rebuilding
@@ -112,6 +124,9 @@ jobs:
           done
           cp scripts/opencode-admission-fence.py scripts/opencode-skill-backup-scope.py "$RUNNER_TEMP/approved/"
           python3 scripts/patch-opencode-skill-scope.py "$RUNNER_TEMP/approved/opencode-bootstrap-maintenance.py" "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
+          cp scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py "$RUNNER_TEMP/approved/"
+          python3 scripts/patch-opencode-catalog-consistency.py bootstrap "$RUNNER_TEMP/approved/opencode-bootstrap-maintenance.py"
+          python3 scripts/stage-opencode-catalog-consistency.py bootstrap "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
           bash -n "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
       - name: Install through the approved guarded transaction with automatic rollback
         if: inputs.action == 'install'
