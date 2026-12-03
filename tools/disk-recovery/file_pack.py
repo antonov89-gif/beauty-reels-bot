@@ -55,7 +55,7 @@ def pack(source,folder,hook=lambda _:None):
  source=Path(source);folder=Path(folder);parent=source.parent
  if source.resolve()!=source or parent.is_symlink():raise Blocked('ambiguous source')
  folder.mkdir(mode=0o700);journal=folder/'journal.json';s=source.lstat();ps=parent.lstat();r=record(source)
- d={'state':'prepared','source':str(source),'identity':[s.st_dev,s.st_ino],'record':r,'parent':{'identity':[ps.st_dev,ps.st_ino],'uid':ps.st_uid,'gid':ps.st_gid,'mode':stat.S_IMODE(ps.st_mode)}}
+ d={'kind':'single-file-diagnostic-archive','schema':1,'state':'prepared','source':str(source),'identity':[s.st_dev,s.st_ino],'record':r,'parent':{'identity':[ps.st_dev,ps.st_ino],'uid':ps.st_uid,'gid':ps.st_gid,'mode':stat.S_IMODE(ps.st_mode)}}
  save(journal,d);hook('prepared');fd=None
  try:
   # Persisted ownership boundary covers future path-based writers. Exclusive
@@ -95,11 +95,12 @@ def pack(source,folder,hook=lambda _:None):
   recover(journal)
  return d
 
-def supervise(source,folder,timeout=180):
+def supervise(source,folder,timeout=180,lock_fds=()):
  """Independent supervisor recovers the durable record if the worker dies."""
  folder=Path(folder)
- with tempfile.TemporaryFile() as log:
-  child=subprocess.Popen([sys.executable,'-B',__file__,'worker',str(source),str(folder)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+ with (folder.parent/(folder.name+'.worker.log')).open('xb') as log:
+  os.chmod(log.name,0o600)
+  child=subprocess.Popen([sys.executable,'-B',__file__,'worker',str(source),str(folder)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True,pass_fds=tuple(lock_fds))
   try:code=child.wait(timeout=timeout)
   except subprocess.TimeoutExpired:child.kill();child.wait();code=-9
   journal=folder/'journal.json'
