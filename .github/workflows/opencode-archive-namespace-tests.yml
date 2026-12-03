@@ -13,4 +13,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: sudo python3 -B -m unittest discover -s tools/diagnostic-archive/tests -p test_namespace_evidence.py -v
+      - run: |
+          sudo bash -c 'set -eu; testdir=$(mktemp -d); trap '\''rm -rf -- "$testdir"'\'' EXIT; cp -R tools/diagnostic-archive/. "$testdir/"; python3 -B -m unittest discover -s "$testdir/tests" -p test_namespace_evidence.py -v'
+
