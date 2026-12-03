@@ -14,6 +14,7 @@ for name in opencode-bootstrap-maintenance opencode-admission-fence opencode-cod
   dest="$name.py"; [ "$name" != opencode-bootstrap-maintenance ] || dest=opencode-bootstrap-approved.py
   gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$folder/$dest"
 done
+cp scripts/opencode-admission-fence.py "$folder/"
 jq -n --arg approval "$APPROVAL" --arg run_id "$GITHUB_RUN_ID" '{approval:$approval,run_id:$run_id}' > "$folder/request.json"
 cat > "$folder/run.sh" <<'SH'
 set -eu

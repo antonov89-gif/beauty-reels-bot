@@ -1,5 +1,5 @@
 """Real original/candidate processes and admission fencing; no model inference."""
-import importlib.util,json,os,shutil,socket,sqlite3,subprocess,sys,tempfile,time,signal,base64,http.client
+import importlib.util,json,os,shutil,socket,sqlite3,subprocess,sys,tempfile,time,signal,base64,http.client,fcntl
 from pathlib import Path
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
@@ -85,6 +85,19 @@ def main(stock,candidate):
      db.execute("delete from part where message_id='msg_unfinished_gate'")
      db.execute("delete from message where id='msg_unfinished_gate'")
     assert t.a.database_snapshot(database,None)==before
+    # The keeper must refuse admission setup while the existing guardian holds
+    # its lock. Nothing may stop, copy or replace the server in that case.
+    lockpath=home/'.local/state/opencode-guardian.lock'
+    with lockpath.open('ab') as held:
+     lockpath.chmod(0o600);fcntl.flock(held,fcntl.LOCK_EX|fcntl.LOCK_NB)
+     out=base/'busy-guardian';out.mkdir(mode=0o700);live=t.r.Server.discover()
+     try:t.transition(out,testing=True);raise AssertionError('Guardian lock must exclude maintenance')
+     except t.r.Gate as e:assert 'Admission helper unavailable' in str(e),str(e)
+     current=t.r.Server.discover()
+     assert (current.pid,current.start_time)==(live.pid,live.start_time)
+     assert not managed.exists() and t.r.digest(guardian)==t.GUARDIAN_SHA
+     assert t.a.database_snapshot(database,None)==before and t.source_identity(source)==original
+    print('PASS active guardian lock blocks maintenance before copy or shutdown',flush=True)
     for fail in ('after-guardian','after-stop','after-start'):
      out=base/fail;out.mkdir(mode=0o700)
      try:t.transition(out,testing=True,fail=fail);raise AssertionError('Expected injected failure')
@@ -102,7 +115,16 @@ def main(stock,candidate):
     wait(lambda:t.r.Server.discover().executable==source and call(port,'/global/health')[0]==200,seconds=100)
     assert t.r.digest(guardian)==t.GUARDIAN_SHA and t.source_identity(source)==original
     print('PASS independent keeper restores original selection after controller death',flush=True)
-    out=base/'migration-success';out.mkdir(mode=0o700);result=t.transition(out,testing=True)
+    stopped=t.m.graceful_stop
+    def guarded_stop(server):
+     stopped(server)
+     assert not t.r.listener_pids()
+     check=subprocess.run(['/bin/bash',str(guardian)],env=env,capture_output=True,text=True,timeout=5)
+     assert check.returncode==0,(check.stdout,check.stderr)
+     assert not t.r.listener_pids(),'Concurrent guardian launched a server during maintenance'
+     print('PASS keeper holds guardian exclusion across the stopped-server interval',flush=True)
+    out=base/'migration-success';out.mkdir(mode=0o700)
+    with patch.object(t.m,'graceful_stop',guarded_stop):result=t.transition(out,testing=True)
     assert result['status']=='passed' and result['sessions']==135
     assert t.r.Server.discover().executable==managed and managed.stat().st_nlink==1
     assert t.source_identity(source)==original and t.r.digest(other)==t.STOCK
@@ -115,7 +137,7 @@ def main(stock,candidate):
     with patch.object(t.m,'SHARED',shared):
      # Its fixture memory root is <transaction parent>/shared-memory.
      os.symlink(shared,base/'shared-memory')
-     result=t.m.transaction(out,candidate,testing=True)
+     with patch.object(t.m,'graceful_stop',guarded_stop):result=t.m.transaction(out,candidate,testing=True)
     assert result['status']=='passed' and t.r.digest(managed)==t.CANDIDATE
     assert t.source_identity(source)==original and t.r.digest(other)==t.STOCK
     assert t.a.database_snapshot(database,None)==before
@@ -128,6 +150,47 @@ def main(stock,candidate):
     assert check.returncode!=0 and t.r.Server.discover().pid==current.pid
     assert t.source_identity(source)==original
     print('PASS unchanged approved installer, signed managed ELF and guardian no-fallback policy',flush=True)
+    # Exercise actual startup evidence classification, without changing live data.
+    gate=guardian.read_text().split("<<'TRANSACTIONCHECKPY'\n",1)[1].split('\nTRANSACTIONCHECKPY',1)[0]
+    txroot=home/'.local/state/opencode-rollout';txroot.mkdir(mode=0o700,exist_ok=True)
+    def evidence(number,journal,result=None,recovery=None):
+     p=txroot/str(number);p.mkdir(mode=0o700)
+     for name,value in (('journal',journal),('result',result),('recovery',recovery)):
+      if value is not None:
+       f=p/(name+'.json');f.write_text(json.dumps(value));f.chmod(0o600)
+     return p
+    def gated():return subprocess.run([sys.executable,'-',str(txroot)],input=gate,text=True,capture_output=True).returncode
+    j={'server':{'executable':str(managed)},'original':t.STOCK,'intended':t.CANDIDATE,'committed':True}
+    p=evidence(101,j);assert gated()==0;shutil.rmtree(p)
+    j['committed']=False;j['candidate_pid']=999999
+    p=evidence(102,j);assert gated()!=0;shutil.rmtree(p)
+    # A confirmed recovery is accepted; actual hash is still checked.
+    j['original']=t.CANDIDATE
+    p=evidence(103,j,{'status':'rolled-back','sha256':t.CANDIDATE});assert gated()==0;shutil.rmtree(p)
+    j['original']=t.STOCK
+    p=evidence(104,j,{'status':'rolled-back','sha256':t.STOCK});assert gated()!=0;shutil.rmtree(p)
+    # Historical transactions must not force their old version over a later one.
+    p=evidence(105,{'server':{'executable':str(managed)},'original':t.CANDIDATE,'intended':t.STOCK,'committed':True})
+    q=evidence(106,{'server':{'executable':str(managed)},'original':t.STOCK,'intended':t.CANDIDATE,'committed':True})
+    assert gated()==0;shutil.rmtree(p);shutil.rmtree(q)
+    print('PASS committed journal without result, unresolved journal refusal, confirmed recovery and latest-version reconciliation',flush=True)
+    # Stop only the disposable fixture server. A held controller lock excludes
+    # guardian launch even when no server exists; then concurrent normal starts
+    # must create exactly one managed process and release both launch locks.
+    t.atomic(managed.parent/'policy.json',json.dumps({'allowed_sha256':[t.CANDIDATE]}).encode(),t.r.digest(managed.parent/'policy.json'))
+    t.m.graceful_stop(t.r.Server.discover())
+    with (txroot/'controller.lock').open('ab') as held:
+     fcntl.flock(held,fcntl.LOCK_EX|fcntl.LOCK_NB)
+     check=subprocess.run(['/bin/bash',str(guardian)],env=env,capture_output=True,text=True,timeout=5)
+     assert check.returncode==0 and not t.r.listener_pids()
+    starts=[subprocess.Popen(['/bin/bash',str(guardian)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) for _ in range(3)]
+    assert all(child.wait(timeout=60)==0 for child in starts)
+    live=wait(lambda:t.r.Server.discover())
+    assert live.executable==managed and t.r.digest(live.executable)==t.CANDIDATE and len(t.r.listener_pids())==1
+    for lock in (txroot/'controller.lock',lockpath):
+     with lock.open('ab') as f:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    assert t.a.database_snapshot(database,None)==before and t.source_identity(source)==original
+    print('PASS controller exclusion, three concurrent guardian starts, one managed server and no inherited launch locks',flush=True)
    finally:
     if t.r.listener_pids():t.m.graceful_stop(t.r.Server.discover())
     process.wait(timeout=20)

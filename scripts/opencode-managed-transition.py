@@ -58,7 +58,66 @@ MANAGEDPY
     return $?
   fi
 '''
-    return before.replace(needle,needle+block)
+    before=before.replace(needle,needle+block)
+    lock_needle='mkdir -p "$HOME/.local/state"\n'
+    if before.count(lock_needle)!=1:raise r.Gate('Unexpected guardian lock initialization')
+    lock_block='''# Lock order: startup (caller), controller, guardian; children inherit neither lock.
+controller_root="$HOME/.local/state/opencode-rollout"
+mkdir -p "$controller_root"
+python3 - "$controller_root" <<'CONTROLLERLOCKPY'
+import os,stat,sys
+from pathlib import Path
+p=Path(sys.argv[1]);s=p.lstat()
+if p.is_symlink() or not stat.S_ISDIR(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077:
+ raise SystemExit("Unsafe controller lock directory")
+p=p/"controller.lock"
+if p.exists() or p.is_symlink():
+ s=p.lstat()
+ if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_nlink!=1 or stat.S_IMODE(s.st_mode)!=0o600:
+  raise SystemExit("Unsafe controller lock")
+CONTROLLERLOCKPY
+exec 7>>"$controller_root/controller.lock"
+flock -n 7 || exit 0
+'''
+    before=before.replace(lock_needle,lock_needle+lock_block)
+    launch='< /dev/null 9>&- &'
+    if before.count(launch)!=1:raise r.Gate('Unexpected guardian child descriptors')
+    before=before.replace(launch,'< /dev/null 7>&- 9>&- &')
+    idle_needle='# Never stop a live server or interfere with another project.\n'
+    if before.count(idle_needle)!=1:raise r.Gate('Unexpected guardian launch guard')
+    # This check runs only before a launch. A healthy existing process is retained.
+    # It neither restores databases nor interprets every missing result as failure.
+    journal_gate='''python3 - "$controller_root" <<'TRANSACTIONCHECKPY'
+import hashlib,json,os,stat,sys
+from pathlib import Path
+root=Path(sys.argv[1]);latest={}
+def read(path):
+ s=path.lstat()
+ if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_nlink!=1 or s.st_mode&0o077:
+  raise SystemExit("Unsafe private transaction evidence")
+ return json.loads(path.read_text())
+for folder in root.iterdir():
+ if not folder.name.isdigit() or not folder.is_dir():continue
+ p=folder/"journal.json"
+ if not p.exists():continue
+ j=read(p);result=read(folder/"result.json") if (folder/"result.json").exists() else {}
+ recovered=read(folder/"recovery.json") if (folder/"recovery.json").exists() else {}
+ if j.get("committed") is True:expected=j["intended"]
+ elif result.get("status")=="rolled-back" and result.get("sha256")==j["original"]:expected=j["original"]
+ elif result.get("status")=="blocked-or-rolled-back" and (recovered.get("status")=="original-restarted" or not j.get("candidate_pid")):
+  expected=j["original"]
+ else:raise SystemExit("Unresolved maintenance journal; preserve data and complete reviewed recovery first")
+ target=Path(j["server"]["executable"])
+ if str(target) not in latest or int(folder.name)>latest[str(target)][0]:latest[str(target)]=(int(folder.name),expected)
+for name,(_,expected) in latest.items():
+ p=Path(name);s=p.lstat()
+ if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o6022:
+  raise SystemExit("Transaction executable ownership or permissions changed")
+ with p.open("rb") as f:actual=hashlib.file_digest(f,"sha256").hexdigest()
+ if actual!=expected:raise SystemExit("Actual executable conflicts with the latest confirmed transaction")
+TRANSACTIONCHECKPY
+'''
+    return before.replace(idle_needle,idle_needle+journal_gate)
 
 def source_identity(path):
     s=path.stat()
