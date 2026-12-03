@@ -1,5 +1,5 @@
 """Read-only host capture, private COW namespace reproduction. Never serves on host."""
-import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time,fcntl
+import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time,fcntl,re,collections
 from pathlib import Path
 def mod(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
@@ -190,8 +190,25 @@ def compare_host(run,prior):
  print(json.dumps({'status':'read-only-host-compared','host_unchanged':unchanged,'differences':{k:v['count'] for k,v in summary.items()},'report_sha256':r.digest(folder/'report.json')}))
  if not unchanged:raise RuntimeError('Working state changed during read-only comparison')
 
+def historical(run):
+ if not run.isdigit():raise ValueError('Invalid diagnostic ID')
+ os.umask(0o077);live=r.Server.discover();live.health()
+ folder=Path(live.env['HOME'])/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
+ path=live.base('DATA')/'log/opencode.log';selected=[];window=('2026-12-03T12:27:20','2026-12-03T12:29:15')
+ with path.open(errors='replace') as f:
+  for line in f:
+   stamp=re.search(r'timestamp="?([0-9T:.Z+-]+)',line)
+   if stamp and window[0]<=stamp[1][:19]<=window[1]:selected.append(line.rstrip())
+ d.private_save(folder/'historical-application-log.json',{'file':str(path),'window':window,'lines':selected})
+ out={'window':window,'lines':len(selected),'log_sha256':r.digest(folder/'historical-application-log.json'),
+      'warnings_errors':[line for line in selected if re.search(r'level=(?:Warn|Error|Fatal)',line)],
+      'all_lines':selected if len(selected)<=500 else selected[-500:]}
+ d.private_save(folder/'report.json',out)
+ print(json.dumps({'status':'read-only-historical-logs','lines':len(selected),'warnings_errors':len(out['warnings_errors']),'report_sha256':r.digest(folder/'report.json')}))
+
 if __name__=='__main__':
  if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
  elif sys.argv[1]=='compare-host':compare_host(sys.argv[2],sys.argv[3])
  elif sys.argv[1]=='transaction':host(sys.argv[2],True)
+ elif sys.argv[1]=='historical':historical(sys.argv[2])
  else:host(sys.argv[1])
