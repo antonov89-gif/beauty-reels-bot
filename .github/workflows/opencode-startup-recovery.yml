@@ -26,5 +26,5 @@ jobs:
           set -euo pipefail
           bash scripts/codespace-control.sh ensure-available
           bash scripts/codespace-control.sh ssh-ready
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" < scripts/opencode-startup-diagnostic.py
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" < scripts/opencode-startup-extra.py
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
