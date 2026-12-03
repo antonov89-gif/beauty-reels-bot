@@ -1,0 +1,113 @@
+"""Read-only host capture, private COW namespace reproduction. Never serves on host."""
+import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time
+from pathlib import Path
+def mod(name):
+ s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
+t=mod('opencode-managed-transition');m=t.m;r=m.r;d=mod('opencode-state-diff')
+
+def ids(database,contexts):
+ projects={};sessions={}
+ with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as db:
+  for context in contexts:
+   rows=db.execute('select id,project_id from session where directory=? and workspace_id IS ?',context).fetchall()
+   key=json.dumps(context);projects[key]=sorted(set(row[1] for row in rows));sessions[key]=sorted(row[0] for row in rows)
+ return projects,sessions
+
+def collect(folder):
+ state=json.loads((folder/'input.json').read_text());server=m.stored_server(state['server']);contexts=state['contexts']
+ pids,sids=ids(server.database(),contexts);result={'samples':{},'comparisons':{},'environment':{},'database':{}}
+ original=server.executable;target=Path(server.env['HOME'])/'.local/share/opencode-managed/opencode'
+ if r.digest(original)!=t.STOCK or r.digest(target)!=t.STOCK:raise ValueError('Stock binary identity mismatch')
+ def checkpoint():d.private_save(folder/'private-result.json',result)
+ for mode,executable in [('original',original),('managed',target)]:
+  # A new SQLite online backup image for each process, only in COW home.
+  database=server.database()
+  shutil.copyfile(folder/'seed.db',database)
+  for suffix in ('-wal','-shm'):Path(str(database)+suffix).unlink(missing_ok=True)
+  result['database'][mode+'-before']=t.a.database_snapshot(database,None)
+  argv=server.argv if mode=='original' else [str(target),*server.argv[1:]]
+  log=(folder/(mode+'.log')).open('ab')
+  process=subprocess.Popen(argv,executable=executable,cwd=server.cwd,env=server.env,
+                           stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+  try:
+   end=time.monotonic()+45
+   while process.poll() is None:
+    try:current=r.Server.discover();current.health();break
+    except Exception:
+     if time.monotonic()>end:raise TimeoutError('Isolated authenticated health deadline')
+     time.sleep(.25)
+   else:raise RuntimeError('Isolated process exited')
+   if current.pid!=process.pid:raise RuntimeError('Unexpected isolated listener')
+   env_diff=list(d.differences(server.env,current.env))
+   result['environment'][mode]={'expected':m.record_server(server),'actual':m.record_server(current),
+     'env_differences':env_diff,'cwd_equal':server.cwd==current.cwd,'argv_tail_equal':server.argv[1:]==current.argv[1:],
+     'executable_sha256':r.digest(current.executable),'executable_nlink':current.executable.stat().st_nlink,
+     'resource_limits':Path('/proc/'+str(current.pid)+'/limits').read_text()}
+   result['samples'][mode]=[]
+   for delay in (0,2,8):
+    if delay:time.sleep(delay)
+    started=time.monotonic();value,skills=m.project_state(current,contexts)
+    sample={'delay':delay,'seconds':time.monotonic()-started,'projects':value,'physical_skill_roots':sorted(map(str,skills))}
+    result['samples'][mode].append(sample);checkpoint()
+   result['database'][mode+'-after']=t.a.database_snapshot(database,None)
+  finally:
+   if process.poll() is None:
+    process.send_signal(signal.SIGTERM)
+    try:process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+     # Only private fixture process group, never the working instance.
+     os.killpg(process.pid,signal.SIGKILL);process.wait()
+   log.close();checkpoint()
+ for a,b in [('original','original'),('managed','managed'),('original','managed')]:
+  for i,j in ((0,1),(0,2),(1,2)) if a==b else ((0,0),(1,1),(2,2)):
+   key=f'{a}-{i}__{b}-{j}'
+   result['comparisons'][key]=d.project_diff(result['samples'][a][i]['projects'],result['samples'][b][j]['projects'],pids,sids)
+ checkpoint()
+
+def namespace(folder):
+ if os.geteuid()!=0:raise ValueError('Mount namespace setup requires root')
+ subprocess.run(['mount','--make-rprivate','/'],check=True)
+ for index,path in enumerate(('/home/codespace','/workspaces')):
+  lower=folder/f'lower{index}';upper=folder/f'upper{index}';work=folder/f'work{index}'
+  for p in (lower,upper,work):p.mkdir(mode=0o700)
+  info=Path(path).stat();os.chown(upper,info.st_uid,info.st_gid);upper.chmod(info.st_mode&0o7777)
+  subprocess.run(['mount','--bind',path,str(lower)],check=True)
+  subprocess.run(['mount','-o','remount,bind,ro',str(lower)],check=True)
+  subprocess.run(['mount','-t','overlay','overlay','-o',f'lowerdir={lower},upperdir={upper},workdir={work}',path],check=True)
+ subprocess.run(['mount','-t','tmpfs','-o','mode=1777,size=128m','tmpfs','/tmp'],check=True)
+ # Loopback only. No relay, inference, internet, forwarding or public listeners.
+ subprocess.run(['ip','link','set','lo','up'],check=True)
+ cfg=json.loads((folder/'input.json').read_text());uid,gid=cfg['uid'],cfg['gid']
+ os.setgroups(cfg['groups']);os.setgid(gid);os.setuid(uid)
+ collect(folder)
+
+def host(run):
+ if not run.isdigit():raise ValueError('Invalid run')
+ os.umask(0o077);live=r.Server.discover();live.health();contexts=r.inventory(live)
+ report=Path(live.env['HOME'])/'.local/state/opencode-archive-diagnostics'/run;report.mkdir(mode=0o700)
+ scratch=Path('/var/tmp')/('opencode-state-diff-'+run);scratch.mkdir(mode=0o700)
+ for p in Path(__file__).parent.glob('*.py'):shutil.copyfile(p,scratch/p.name)
+ d.private_save(scratch/'input.json',{'server':m.record_server(live),'contexts':contexts,'uid':os.getuid(),'gid':os.getgid(),'groups':os.getgroups()})
+ before=t.a.database_snapshot(live.database(),scratch/'seed.db');identity=t.source_identity(live.executable)
+ # Captured source/backup is owner-private; never copied to an external runner.
+ journal=Path(live.env['HOME'])/'.local/state/opencode-rollout/47105817490/journal.json'
+ previous=json.loads(journal.read_text());d.private_save(scratch/'prior-environment-diff.json',list(d.differences(previous['server'],m.record_server(live))))
+ with (scratch/'namespace.log').open('ab') as log:
+  cp=subprocess.run(['sudo','-n','unshare','--mount','--net','--pid','--fork','--mount-proc',sys.executable,'-B',str(scratch/Path(__file__).name),'namespace',str(scratch)],stdout=log,stderr=log,timeout=420)
+ result_path=scratch/'private-result.json'
+ if result_path.exists():
+  result=json.loads(result_path.read_text());summary={key:{'count':len(val),'first':val[:30]} for key,val in result.get('comparisons',{}).items()}
+ else:result={};summary={}
+ after=r.Server.discover()
+ unchanged=(after.pid,after.start_time)==(live.pid,live.start_time) and t.source_identity(after.executable)==identity and t.a.database_snapshot(after.database(),None)==before
+ out={'exit_code':cp.returncode,'host_unchanged':unchanged,'private_folder':str(scratch),'comparisons':summary,
+      'database':result.get('database',{}),'environments':{key:{k:v for k,v in val.items() if k not in ('expected','actual','resource_limits')} for key,val in result.get('environment',{}).items()},
+      'namespace_log':(scratch/'namespace.log').read_text()[-12000:] if cp.returncode else None,
+      'report_sha256':r.digest(result_path) if result_path.exists() else None}
+ d.private_save(report/'report.json',out)
+ print(json.dumps({'status':'isolated-complete' if cp.returncode==0 else 'isolated-blocked','exit_code':cp.returncode,'host_unchanged':unchanged,'report_sha256':r.digest(report/'report.json')}))
+ if not unchanged:raise RuntimeError('Host changed during read-only diagnosis; do not retry production')
+
+if __name__=='__main__':
+ if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
+ else:host(sys.argv[1])
