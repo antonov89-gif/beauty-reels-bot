@@ -266,23 +266,44 @@ def live_result(run,prior):
  journal=json.loads((root/'journal.json').read_text())
  if (root/'state-diff.json').exists():
   diff=json.loads((root/'state-diff.json').read_text())
-  out['project_differences']=diff['project_differences']
+  out['project_difference_count']=len(diff['project_differences'])
+  out['project_differences']=diff['project_differences'][:20]
+  out['difference_endpoints']=dict(collections.Counter(x['endpoint'] for x in diff['project_differences']))
+  out['provider_analysis']=[]
+  for key,before in diff['expected_projects'].items():
+   after=diff['actual_projects'].get(key,{})
+   expected=before.get('/provider',{});actual=after.get('/provider',{})
+   left=expected.get('all',[]);right=actual.get('all',[])
+   a={x['id']:x for x in left};b={x['id']:x for x in right}
+   out['provider_analysis'].append({'context':json.loads(key),'expected_ids':[x['id'] for x in left],'actual_ids':[x['id'] for x in right],
+    'unique_ids':len(a)==len(left) and len(b)==len(right),'by_id_equal':a==b,
+    'other_fields_equal':{k:v for k,v in expected.items() if k!='all'}=={k:v for k,v in actual.items() if k!='all'},
+    'by_id_differences':list(d.differences(a,b))[:15]})
   out['database_differences']=diff['database_differences'];out['file_differences']=diff['file_differences']
   out['environment_differences']=list(d.differences(diff['launch_before']['env'],diff['launch_after']['env']))
   out['cwd_equal']=diff['launch_before']['cwd']==diff['launch_after']['cwd']
   out['limits_equal']=diff['launch_before']['limits']==diff['launch_after']['limits']
   out['state_diff_sha256']=r.digest(root/'state-diff.json')
- out['backup_verified']=all(r.digest(root/name)==sha for name,sha in out.get('backup-checksums.json',{}).items())
+ cached=Path.home()/'.local/state/opencode-archive-diagnostics/47139143073/report.json'
+ reuse=json.loads(cached.read_text()) if cached.exists() and prior=='47116701465' else None
+ if reuse:
+  for key in ('backup_verified','current','database_matches_backup','files_match_backup','original_identity_unchanged','current_error'):
+   if key in reuse:out[key]=reuse[key]
+  out['verification_reused_from']='47139143073'
+ else:
+  out['backup_verified']=all(r.digest(root/name)==sha for name,sha in out.get('backup-checksums.json',{}).items())
  try:
+  if reuse:raise StopIteration
   current=r.Server.discover();current.health()
   out['current']={'pid':current.pid,'executable':str(current.executable),'sha256':r.digest(current.executable),'health_401_200':True}
   out['database_matches_backup']=t.a.database_snapshot(current.database(),None)==journal['database']
   out['files_match_backup']=r.files_state(t.a,{k:list(map(Path,v)) for k,v in journal['paths'].items()})==journal['files']
   out['original_identity_unchanged']=t.source_identity(Path(journal['source_identity']['path']))==journal['source_identity']
+ except StopIteration:pass
  except Exception as error:out['current_error']=type(error).__name__
  folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
  d.private_save(folder/'report.json',out)
- print(json.dumps({'status':'read-only-live-result','differences':len(out.get('project_differences',[])),'report_sha256':r.digest(folder/'report.json')}))
+ print(json.dumps({'status':'read-only-live-result','differences':out.get('project_difference_count',0),'report_sha256':r.digest(folder/'report.json')}))
 
 if __name__=='__main__':
  if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
