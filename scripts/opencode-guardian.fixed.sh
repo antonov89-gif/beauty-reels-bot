@@ -64,6 +64,7 @@ if [ -f "$ENV_FILE" ]; then
   # shellcheck disable=SC1090
   . "$ENV_FILE"
 fi
+PORT="${OPENCODE_PORT:-$PORT}"
 
 if [ -z "${OPENCODE_SERVER_PASSWORD:-}" ]; then
   echo "Saved server password missing; no password generated" >&2; exit 1
