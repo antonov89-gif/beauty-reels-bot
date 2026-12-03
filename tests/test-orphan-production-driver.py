@@ -38,6 +38,10 @@ def main(binary,source,plan):
   except Exception:
    for path in home.glob('.local/state/opencode-rollout/*/fence.log'):
     print('FIXTURE FENCE ERROR:',path.read_text()[-2500:],flush=True)
+   for path in home.glob('.local/state/opencode-rollout/*/bridge-error.json'):
+    value=json.loads(path.read_text())
+    try:print('FIXTURE BRIDGE ERROR:',json.dumps(json.loads(value['stdout'])),flush=True)
+    except ValueError:print('FIXTURE BRIDGE ERROR: no structured response',flush=True)
    raise
   finally:server.terminate();server.wait(timeout=30)
 if __name__=='__main__':main(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve(),Path(sys.argv[3]).resolve())

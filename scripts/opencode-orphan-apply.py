@@ -144,6 +144,7 @@ class Client:
   self.accepted+=1
   # A missing response is resolved by a read, never by blind PATCH replay.
   if result.returncode or (self.lose_response and self.accepted==3):
+   if result.returncode:m.save(self.folder/'bridge-error.json',{'stdout':result.stdout,'stderr':result.stderr})
    if p.sha(self.get_part(x))!=x['after_sha256']:raise r.Gate('Uncertain PATCH outcome; preserve intent and stop')
   elif json.loads(result.stdout).get('status') not in ('applied','already-applied'):raise r.Gate('Unexpected bridge result')
   m.save(self.folder/'last-confirmed.json',{'id':x['id'],'after':x['after_sha256']})
@@ -210,7 +211,7 @@ def main():
  os.umask(0o077)
  if sys.argv[1]=='bridge':
   try:print(json.dumps(bridge(Path(sys.argv[2]),int(sys.argv[3]))))
-  except Exception as e:print(json.dumps({'status':'blocked','type':type(e).__name__}));raise SystemExit(1)
+  except Exception as e:print(json.dumps({'status':'blocked','type':type(e).__name__,'detail':str(e) if isinstance(e,r.Gate) else type(e).__name__}));raise SystemExit(1)
   return
  request=json.loads(Path(sys.argv[2]).read_text())
  if request.get('approval')!=APPROVAL or request.get('review_commit')!=REVIEW or request.get('plan_sha256')!=PLAN_SHA:raise r.Gate('Exact owner approval required')
