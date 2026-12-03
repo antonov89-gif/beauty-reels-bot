@@ -19,6 +19,18 @@ class Tests(unittest.TestCase):
    with self.assertRaises(OSError):p.pack(self.file,self.root/'archive')
   finally:proc.communicate(input='')
   self.assertEqual(p.record(self.file),self.original)
+ def test_uid_writer_denied_by_persistent_fence(self):
+  self.root.chmod(0o755);os.chown(self.src,1001,1001);os.chown(self.file,1001,1001)
+  before=p.record(self.file)
+  command=[sys.executable,'-c','import sys;open(sys.argv[1],"r+b").close()',str(self.file)]
+  self.assertEqual(subprocess.run(command,user=1001,group=1001,capture_output=True).returncode,0)
+  def hook(state):
+   if state=='fenced':self.assertNotEqual(subprocess.run(command,user=1001,group=1001,capture_output=True).returncode,0)
+  p.pack(self.file,self.root/'archive',hook)
+  p.verify(self.root/'archive/archive.tar.gz','artifact',({'':before},[]))
+  self.assertEqual(self.src.stat().st_uid,1001)
+ def test_supervisor(self):
+  result=p.supervise(self.file,self.root/'archive');self.assertEqual(result['state'],'archived')
  def test_crash_recovery(self):
   for phase in ('prepared','fenced','verified','unlinked'):
    source=self.root/phase;source.mkdir();f=source/'artifact';f.write_bytes(b'crash fixture'*3000);before=p.record(f);archive=self.root/(phase+'-archive')

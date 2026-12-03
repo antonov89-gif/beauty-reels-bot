@@ -1,7 +1,7 @@
 """Single-file archival transaction, using Arena's stream verifier.
 Only explicit diagnostic/public binary candidates are eligible. Root required.
 """
-import os,sys,stat,json,fcntl,signal,hashlib,tempfile,time,gzip,tarfile,decimal
+import os,sys,stat,json,fcntl,signal,hashlib,tempfile,time,gzip,tarfile,decimal,subprocess
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parents[1]/'diagnostic-archive/scripts'))
 import archive_diagnostics as arena
@@ -40,7 +40,8 @@ def recover(journal):
   s=source.lstat()
   if (s.st_dev,s.st_ino)!=tuple(d['identity']) or arena.sha(source)!=r['sha256']:raise Blocked('recovery source conflict; no overwrite')
   # No file data is ever restored over newer content.
-  metadata_restore(source,r);d['state']='recovered_source_retained'
+  if d['state']!='prepared':metadata_restore(source,r)
+  d['state']='recovered_source_retained'
  else:
   if d.get('state') not in ('verified','archived') or arena.sha(archive)!=d.get('archive_sha256'):raise Blocked('missing source without committed archive')
   verify(archive,source.name,({'':r},[]));d['state']='archived'
@@ -64,6 +65,7 @@ def pack(source,folder,hook=lambda _:None):
   fcntl.fcntl(fd,fcntl.F_SETLEASE,fcntl.F_WRLCK)
   if record(source,fd)!=r or (os.fstat(fd).st_dev,os.fstat(fd).st_ino)!=tuple(d['identity']):raise Blocked('source changed before fence')
   arena.check_processes(parent);arena.check_mounts(parent)
+  d['state']='fencing';save(journal,d)
   os.chown(source,0,0);os.chmod(source,0)
   # Permission boundary survives controller/keeper death. A root-owned file
   # cannot be reopened for writes through an earlier path/bind alias by its UID.
@@ -92,3 +94,20 @@ def pack(source,folder,hook=lambda _:None):
   if fd is not None:os.close(fd)
   recover(journal)
  return d
+
+def supervise(source,folder,timeout=180):
+ """Independent supervisor recovers the durable record if the worker dies."""
+ folder=Path(folder)
+ with tempfile.TemporaryFile() as log:
+  child=subprocess.Popen([sys.executable,'-B',__file__,'worker',str(source),str(folder)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+  try:code=child.wait(timeout=timeout)
+  except subprocess.TimeoutExpired:child.kill();child.wait();code=-9
+  journal=folder/'journal.json'
+  if journal.exists():recover(journal)
+  if code:raise Blocked('worker failed; durable recovery inspected; no next source')
+  result=json.loads(journal.read_text())
+  if result['state']!='archived':raise Blocked('archive was not committed')
+  return result
+if __name__=='__main__':
+ if len(sys.argv)==4 and sys.argv[1]=='worker':pack(Path(sys.argv[2]),Path(sys.argv[3]))
+ else:raise SystemExit('Library worker requires explicit arguments')
