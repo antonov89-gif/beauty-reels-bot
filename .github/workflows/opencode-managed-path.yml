@@ -1,0 +1,75 @@
+name: opencode-managed-path
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        default: test
+        options: [test, migrate]
+      approval:
+        type: string
+        default: ""
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-managed-path.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    env:
+      PACKAGE_RUN_ID: '46990012307'
+      PACKAGE_SHA256: 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify existing signed combined binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/package"
+      - name: Prepare exact approved helper sources and original fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/transition/scripts" "$RUNNER_TEMP/transition/tests" "$RUNNER_TEMP/stock"
+          cp scripts/opencode-managed-transition.py scripts/opencode-bootstrap-maintenance.py "$RUNNER_TEMP/transition/scripts/"
+          cp scripts/opencode-guardian.fixed.sh "$RUNNER_TEMP/transition/scripts/guardian-before.sh"
+          cp tests/test-managed-transition.py "$RUNNER_TEMP/transition/tests/"
+          for name in opencode-bootstrap-maintenance opencode-admission-fence opencode-codespace-rollout opencode-binary-maintenance opencode-state-audit; do
+            dest="$name.py"; [ "$name" != opencode-bootstrap-maintenance ] || dest=opencode-bootstrap-approved.py
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/transition/scripts/$dest"
+          done
+          curl -fsSL --retry 2 --max-time 180 https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz -o "$RUNNER_TEMP/stock.tgz"
+          echo "47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057  $RUNNER_TEMP/stock.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/stock.tgz" -C "$RUNNER_TEMP/stock" opencode
+          echo "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173  $RUNNER_TEMP/stock/opencode" | sha256sum --check
+      - name: Test fenced path migration, rollback and unchanged approved installation
+        run: |
+          set -euo pipefail
+          bash -n scripts/dispatch-managed-transition.sh
+          sudo unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B "$1/tests/test-managed-transition.py" "$2" "$3"' test "$RUNNER_TEMP/transition" "$RUNNER_TEMP/stock/opencode" "$RUNNER_TEMP/package/opencode"
+  migrate:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'migrate'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+      CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+      APPROVAL: ${{ inputs.approval }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Apply only the owner-approved managed-path transition
+        run: bash scripts/dispatch-managed-transition.sh
