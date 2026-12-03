@@ -1,5 +1,11 @@
 # Seven-call recovery: forensic evidence and owner review
 
+**SUPERSEDED FOR APPLICATION:** schema 1 was not applied to production. Its
+authorization was paused after a confirmed model-projection defect. See
+[schema-2 review](opencode-seven-call-schema2-review.md) for the independently
+tested replacement and new plan SHA requiring renewed owner approval. The
+historical forensic evidence and original backups below remain preserved.
+
 Production database has not been changed. No original tool command, prompt, model request, ACP launch or render was replayed. OpenCode package 46990012307 was neither rebuilt nor installed.
 
 ## Findings
