@@ -127,6 +127,8 @@ jobs:
           cp scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py "$RUNNER_TEMP/approved/"
           python3 scripts/patch-opencode-catalog-consistency.py bootstrap "$RUNNER_TEMP/approved/opencode-bootstrap-maintenance.py"
           python3 scripts/stage-opencode-catalog-consistency.py bootstrap "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
+          python3 -B tests/test-quiet-observation.py
+          python3 scripts/stage-opencode-quiet-observation.py "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
           bash -n "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
       - name: Install through the approved guarded transaction with automatic rollback
         if: inputs.action == 'install'
