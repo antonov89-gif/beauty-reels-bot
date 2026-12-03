@@ -67,8 +67,12 @@ def collect(folder):
 def namespace(folder):
  if os.geteuid()!=0:raise ValueError('Mount namespace setup requires root')
  subprocess.run(['mount','--make-rprivate','/'],check=True)
+ # Codespaces itself uses overlayfs; an overlayfs upper cannot be nested there.
+ # A bounded tmpfs upper supplies COW without copying model caches or projects.
+ cow=folder/'cow';cow.mkdir(mode=0o700)
+ subprocess.run(['mount','-t','tmpfs','-o','mode=0700,size=512m','tmpfs',str(cow)],check=True)
  for index,path in enumerate(('/home/codespace','/workspaces')):
-  lower=folder/f'lower{index}';upper=folder/f'upper{index}';work=folder/f'work{index}'
+  lower=folder/f'lower{index}';upper=cow/f'upper{index}';work=cow/f'work{index}'
   for p in (lower,upper,work):p.mkdir(mode=0o700)
   info=Path(path).stat();os.chown(upper,info.st_uid,info.st_gid);upper.chmod(info.st_mode&0o7777)
   subprocess.run(['mount','--bind',path,str(lower)],check=True)

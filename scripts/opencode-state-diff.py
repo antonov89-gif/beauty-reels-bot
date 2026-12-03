@@ -1,8 +1,16 @@
 """Strict, private state diagnostics. No field is dropped or treated as equivalent."""
-import hashlib,json,os,stat
+import hashlib,json,os,stat,sqlite3
 from pathlib import Path
 
 ABSENT={"diagnostic_absent":True}
+
+def context_ids(database,contexts):
+    projects={};sessions={}
+    with sqlite3.connect(Path(database).as_uri()+"?mode=ro",uri=True) as db:
+        for context in contexts:
+            rows=db.execute('select id,project_id from session where directory=? and workspace_id IS ?',context).fetchall()
+            key=json.dumps(context);projects[key]=sorted(set(row[1] for row in rows));sessions[key]=sorted(row[0] for row in rows)
+    return projects,sessions
 
 def differences(expected,actual,path=""):
     if type(expected) is not type(actual):
