@@ -24,7 +24,7 @@ def request(path,method='GET',body=None,anonymous=False):
   conn.request(method,path,json.dumps(body) if body is not None else None,headers)
   res=conn.getresponse();raw=res.read();return res.status,json.loads(raw) if raw and res.status==200 else None
  finally:conn.close()
-def main(stock):
+def main(stock,signed):
  assert os.geteuid()==0 and c.digest(stock)==STOCK
  # Entire test namespace has synthetic HOME; no real Codespace/runner data is used.
  for path in ('/home/codespace','/workspaces'):Path(path).mkdir(parents=True,exist_ok=True)
@@ -77,10 +77,14 @@ def main(stock):
   c.preflight(lease,m,server,r.inventory(server),lease.folder)
   contender=cli();time.sleep(.7);assert contender.poll() is None and c.digest(cache)==lease.sha
   stop();start(managed);assert provider()==warm;assert m.audit.database_snapshot(r.Server.discover().database(),None)==before
+  # The same lease spans the approved, unchanged combined binary swap.
+  assert c.digest(signed)=='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478'
+  stop();temporary=managed.with_name('verified-signed');shutil.copyfile(signed,temporary);temporary.chmod(0o755);os.replace(temporary,managed)
+  start(managed);assert provider()==warm and m.audit.database_snapshot(r.Server.discover().database(),None)==before
   assert r.Server.discover().env==env;lease.check();lease.release()
   contender.wait(timeout=25);assert contender.returncode==0;wait(lambda:c.digest(cache)!=lease.sha)
-  assert c.digest(stock)==original and managed.stat().st_nlink==1 and not lock.exists()
-  passes.append('full-provider-and-session-preservation; cold-preflight; startup-refresh-blocked; concurrent-native-cli-blocked; native-refresh-restored-without-env-change')
+  wait(lambda:not lock.exists());assert c.digest(stock)==original and managed.stat().st_nlink==1
+  passes.append('full-provider-and-session-preservation; cold-preflight; stock-and-signed-transition; startup-refresh-blocked; concurrent-native-cli-blocked; native-refresh-restored-without-env-change')
   stop()
   # Native flag semantics: PATH pins reads but alone does not prevent cache writes.
   pinned=folder('native-flags')/'raw.json';pinned.write_text(json.dumps(a));cache.write_text(json.dumps(a));os.utime(cache,(1,1))
@@ -113,4 +117,4 @@ def main(stock):
   result={'status':'passed','tests':passes,'snapshot_sha256':json.loads((base/'success/catalog-manifest.json').read_text())['sha256'],'fixture_catalog_revision':'A; raw SHA256 version','binary_sha256':original,'no_user_data':True,'paid_calls':0}
   (base/'result.json').write_text(json.dumps(result));print(json.dumps(result),flush=True)
  finally:stop();http.shutdown();log.close()
-if __name__=='__main__':main(Path(sys.argv[1]))
+if __name__=='__main__':main(Path(sys.argv[1]),Path(sys.argv[2]))

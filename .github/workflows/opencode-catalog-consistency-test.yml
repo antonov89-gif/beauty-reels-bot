@@ -6,6 +6,8 @@ on:
     paths: [.github/workflows/opencode-catalog-consistency-test.yml]
 permissions:
   contents: read
+  actions: read
+  attestations: read
 jobs:
   isolated:
     if: github.event_name == 'workflow_dispatch'
@@ -44,7 +46,13 @@ jobs:
           mkdir "$RUNNER_TEMP/stock"
           tar -xzf "$RUNNER_TEMP/stock.tgz" -C "$RUNNER_TEMP/stock" opencode
           echo "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173  $RUNNER_TEMP/stock/opencode" | sha256sum --check
+      - name: Verify unchanged signed artifact; no rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_RUN_ID: '46990012307'
+          PACKAGE_SHA256: 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478
+        run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/signed"
       - name: Native isolated catalog races, mismatch, rollback and refresh recovery
         run: |
           set -euo pipefail
-          sudo unshare --mount --net --pid --fork --kill-child=KILL --mount-proc /usr/bin/python3 -B tests/test-catalog-native.py "$RUNNER_TEMP/stock/opencode"
+          sudo unshare --mount --net --pid --fork --kill-child=KILL --mount-proc /usr/bin/python3 -B tests/test-catalog-native.py "$RUNNER_TEMP/stock/opencode" "$RUNNER_TEMP/signed/opencode"

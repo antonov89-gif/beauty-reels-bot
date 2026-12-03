@@ -49,4 +49,16 @@ class Tests(unittest.TestCase):
    self.assertIn("if actual!=projects or actual_database!=baseline['database'] or actual_files!=expected:",text)
    self.assertLess(text.index('catalog.release();catalog=None'),text.index("journal['committed']=True"))
    with self.assertRaises(ValueError):patch.patch(path)
+ def test_approved_installer_keeps_all_fields_and_restores_lease(self):
+  patch=load('patch-opencode-catalog-consistency')
+  source=ROOT/'scripts/opencode-bootstrap-approved.py'
+  if not source.exists():self.skipTest('Pinned bootstrap staged by CI')
+  with tempfile.TemporaryDirectory() as tmp:
+   path=Path(tmp)/'approved.py';path.write_text(source.read_text());patch.bootstrap(path);text=path.read_text()
+   self.assertIn('if after != projects:',text)
+   self.assertIn('Session database differs from backup',text)
+   self.assertIn('Memory or configuration differs from backup',text)
+   self.assertLess(text.index('catalog_consistency.preflight'),text.index('        graceful_stop(server)'))
+   self.assertLess(text.index('catalog_consistency.d.record'),text.index('if after != projects:'))
+   with self.assertRaises(ValueError):patch.bootstrap(path)
 if __name__=='__main__':unittest.main()
