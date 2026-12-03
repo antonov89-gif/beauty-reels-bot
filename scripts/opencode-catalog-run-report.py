@@ -1,9 +1,40 @@
 """Bounded read-only maintenance evidence; never treats an absent backup as verified."""
-import copy,hashlib,importlib.util,json,os,stat,sys
+import copy,hashlib,importlib.util,json,os,stat,sys,subprocess,time
 from pathlib import Path
 def load(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
 t=load('opencode-managed-transition');r=t.r;d=load('opencode-state-diff')
+def proc_audit(uid):
+ wanted=sorted(t.m.MISSING);findings=[];handles=0;missing=[]
+ def inside(value):
+  value=value.removesuffix(' (deleted)')
+  return any(value==p or value.startswith(p+'/') for p in wanted)
+ for entry in Path('/proc').iterdir():
+  if not entry.name.isdigit():continue
+  try:
+   if entry.stat().st_uid!=uid:continue
+  except OSError:continue
+  try:start=r.pid_start(int(entry.name))
+  except OSError:start=None
+  try:comm=(entry/'comm').read_text().strip()
+  except OSError:comm='unreadable'
+  item={'pid':int(entry.name),'start':start,'comm':comm};phase='cwd'
+  try:
+   cwd=os.readlink(entry/'cwd')
+   if inside(cwd):item['reference']={'kind':'cwd','target':cwd};findings.append(item);continue
+   phase='fd-list';fds=list((entry/'fd').iterdir());handles+=len(fds)
+   if handles>200000:findings.append({'error':'handle-cap'});break
+   for fd in fds:
+    try:target=os.readlink(fd)
+    except OSError:continue
+    if inside(target):item['reference']={'kind':'fd','number':fd.name,'target':target};findings.append(item);break
+  except PermissionError as error:
+   item.update(operation=phase,errno=error.errno,error='PermissionError')
+   try:item['alive_same_start']=r.pid_start(int(entry.name))==start
+   except OSError:item['alive_same_start']=False
+   findings.append(item)
+  except OSError as error:missing.append({'pid':item['pid'],'operation':phase,'errno':error.errno})
+ return {'euid':os.geteuid(),'target_uid':uid,'findings':findings,'handles':handles,'transient_errors':missing,'timestamp_ns':time.time_ns()}
 def small(path):
  if not path.exists():return None
  info=path.lstat()
@@ -44,7 +75,12 @@ def main(run,operation):
     expected['launch'][journal['guardian']]['sha256']=journal['guardian_after']
    out['files_match_expected']=r.files_state(t.a,{k:list(map(Path,v)) for k,v in journal['paths'].items()})==expected
  except Exception as error:out['current_error']=type(error).__name__
+ out['normal_proc_audit']=proc_audit(os.getuid())
+ root_probe=subprocess.run(['sudo','-n',sys.executable,'-B',str(Path(__file__)),'root-proc',str(os.getuid())],capture_output=True,text=True,timeout=35)
+ out['root_proc_audit']=json.loads(root_probe.stdout) if root_probe.returncode==0 else {'error':'root-read-only-probe-failed','code':root_probe.returncode}
  target=Path.home()/'.local/state/opencode-archive-diagnostics'/run;target.mkdir(mode=0o700)
  d.private_save(target/'report.json',out)
  print(json.dumps({'status':'read-only-catalog-result','operation':operation,'report_sha256':r.digest(target/'report.json')}))
-if __name__=='__main__':main(sys.argv[1],sys.argv[2])
+if __name__=='__main__':
+ if sys.argv[1]=='root-proc':print(json.dumps(proc_audit(int(sys.argv[2]))))
+ else:main(sys.argv[1],sys.argv[2])
