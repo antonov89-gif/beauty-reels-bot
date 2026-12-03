@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [reproduce, compare-host]
+        options: [reproduce, compare-host, transaction]
         default: reproduce
       prior_run:
         type: string
@@ -36,8 +36,9 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/forensic/$name.py"
           done
           cp "$RUNNER_TEMP/forensic/opencode-bootstrap-maintenance.py" "$RUNNER_TEMP/forensic/opencode-bootstrap-approved.py"
-          cp scripts/opencode-managed-transition.py scripts/opencode-state-diff.py scripts/opencode-state-diff-isolated.py scripts/opencode-skill-backup-scope.py "$RUNNER_TEMP/forensic/"
+          cp scripts/opencode-bootstrap-maintenance.py scripts/opencode-admission-fence.py scripts/opencode-managed-transition.py scripts/opencode-state-diff.py scripts/opencode-state-diff-isolated.py scripts/opencode-skill-backup-scope.py "$RUNNER_TEMP/forensic/"
           python3 scripts/patch-opencode-skill-scope.py "$RUNNER_TEMP/forensic/opencode-bootstrap-approved.py" "$RUNNER_TEMP/forensic/opencode-managed-transition.py"
+          python3 scripts/patch-opencode-state-diff.py "$RUNNER_TEMP/forensic/opencode-managed-transition.py"
           python3 tests/test-state-diff.py
       - name: Private COW reproduction; no working server transition
         env:
@@ -54,6 +55,7 @@ jobs:
           case "$MODE" in
             reproduce) args="$GITHUB_RUN_ID" ;;
             compare-host) args="compare-host $GITHUB_RUN_ID $PRIOR_RUN" ;;
+            transaction) args="transaction $GITHUB_RUN_ID" ;;
             *) exit 1 ;;
           esac
           tar -C "$RUNNER_TEMP/forensic" -cf - . |

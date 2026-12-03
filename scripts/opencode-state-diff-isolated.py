@@ -1,5 +1,5 @@
 """Read-only host capture, private COW namespace reproduction. Never serves on host."""
-import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time
+import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time,fcntl
 from pathlib import Path
 def mod(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
@@ -87,22 +87,69 @@ def namespace(folder):
  # Loopback only. No relay, inference, internet, forwarding or public listeners.
  subprocess.run(['ip','link','set','lo','up'],check=True)
  cfg=json.loads((folder/'input.json').read_text());uid,gid=cfg['uid'],cfg['gid']
+ if cfg.get('transaction'):
+  root=Path(cfg['server']['env']['HOME'])/'.local/state/opencode-rollout';root.mkdir(mode=0o700,exist_ok=True)
+  target=root/cfg['run'];target.mkdir(mode=0o700)
+  private=folder/'transaction';private.mkdir(mode=0o700);os.chown(private,uid,gid)
+  subprocess.run(['mount','--bind',str(private),str(target)],check=True)
  os.setgroups(cfg['groups']);os.setgid(gid);os.setuid(uid)
- collect(folder)
+ if cfg.get('transaction'):collect_transaction(folder)
+ else:collect(folder)
 
-def host(run):
+def collect_transaction(folder):
+ cfg=json.loads((folder/'input.json').read_text());source=m.stored_server(cfg['server'])
+ os.environ.clear();os.environ.update(source.env)
+ database=source.database();database.unlink()
+ for suffix in ('-wal','-shm'):Path(str(database)+suffix).unlink(missing_ok=True)
+ shutil.copyfile(folder/'seed.db',database)
+ with sqlite3.connect(database) as db:db.execute('PRAGMA journal_mode=DELETE');db.execute('PRAGMA journal_mode=WAL')
+ out={'mode':'private-exact-transaction','samples':{},'comparisons':{},'database':{}}
+ logfile=(folder/'transaction-original.log').open('ab')
+ process=subprocess.Popen(source.argv,executable=source.executable,cwd=source.cwd,env=source.env,
+                          stdin=subprocess.DEVNULL,stdout=logfile,stderr=logfile,start_new_session=True)
+ tx=Path(source.env['HOME'])/'.local/state/opencode-rollout'/cfg['run']
+ try:
+  deadline=time.monotonic()+45
+  while process.poll() is None:
+   try:current=r.Server.discover();current.health();break
+   except Exception:
+    if time.monotonic()>deadline:raise TimeoutError('Private original health deadline')
+    time.sleep(.25)
+  else:raise RuntimeError('Private original exited')
+  with (tx.parent/'controller.lock').open('ab') as lock:
+   os.fchmod(lock.fileno(),0o600);fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+   try:out['transaction_result']=t.transition(tx)
+   except Exception as error:out['transaction_result']={'status':'blocked-or-rolled-back','error_class':type(error).__name__,'error':str(error)}
+  for name in ('state-diff.json','state-diff-failure.json','recovery.json','keeper-closed.json'):
+   if (tx/name).exists():out[name]=json.loads((tx/name).read_text())
+  if 'state-diff.json' in out:
+   value=out['state-diff.json'];out['comparisons']['exact-transaction']=value['project_differences']
+   out['database']={'differences':value['database_differences']};out['file_differences']=value['file_differences']
+  d.private_save(folder/'private-result.json',out)
+ finally:
+  # Only listeners visible in this PID+network namespace can be stopped here.
+  for pid in r.listener_pids():
+   if pid!=process.pid and Path('/proc/'+str(pid)+'/ns/net').readlink()!=Path('/proc/self/ns/net').readlink():
+    raise RuntimeError('Unexpected namespace identity during private cleanup')
+   os.kill(pid,signal.SIGTERM)
+  try:process.wait(timeout=20)
+  except subprocess.TimeoutExpired:os.killpg(process.pid,signal.SIGKILL);process.wait()
+  logfile.close()
+
+def host(run,transaction=False):
  if not run.isdigit():raise ValueError('Invalid run')
  os.umask(0o077);live=r.Server.discover();live.health();contexts=r.inventory(live)
  report=Path(live.env['HOME'])/'.local/state/opencode-archive-diagnostics'/run;report.mkdir(mode=0o700)
  scratch=Path('/var/tmp')/('opencode-state-diff-'+run);scratch.mkdir(mode=0o700)
  for p in Path(__file__).parent.glob('*.py'):shutil.copyfile(p,scratch/p.name)
- d.private_save(scratch/'input.json',{'server':m.record_server(live),'contexts':contexts,'uid':os.getuid(),'gid':os.getgid(),'groups':os.getgroups()})
+ d.private_save(scratch/'input.json',{'server':m.record_server(live),'contexts':contexts,'uid':os.getuid(),'gid':os.getgid(),'groups':os.getgroups(),'run':run,'transaction':transaction})
  before=t.a.database_snapshot(live.database(),scratch/'seed.db');identity=t.source_identity(live.executable)
  # Captured source/backup is owner-private; never copied to an external runner.
  journal=Path(live.env['HOME'])/'.local/state/opencode-rollout/47105817490/journal.json'
  previous=json.loads(journal.read_text());d.private_save(scratch/'prior-environment-diff.json',list(d.differences(previous['server'],m.record_server(live))))
  with (scratch/'namespace.log').open('ab') as log:
-  cp=subprocess.run(['sudo','-n','unshare','--mount','--net','--pid','--fork','--mount-proc',sys.executable,'-B',str(scratch/Path(__file__).name),'namespace',str(scratch)],stdout=log,stderr=log,timeout=420)
+  try:cp=subprocess.run(['sudo','-n','unshare','--mount','--net','--pid','--fork','--kill-child=KILL','--mount-proc',sys.executable,'-B',str(scratch/Path(__file__).name),'namespace',str(scratch)],stdout=log,stderr=log,timeout=420)
+  except subprocess.TimeoutExpired:cp=subprocess.CompletedProcess([],124)
  result_path=scratch/'private-result.json'
  if result_path.exists():
   result=json.loads(result_path.read_text());summary={key:{'count':len(val),'first':val[:30]} for key,val in result.get('comparisons',{}).items()}
@@ -110,6 +157,8 @@ def host(run):
  after=r.Server.discover()
  unchanged=(after.pid,after.start_time)==(live.pid,live.start_time) and t.source_identity(after.executable)==identity and t.a.database_snapshot(after.database(),None)==before
  out={'exit_code':cp.returncode,'host_unchanged':unchanged,'private_folder':str(scratch),'comparisons':summary,
+      'transaction_result':result.get('transaction_result'),'file_differences':result.get('file_differences'),
+      'failure':result.get('state-diff-failure.json'),
       'database':result.get('database',{}),'environments':{key:{k:v for k,v in val.items() if k not in ('expected','actual','resource_limits')} for key,val in result.get('environment',{}).items()},
       'namespace_log':(scratch/'namespace.log').read_text()[-12000:] if cp.returncode else None,
       'report_sha256':r.digest(result_path) if result_path.exists() else None}
@@ -144,4 +193,5 @@ def compare_host(run,prior):
 if __name__=='__main__':
  if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
  elif sys.argv[1]=='compare-host':compare_host(sys.argv[2],sys.argv[3])
+ elif sys.argv[1]=='transaction':host(sys.argv[2],True)
  else:host(sys.argv[1])
