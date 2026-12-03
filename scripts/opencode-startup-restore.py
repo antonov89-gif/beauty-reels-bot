@@ -50,7 +50,8 @@ def root_write(data,expected):
 def main(run):
  if not re.fullmatch("[0-9]{1,20}",run):raise ValueError("Invalid run")
  home=Path.home()
- if str(home)!="/home/codespace" or os.environ.get("CODESPACE_NAME")!="special-halibut-777qqxv64w662xqgv":raise ValueError("Wrong existing Codespace")
+ metadata=json.loads(Path("/workspaces/.codespaces/shared/merged_devcontainer.json").read_text())
+ if str(home)!="/home/codespace" or metadata.get("remoteEnv",{}).get("CODESPACE_NAME")!="special-halibut-777qqxv64w662xqgv":raise ValueError("Wrong existing Codespace")
  guardian=home/".local/bin/opencode-guardian.sh";entry=Path("/workspaces/.opencode-recovery/start-opencode.sh");bashrc=home/".bashrc";init=Path("/usr/local/share/ssh-init.sh")
  for p,expected in ((guardian,OLD_GUARDIAN),(entry,OLD_RECOVERY),(bashrc,OLD_BASHRC),(init,OLD_INIT)):
   if p.is_symlink() or digest(p)!=expected:raise ValueError("Reviewed startup source changed: "+p.name)
