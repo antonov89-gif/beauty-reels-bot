@@ -7,6 +7,11 @@ def load(name):
  s=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
 c=load('opencode-catalog-consistency')
 class Tests(unittest.TestCase):
+ def test_symlink_dotdot_cannot_hide_a_different_native_mutable_root(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);target=root/'elsewhere/child';target.mkdir(parents=True);(root/'alias').symlink_to(target,target_is_directory=True)
+   server=SimpleNamespace(env={'HOME':'/home/codespace'},cwd=Path('/home/codespace/project'),database=lambda:Path('/home/codespace/data/opencode.db'),base=lambda _:root/'alias/../target')
+   with self.assertRaisesRegex(c.CatalogError,'Ambiguous'):c.preflight_scope(server,[])
  def test_invalid_cache_cannot_be_mistaken_for_compiled_fallback(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);env,cache=self.setup_fixture(root)

@@ -102,8 +102,15 @@ def preflight_scope(server,contexts):
  # Resolve before launch: a custom DB/config symlink must never escape COW.
  roots=(Path('/home/codespace'),Path('/workspaces'))
  paths=[Path(server.env['HOME']),Path(server.cwd),server.database()]
- paths.extend(server.base(key) for key in ('CONFIG','DATA','STATE','CACHE'))
- paths.extend(Path(server.env[key]) for key in ('OPENCODE_CONFIG_DIR','OPENCODE_CONFIG') if server.env.get(key))
+ for key in ('CONFIG','DATA','STATE','CACHE'):
+  raw=server.base(key);native=Path(os.path.normpath(str(raw)))
+  if raw.resolve()!=native.resolve():raise CatalogError('Ambiguous symlink/.. in mutable XDG path; no transition')
+  paths.extend((raw,native))
+ for key in ('OPENCODE_CONFIG_DIR','OPENCODE_CONFIG'):
+  if server.env.get(key):
+   raw=Path(server.env[key]);native=Path(os.path.normpath(str(raw)))
+   if raw.resolve()!=native.resolve():raise CatalogError('Ambiguous symlink/.. in configuration path; no transition')
+   paths.extend((raw,native))
  paths.extend(Path(directory) for directory,_ in contexts if Path(directory).is_dir())
  for path in paths:
   resolved=path.resolve()
