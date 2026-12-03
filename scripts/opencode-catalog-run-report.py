@@ -35,6 +35,25 @@ def proc_audit(uid):
    findings.append(item)
   except OSError as error:missing.append({'pid':item['pid'],'operation':phase,'errno':error.errno})
  return {'euid':os.geteuid(),'target_uid':uid,'findings':findings,'handles':handles,'transient_errors':missing,'timestamp_ns':time.time_ns()}
+def quiet_worker(folder):
+ import time
+ samples=[]
+ for delay in (3,2,2):
+  time.sleep(delay);pids,unknown=r.proc_activity(sorted(t.m.MISSING))
+  samples.append({'pids':pids,'unknown':unknown,'timestamp_ns':time.time_ns()})
+ d.private_save(Path(folder)/'quiet-proc.json',{'samples':samples,'strict_guard_passes':all(not x['pids'] and x['unknown']==0 for x in samples)})
+def quiet_launch(run):
+ import shutil,subprocess
+ os.umask(0o077);folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
+ pids,unknown=r.proc_activity(sorted(t.m.MISSING));d.private_save(folder/'connected-proc.json',{'pids':pids,'unknown':unknown})
+ inputs=folder/'probe-inputs';inputs.mkdir(mode=0o700)
+ for path in Path(__file__).parent.glob('*.py'):shutil.copyfile(path,inputs/path.name)
+ subprocess.Popen([sys.executable,'-B',str(inputs/Path(__file__).name),'quiet-worker',str(folder)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=(folder/'quiet-worker.log').open('ab'),start_new_session=True)
+ print('Detached read-only guard probe started; no service operation')
+def quiet_read(run):
+ folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run
+ d.private_save(folder/'report.json',{'connected':small(folder/'connected-proc.json'),'disconnected':small(folder/'quiet-proc.json')})
+ print('Read-only transport experiment saved')
 def small(path):
  if not path.exists():return None
  info=path.lstat()
@@ -83,4 +102,7 @@ def main(run,operation):
  print(json.dumps({'status':'read-only-catalog-result','operation':operation,'report_sha256':r.digest(target/'report.json')}))
 if __name__=='__main__':
  if sys.argv[1]=='root-proc':print(json.dumps(proc_audit(int(sys.argv[2]))))
+ elif sys.argv[1]=='quiet-worker':quiet_worker(sys.argv[2])
+ elif sys.argv[1]=='quiet-launch':quiet_launch(sys.argv[2])
+ elif sys.argv[1]=='quiet-read':quiet_read(sys.argv[2])
  else:main(sys.argv[1],sys.argv[2])
