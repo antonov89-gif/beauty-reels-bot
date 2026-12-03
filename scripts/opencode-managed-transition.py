@@ -98,13 +98,16 @@ def read(path):
  return json.loads(path.read_text())
 for folder in root.iterdir():
  if not folder.name.isdigit() or not folder.is_dir():continue
+ s=folder.lstat()
+ if not stat.S_ISDIR(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077:
+  raise SystemExit("Unsafe transaction directory")
  p=folder/"journal.json"
  if not p.exists():continue
  j=read(p);result=read(folder/"result.json") if (folder/"result.json").exists() else {}
- recovered=read(folder/"recovery.json") if (folder/"recovery.json").exists() else {}
+ closed=read(folder/"keeper-closed.json") if (folder/"keeper-closed.json").exists() else {}
  if j.get("committed") is True:expected=j["intended"]
  elif result.get("status")=="rolled-back" and result.get("sha256")==j["original"]:expected=j["original"]
- elif result.get("status")=="blocked-or-rolled-back" and (recovered.get("status")=="original-restarted" or not j.get("candidate_pid")):
+ elif closed.get("status")=="rolled-back" and closed.get("sha256")==j["original"] and closed.get("authenticated_health") is True:
   expected=j["original"]
  else:raise SystemExit("Unresolved maintenance journal; preserve data and complete reviewed recovery first")
  target=Path(j["server"]["executable"])

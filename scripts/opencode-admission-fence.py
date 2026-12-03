@@ -93,6 +93,19 @@ def main():
         result = {"status": "passed" if journal.get("committed") else "rolled-back",
                   "detail": "Independent keeper completed recovery after controller exit",
                   "sha256": journal["intended"] if journal.get("committed") else journal["original"]}
+        # Durable keeper evidence remains available if the controller later writes
+        # a generic blocked result, or dies before writing any final result.
+        if not journal.get("committed"):
+            closure = folder / ".keeper-closed.tmp"
+            with closure.open("w") as f:
+                json.dump({"status": "rolled-back", "sha256": journal["original"],
+                           "authenticated_health": True}, f)
+                f.flush(); os.fsync(f.fileno())
+            os.chmod(closure, 0o600); os.chown(closure, owner, group)
+            os.replace(closure, folder / "keeper-closed.json")
+            directory_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+            try: os.fsync(directory_fd)
+            finally: os.close(directory_fd)
         temporary = folder / ".keeper-result.tmp"
         with temporary.open("w") as f:
             json.dump(result, f); f.flush(); os.fsync(f.fileno())
@@ -120,7 +133,10 @@ def main():
                 break
             request = json.loads(line)
             if request.get("op") == "release":
-                release = True
+                current = json.loads((folder / "journal.json").read_text())
+                release = bool(current.get("committed")) or recover()
+                if not release:
+                    raise RuntimeError("Recovery closure not confirmed; admission remains closed")
                 reply({"released": True})
                 return
             if request.get("op") == "quiesce":

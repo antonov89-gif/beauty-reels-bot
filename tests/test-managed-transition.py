@@ -153,9 +153,9 @@ def main(stock,candidate):
     # Exercise actual startup evidence classification, without changing live data.
     gate=guardian.read_text().split("<<'TRANSACTIONCHECKPY'\n",1)[1].split('\nTRANSACTIONCHECKPY',1)[0]
     txroot=home/'.local/state/opencode-rollout';txroot.mkdir(mode=0o700,exist_ok=True)
-    def evidence(number,journal,result=None,recovery=None):
+    def evidence(number,journal,result=None,closure=None):
      p=txroot/str(number);p.mkdir(mode=0o700)
-     for name,value in (('journal',journal),('result',result),('recovery',recovery)):
+     for name,value in (('journal',journal),('result',result),('keeper-closed',closure)):
       if value is not None:
        f=p/(name+'.json');f.write_text(json.dumps(value));f.chmod(0o600)
      return p
@@ -173,6 +173,12 @@ def main(stock,candidate):
     p=evidence(105,{'server':{'executable':str(managed)},'original':t.CANDIDATE,'intended':t.STOCK,'committed':True})
     q=evidence(106,{'server':{'executable':str(managed)},'original':t.STOCK,'intended':t.CANDIDATE,'committed':True})
     assert gated()==0;shutil.rmtree(p);shutil.rmtree(q)
+    j['original']=t.CANDIDATE
+    p=evidence(107,j,{'status':'blocked-or-rolled-back'})
+    assert gated()!=0;shutil.rmtree(p)
+    p=evidence(108,j,{'status':'blocked-or-rolled-back'},
+               {'status':'rolled-back','sha256':t.CANDIDATE,'authenticated_health':True})
+    assert gated()==0;shutil.rmtree(p)
     print('PASS committed journal without result, unresolved journal refusal, confirmed recovery and latest-version reconciliation',flush=True)
     # Stop only the disposable fixture server. A held controller lock excludes
     # guardian launch even when no server exists; then concurrent normal starts
