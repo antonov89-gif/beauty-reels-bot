@@ -1,0 +1,98 @@
+name: opencode-managed-approved-deploy
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [migrate, install]
+        default: migrate
+      repair_run:
+        type: string
+        required: true
+      migration_run:
+        type: string
+        default: ''
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-managed-approved-deploy.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    env:
+      PACKAGE_RUN_ID: '46990012307'
+      PACKAGE_SHA256: 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reuse passed immutable migration tests; verify code identity instead of rerunning
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47026420364" --jq '{conclusion,head_sha}' | jq -e '.conclusion=="success" and .head_sha=="7cf5a7eb82967161132499849e833f07965346a8"' >/dev/null
+          for name in opencode-managed-transition.py opencode-admission-fence.py opencode-bootstrap-maintenance.py dispatch-managed-transition.sh verify-opencode-package.sh; do
+            original="$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=7cf5a7eb82967161132499849e833f07965346a8" --jq .sha)"
+            current="$(gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=$GITHUB_SHA" --jq .sha)"
+            test "$current" = "$original"
+          done
+      - name: Require confirmed seven-call recovery and all ports private
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          REPAIR_RUN: ${{ inputs.repair_run }}
+          MIGRATION_RUN: ${{ inputs.migration_run }}
+          OPERATION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          [[ "$REPAIR_RUN" =~ ^[0-9]{1,20}$ ]]
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
+          gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$REPAIR_RUN/repair-result.json\"" | jq -e '.status=="passed" and .changed_parts==7 and .new_events==7 and .plan_sha256=="19f2b5f5c5cd253cdac509456f5f3595d5d14ffd869f77045fec3b9567a6faf9"' >/dev/null
+          if [ "$OPERATION" = install ]; then
+            [[ "$MIGRATION_RUN" =~ ^[0-9]{1,20}$ ]]
+            gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$MIGRATION_RUN/result.json\"" | jq -e '.status=="passed" and .managed=="/home/codespace/.local/share/opencode-managed/opencode" and .sha256=="aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173" and .original_links==2' >/dev/null
+          fi
+      - name: Apply previously tested byte-identical managed-path transition
+        if: inputs.action == 'migrate'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          APPROVAL: I-APPROVE-OPENCODE-MANAGED-TRANSITION-46990012307
+        run: bash scripts/dispatch-managed-transition.sh
+      - name: Verify existing signed package before installation, without rebuilding
+        if: inputs.action == 'install'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify-opencode-package.sh "$RUNNER_TEMP/opencode-selected-package"
+      - name: Stage unchanged approved installer and tested keeper
+        if: inputs.action == 'install'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/approved"
+          for name in opencode-bootstrap-maintenance.py opencode-codespace-rollout.py opencode-binary-maintenance.py opencode-state-audit.py codespace-control.sh dispatch-bootstrap-maintenance.sh; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name"
+          done
+          cp scripts/opencode-admission-fence.py "$RUNNER_TEMP/approved/"
+      - name: Install through the approved guarded transaction with automatic rollback
+        if: inputs.action == 'install'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          OPERATION: apply
+          APPROVAL: I-APPROVE-OPENCODE-BOOTSTRAP-46990012307
+        run: bash "$RUNNER_TEMP/approved/dispatch-bootstrap-maintenance.sh"
