@@ -1,8 +1,9 @@
 name: opencode-file-pack-tests
 on:
+  workflow_dispatch:
   push:
     branches: [chatgpt/opencode-archive-diagnostic]
-    paths: [.github/workflows/opencode-file-pack-tests.yml]
+    paths: [.github/workflows/opencode-file-pack-tests.yml, tools/disk-recovery/file_pack.py, tools/disk-recovery/test_file_pack.py]
 permissions:
   contents: read
 jobs:
