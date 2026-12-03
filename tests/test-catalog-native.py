@@ -29,7 +29,7 @@ def main(stock,signed):
  # Entire test namespace has synthetic HOME; no real Codespace/runner data is used.
  for path in ('/home/codespace','/workspaces'):Path(path).mkdir(parents=True,exist_ok=True)
  subprocess.run(['mount','--make-rprivate','/'],check=True)
- subprocess.run(['mount','-t','tmpfs','-o','mode=0700,size=384m','tmpfs','/home/codespace'],check=True)
+ subprocess.run(['mount','-t','tmpfs','-o','mode=0700,size=1g','tmpfs','/home/codespace'],check=True)
  subprocess.run(['ip','link','set','lo','up'],check=True)
  home=Path('/home/codespace');project=home/'youtube-factory';project.mkdir()
  cfg=home/'.config/opencode';cfg.mkdir(parents=True)
@@ -89,9 +89,13 @@ def main(stock,signed):
   # Native flag semantics: PATH pins reads but alone does not prevent cache writes.
   pinned=folder('native-flags')/'raw.json';pinned.write_text(json.dumps(a));cache.write_text(json.dumps(a));os.utime(cache,(1,1))
   disabled={**env,'OPENCODE_MODELS_PATH':str(pinned),'OPENCODE_DISABLE_MODELS_FETCH':'1'};requests=state['requests'];start(stock,disabled);pinned_api=provider();time.sleep(.5)
-  assert state['requests']==requests;stop()
+  assert state['requests']==requests
+  forced=cli(disabled);forced.wait(timeout=25);assert forced.returncode==0 and state['requests']>requests
+  assert json.loads(cache.read_text())==b and provider()==pinned_api;stop()
+  cache.write_text(json.dumps(a));os.utime(cache,(1,1));requests=state['requests']
   unpinned_refresh={**env,'OPENCODE_MODELS_PATH':str(pinned)};start(stock,unpinned_refresh);assert provider()==pinned_api
-  wait(lambda:json.loads(cache.read_text())==b);stop();passes.append('native-disable-fetch-and-custom-path-semantics-confirmed')
+  wait(lambda:json.loads(cache.read_text())==b);assert state['requests']>requests
+  stop();passes.append('native-disable-fetch-suppresses-background-but-not-explicit-refresh; custom-path-alone-does-not-suppress-cache-writes')
   # A warm in-memory A with on-disk B is refused before source shutdown.
   cache.write_text(json.dumps(a));start(stock,{**env,'OPENCODE_DISABLE_MODELS_FETCH':'1'});live=provider();source_pid=process.pid
   updater=cli();updater.wait(timeout=25);assert json.loads(cache.read_text())==b

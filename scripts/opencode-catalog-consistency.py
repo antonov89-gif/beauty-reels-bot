@@ -72,6 +72,7 @@ class Lease:
  def compare(self,warm,cold):
   self.check()
   d.private_save(self.folder/'catalog-preflight-diff.json',{'expected':warm,'actual':cold,'differences':list(d.differences(warm,cold))})
+  self.manifest['preflight_equal']=warm==cold;self.save()
   if warm!=cold:raise CatalogError('Live in-memory catalog does not match the locked snapshot; original remains running')
   self.manifest['phase']='preflight-matched';self.save()
  def release(self):
