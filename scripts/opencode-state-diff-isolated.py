@@ -1,5 +1,5 @@
 """Read-only host capture, private COW namespace reproduction. Never serves on host."""
-import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time,fcntl,re,collections
+import importlib.util,json,os,shutil,signal,sqlite3,subprocess,sys,time,fcntl,re,collections,copy
 from pathlib import Path
 def mod(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
@@ -98,6 +98,7 @@ def namespace(folder):
 
 def collect_transaction(folder):
  cfg=json.loads((folder/'input.json').read_text());source=m.stored_server(cfg['server'])
+ source_identity=t.source_identity(source.executable)
  os.environ.clear();os.environ.update(source.env)
  database=source.database();database.unlink()
  for suffix in ('-wal','-shm'):Path(str(database)+suffix).unlink(missing_ok=True)
@@ -118,13 +119,37 @@ def collect_transaction(folder):
   else:raise RuntimeError('Private original exited')
   with (tx.parent/'controller.lock').open('ab') as lock:
    os.fchmod(lock.fileno(),0o600);fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+   original_project_state=m.project_state
+   if cfg.get('fixture_fault'):
+    def injected(server,contexts):
+     value,skills=original_project_state(server,contexts)
+     if server.executable==Path(server.env['HOME'])/'.local/share/opencode-managed/opencode':
+      value=copy.deepcopy(value)
+      value[next(iter(value))]['/config']['diagnostic_fixture_only']='intentional-preservation-gate-test'
+     return value,skills
+    m.project_state=injected
    try:out['transaction_result']=t.transition(tx)
    except Exception as error:out['transaction_result']={'status':'blocked-or-rolled-back','error_class':type(error).__name__,'error':str(error)}
+   finally:m.project_state=original_project_state
   for name in ('state-diff.json','state-diff-failure.json','recovery.json','keeper-closed.json'):
    if (tx/name).exists():out[name]=json.loads((tx/name).read_text())
   if 'state-diff.json' in out:
    value=out['state-diff.json'];out['comparisons']['exact-transaction']=value['project_differences']
    out['database']={'differences':value['database_differences']};out['file_differences']=value['file_differences']
+  if cfg.get('fixture_fault'):
+   current=r.Server.discover();current.health()
+   journal=json.loads((tx/'journal.json').read_text())
+   out['fixture_assertions']={
+    'synthetic_in_memory_fault_only':True,
+    'strict_gate_blocked':out['transaction_result'].get('error')=='Managed copy does not preserve the complete session and tool state',
+    'one_exact_diff':len(out['comparisons'].get('exact-transaction',[]))==1,
+    'diagnostic_predates_recovery':(tx/'state-diff.json').stat().st_mtime_ns<(tx/'recovery.json').stat().st_mtime_ns,
+    'error_saved_before_recovery':(tx/'state-diff-failure.json').stat().st_mtime_ns<(tx/'recovery.json').stat().st_mtime_ns,
+    'original_restarted':current.executable==source.executable,
+    'database_unchanged':t.a.database_snapshot(current.database(),None)==t.a.database_snapshot(folder/'seed.db',None),
+    'files_unchanged':r.files_state(t.a,{key:list(map(Path,values)) for key,values in journal['paths'].items()})==journal['files'],
+    'original_hardlinks_unchanged':t.source_identity(source.executable)==source_identity}
+   if not all(out['fixture_assertions'].values()):raise AssertionError('Private diagnostic rollback regression')
   d.private_save(folder/'private-result.json',out)
  finally:
   # Only listeners visible in this PID+network namespace can be stopped here.
@@ -136,13 +161,13 @@ def collect_transaction(folder):
   except subprocess.TimeoutExpired:os.killpg(process.pid,signal.SIGKILL);process.wait()
   logfile.close()
 
-def host(run,transaction=False):
+def host(run,transaction=False,fixture_fault=False):
  if not run.isdigit():raise ValueError('Invalid run')
  os.umask(0o077);live=r.Server.discover();live.health();contexts=r.inventory(live)
  report=Path(live.env['HOME'])/'.local/state/opencode-archive-diagnostics'/run;report.mkdir(mode=0o700)
  scratch=Path('/var/tmp')/('opencode-state-diff-'+run);scratch.mkdir(mode=0o700)
  for p in Path(__file__).parent.glob('*.py'):shutil.copyfile(p,scratch/p.name)
- d.private_save(scratch/'input.json',{'server':m.record_server(live),'contexts':contexts,'uid':os.getuid(),'gid':os.getgid(),'groups':os.getgroups(),'run':run,'transaction':transaction})
+ d.private_save(scratch/'input.json',{'server':m.record_server(live),'contexts':contexts,'uid':os.getuid(),'gid':os.getgid(),'groups':os.getgroups(),'run':run,'transaction':transaction,'fixture_fault':fixture_fault})
  before=t.a.database_snapshot(live.database(),scratch/'seed.db');identity=t.source_identity(live.executable)
  # Captured source/backup is owner-private; never copied to an external runner.
  journal=Path(live.env['HOME'])/'.local/state/opencode-rollout/47105817490/journal.json'
@@ -159,9 +184,11 @@ def host(run,transaction=False):
  out={'exit_code':cp.returncode,'host_unchanged':unchanged,'private_folder':str(scratch),'comparisons':summary,
       'transaction_result':result.get('transaction_result'),'file_differences':result.get('file_differences'),
       'failure':result.get('state-diff-failure.json'),
+      'fixture_assertions':result.get('fixture_assertions'),
       'database':result.get('database',{}),'environments':{key:{k:v for k,v in val.items() if k not in ('expected','actual','resource_limits')} for key,val in result.get('environment',{}).items()},
       'namespace_log':(scratch/'namespace.log').read_text()[-12000:] if cp.returncode else None,
       'report_sha256':r.digest(result_path) if result_path.exists() else None}
+ if fixture_fault:out['cached_facts']=cached_facts()
  d.private_save(report/'report.json',out)
  print(json.dumps({'status':'isolated-complete' if cp.returncode==0 else 'isolated-blocked','exit_code':cp.returncode,'host_unchanged':unchanged,'report_sha256':r.digest(report/'report.json')}))
  if not unchanged:raise RuntimeError('Host changed during read-only diagnosis; do not retry production')
@@ -201,14 +228,39 @@ def historical(run):
    if stamp and window[0]<=stamp[1][:19]<=window[1]:selected.append(line.rstrip())
  d.private_save(folder/'historical-application-log.json',{'file':str(path),'window':window,'lines':selected})
  out={'window':window,'lines':len(selected),'log_sha256':r.digest(folder/'historical-application-log.json'),
-      'warnings_errors':[line for line in selected if re.search(r'level=(?:Warn|Error|Fatal)',line)],
+      'warnings_errors':[line for line in selected if re.search(r'level=(?:Warn|Error|Fatal)',line,re.I)],
       'all_lines':selected if len(selected)<=500 else selected[-500:]}
  d.private_save(folder/'report.json',out)
  print(json.dumps({'status':'read-only-historical-logs','lines':len(selected),'warnings_errors':len(out['warnings_errors']),'report_sha256':r.digest(folder/'report.json')}))
+
+def cached_facts():
+ home=Path.home();root=home/'.local/state/opencode-archive-diagnostics'
+ tx=json.loads(Path('/var/tmp/opencode-state-diff-47112571036/transaction/state-diff.json').read_text())
+ host=json.loads((root/'47111615077/host-api.json').read_text())
+ timed=json.loads(Path('/var/tmp/opencode-state-diff-47110161180/private-result.json').read_text())
+ before,after=tx['launch_before'],tx['launch_after']
+ out={'limits_equal_original_managed':before['limits']==after['limits'],'limits_equal_host_fixture':host['launch']['limits']==after['limits'],
+      'env_diff_keys':[field for field,*_ in d.differences(before['env'],after['env'])],
+      'cwd_equal':before['cwd']==after['cwd'],'argv_tail_equal':before['argv'][1:]==after['argv'][1:],
+      'executable_before':before['executable'],'executable_after':after['executable'],
+      'contexts':[{'context':json.loads(key),'skills':len(value['/skill']),'agents':len(value['/agent']),
+                   'builtin_available':'customize-opencode' in value['/skill'],
+                   'mcp_status_counts':dict(collections.Counter(x.get('status','unknown') for x in value['/mcp'].values()))}
+                  for key,value in tx['actual_projects'].items()],
+      'timings':{mode:[{'wait_before_seconds':sample['delay'],'capture_seconds':round(sample['seconds'],3)} for sample in values] for mode,values in timed['samples'].items()},
+      'project_diff_count':len(tx['project_differences']),'database_diff_count':len(tx['database_differences']),'file_diff_count':len(tx['file_differences'])}
+ return out
+
+def facts(run):
+ if not run.isdigit():raise ValueError('Invalid diagnostic ID')
+ os.umask(0o077);folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
+ d.private_save(folder/'report.json',cached_facts());print(json.dumps({'status':'read-only-cached-facts','report_sha256':r.digest(folder/'report.json')}))
 
 if __name__=='__main__':
  if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
  elif sys.argv[1]=='compare-host':compare_host(sys.argv[2],sys.argv[3])
  elif sys.argv[1]=='transaction':host(sys.argv[2],True)
+ elif sys.argv[1]=='transaction-fault':host(sys.argv[2],True,True)
  elif sys.argv[1]=='historical':historical(sys.argv[2])
+ elif sys.argv[1]=='facts':facts(sys.argv[2])
  else:host(sys.argv[1])

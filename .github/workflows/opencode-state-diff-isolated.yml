@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [reproduce, compare-host, transaction, historical]
+        options: [reproduce, compare-host, transaction, transaction-fault, historical, facts]
         default: reproduce
       prior_run:
         type: string
@@ -57,6 +57,8 @@ jobs:
             compare-host) args="compare-host $GITHUB_RUN_ID $PRIOR_RUN" ;;
             transaction) args="transaction $GITHUB_RUN_ID" ;;
             historical) args="historical $GITHUB_RUN_ID" ;;
+            facts) args="facts $GITHUB_RUN_ID" ;;
+            transaction-fault) args="transaction-fault $GITHUB_RUN_ID" ;;
             *) exit 1 ;;
           esac
           tar -C "$RUNNER_TEMP/forensic" -cf - . |
