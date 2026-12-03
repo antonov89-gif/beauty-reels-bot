@@ -5,6 +5,10 @@ on:
       prior_run:
         type: string
         required: true
+      diagnostic:
+        type: choice
+        options: [result, capacity-plan]
+        default: result
   push:
     branches: [chatgpt/opencode-archive-diagnostic]
     paths: [.github/workflows/opencode-catalog-run-report.yml]
@@ -44,6 +48,7 @@ jobs:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
           PRIOR_RUN: ${{ inputs.prior_run }}
+          DIAGNOSTIC: ${{ inputs.diagnostic }}
           PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
         run: |
           set -euo pipefail
@@ -51,6 +56,7 @@ jobs:
           bash scripts/codespace-control.sh ssh-ready
           [[ "$PRIOR_RUN" =~ ^[0-9]{1,20}$ ]]
           args="$GITHUB_RUN_ID $PRIOR_RUN"
+          if [ "$DIAGNOSTIC" = capacity-plan ]; then args="capacity-plan $GITHUB_RUN_ID"; fi
           tar -C "$RUNNER_TEMP/forensic" -cf - . |
             gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; python3 -B \"\$d/opencode-catalog-run-report.py\" $args"
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py

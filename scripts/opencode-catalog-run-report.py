@@ -54,6 +54,33 @@ def quiet_read(run):
  folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run
  d.private_save(folder/'report.json',{'connected':small(folder/'connected-proc.json'),'disconnected':small(folder/'quiet-proc.json')})
  print('Read-only transport experiment saved')
+def capacity_plan(run):
+ import shutil,zlib
+ if not run.isdigit():raise ValueError('Invalid run')
+ os.umask(0o077);os.nice(10);folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
+ names=('catalog-preflight-gp3mrxyr','catalog-preflight-3rl036gx','catalog-preflight-jy0lyp09',
+  'opencode-state-diff-47109733608','opencode-state-diff-47110161180','opencode-state-diff-47109371455',
+  'opencode-state-diff-47112571036','opencode-state-diff-47114326192')
+ report={'mode':'read-only-capacity-plan','sources_modified':False,'archives_created':False,'entries':[],'free_before':shutil.disk_usage(Path.home()).free}
+ for name in names:
+  path=Path('/var/tmp')/name;info=path.lstat()
+  if not stat.S_ISDIR(info.st_mode) or path.is_symlink() or info.st_uid!=os.getuid():raise ValueError('Unexpected diagnostic root')
+  size=subprocess.run(['sudo','-n','du','-s','-x','-B1','--',str(path)],capture_output=True,text=True,check=True,timeout=30)
+  with (folder/(name+'.tar-stderr')).open('wb') as log:
+   process=subprocess.Popen(['sudo','-n','timeout','75','tar','--sort=name','--numeric-owner','--acls','--xattrs','--format=posix','--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime','-C','/var/tmp','-cf','-',name],stdout=subprocess.PIPE,stderr=log)
+   compressor=zlib.compressobj(1,zlib.DEFLATED,31);compressed=hashlib.sha256();raw=hashlib.sha256();count=0;raw_count=0
+   while True:
+    chunk=process.stdout.read(1024*1024)
+    if not chunk:break
+    raw_count+=len(chunk);raw.update(chunk);encoded=compressor.compress(chunk);compressed.update(encoded);count+=len(encoded)
+   encoded=compressor.flush();compressed.update(encoded);count+=len(encoded)
+   code=process.wait(timeout=5)
+  if code:raise RuntimeError('Diagnostic archive dry run failed; sources unchanged')
+  report['entries'].append({'path':str(path),'inode':info.st_ino,'uid':info.st_uid,'mode':oct(stat.S_IMODE(info.st_mode)),'allocated_bytes':int(size.stdout.split()[0]),'tar_bytes':raw_count,'tar_sha256':raw.hexdigest(),'gzip_estimated_bytes':count,'gzip_sha256':compressed.hexdigest()})
+ report['estimated_reclaimed_bytes']=sum(e['allocated_bytes']-e['gzip_estimated_bytes'] for e in report['entries'])
+ report['requires_separate_archive_approval']=True;report['inactivity_must_be_reverified_before_archiving']=True
+ d.private_save(folder/'report.json',report)
+ print(json.dumps({'status':'read-only-capacity-plan','report_sha256':r.digest(folder/'report.json'),'sources_modified':False}))
 def small(path):
  if not path.exists():return None
  info=path.lstat()
@@ -183,4 +210,5 @@ if __name__=='__main__':
  elif sys.argv[1]=='quiet-worker':quiet_worker(sys.argv[2])
  elif sys.argv[1]=='quiet-launch':quiet_launch(sys.argv[2])
  elif sys.argv[1]=='quiet-read':quiet_read(sys.argv[2])
+ elif sys.argv[1]=='capacity-plan':capacity_plan(sys.argv[2])
  else:main(sys.argv[1],sys.argv[2])
