@@ -142,6 +142,21 @@ def main(run,operation):
  try:
   server=r.Server.discover();server.health()
   out['current']={'pid':server.pid,'executable':str(server.executable),'sha256':r.digest(server.executable),'health_401_200':True}
+  import shutil,sqlite3
+  usage=shutil.disk_usage(Path.home());out['disk_bytes']={'total':usage.total,'used':usage.used,'free':usage.free}
+  out['directory_allocated_bytes']={}
+  for path in (Path.home()/'.local/state/opencode-rollout',Path.home()/'.local/state/opencode-bootstrap-inputs',Path('/var/tmp'),Path('/tmp'),Path('/workspaces/.arena-shared-memory')):
+   if not path.is_dir():continue
+   measured=subprocess.run(['du','-x','-B1','--max-depth=1','--',str(path)],capture_output=True,text=True,timeout=40)
+   out['directory_allocated_bytes'][str(path)]={'exit':measured.returncode,'measurements':measured.stdout.splitlines(),'unreadable':bool(measured.stderr)}
+  with sqlite3.connect(server.database().as_uri()+'?mode=ro',uri=True) as db:
+   out['current_sessions']=db.execute('select count(*) from session').fetchone()[0]
+   out['sqlite_quick_check']=db.execute('pragma quick_check').fetchall()
+  if 'database' not in journal:
+   reference=Path.home()/'.local/state/opencode-rollout/47161220197'
+   reference_journal=small(reference/'journal.json');reference_sums=small(reference/'backup-checksums.json')
+   if reference_journal and reference_sums and set(reference_sums)=={'opencode.db','private-files.tar','private-files-index.json'}:
+    out['previous_verified_backup']={'operation':'47161220197','checksums_match':all(r.digest(reference/name)==sha for name,sha in reference_sums.items()),'session_tables_match':t.a.database_snapshot(server.database(),None)==reference_journal['database'],'files_match':r.files_state(t.a,{k:list(map(Path,v)) for k,v in reference_journal['paths'].items()})==reference_journal['files']}
   if out['current']['sha256']=='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478':out['functional']=functional(server)
   old=journal.get('server')
   if old:
