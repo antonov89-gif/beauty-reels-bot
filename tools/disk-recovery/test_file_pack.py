@@ -32,7 +32,7 @@ class Tests(unittest.TestCase):
  def test_supervisor(self):
   result=p.supervise(self.file,self.root/'archive');self.assertEqual(result['state'],'archived')
  def test_crash_recovery(self):
-  for phase in ('prepared','fenced','verified','unlinked'):
+  for phase in ('prepared','parent_fenced','fencing_intent','owner_set','fenced','archive_written','verified','unlinked'):
    source=self.root/phase;source.mkdir();f=source/'artifact';f.write_bytes(b'crash fixture'*3000);before=p.record(f);archive=self.root/(phase+'-archive')
    code='import sys,os,signal;sys.path.insert(0,sys.argv[1]);import file_pack as p;p.pack(sys.argv[2],sys.argv[3],lambda phase:os.kill(os.getpid(),signal.SIGKILL) if phase==sys.argv[4] else None)'
    proc=subprocess.run([sys.executable,'-c',code,str(Path(p.__file__).parent),str(f),str(archive),phase]);self.assertEqual(proc.returncode,-signal.SIGKILL)

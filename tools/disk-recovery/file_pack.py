@@ -40,7 +40,10 @@ def recover(journal):
   s=source.lstat()
   if (s.st_dev,s.st_ino)!=tuple(d['identity']) or arena.sha(source)!=r['sha256']:raise Blocked('recovery source conflict; no overwrite')
   # No file data is ever restored over newer content.
-  if d['state']!='prepared':metadata_restore(source,r)
+  if d['state']!='prepared':
+   current=record(source)
+   if current not in (r,{**r,'uid':0,'gid':0},{**r,'uid':0,'gid':0,'mode':0}):raise Blocked('recovery metadata conflict; no overwrite')
+   metadata_restore(source,r)
   d['state']='recovered_source_retained'
  else:
   if d.get('state') not in ('verified','archived') or arena.sha(archive)!=d.get('archive_sha256'):raise Blocked('missing source without committed archive')
@@ -55,18 +58,19 @@ def pack(source,folder,hook=lambda _:None):
  source=Path(source);folder=Path(folder);parent=source.parent
  if source.resolve()!=source or parent.is_symlink():raise Blocked('ambiguous source')
  folder.mkdir(mode=0o700);journal=folder/'journal.json';s=source.lstat();ps=parent.lstat();r=record(source)
+ if os.listxattr(parent,follow_symlinks=False) or ps.st_mode&0o7000:raise Blocked('parent metadata requires whole-tree procedure')
  d={'kind':'single-file-diagnostic-archive','schema':1,'state':'prepared','source':str(source),'identity':[s.st_dev,s.st_ino],'record':r,'parent':{'identity':[ps.st_dev,ps.st_ino],'uid':ps.st_uid,'gid':ps.st_gid,'mode':stat.S_IMODE(ps.st_mode)}}
  save(journal,d);hook('prepared');fd=None
  try:
   # Persisted ownership boundary covers future path-based writers. Exclusive
   # kernel lease must also prove no previous open file descriptions or mappings.
-  os.chown(parent,0,0);os.chmod(parent,0o700)
+  os.chown(parent,0,0);os.chmod(parent,0o700);hook('parent_fenced')
   fd=os.open(source,os.O_RDONLY|os.O_NOFOLLOW)
   fcntl.fcntl(fd,fcntl.F_SETLEASE,fcntl.F_WRLCK)
   if record(source,fd)!=r or (os.fstat(fd).st_dev,os.fstat(fd).st_ino)!=tuple(d['identity']):raise Blocked('source changed before fence')
   arena.check_processes(parent);arena.check_mounts(parent)
-  d['state']='fencing';save(journal,d)
-  os.chown(source,0,0);os.chmod(source,0)
+  d['state']='fencing';save(journal,d);hook('fencing_intent')
+  os.chown(source,0,0);hook('owner_set');os.chmod(source,0)
   # Permission boundary survives controller/keeper death. A root-owned file
   # cannot be reopened for writes through an earlier path/bind alias by its UID.
   fcntl.fcntl(fd,fcntl.F_SETLEASE,fcntl.F_RDLCK)
@@ -84,8 +88,9 @@ def pack(source,folder,hook=lambda _:None):
      info=tarfile.TarInfo(source.name);info.size=r['size'];info.uid=r['uid'];info.gid=r['gid'];info.mode=r['mode'];info.mtime=r['mtime_ns']//1000000000;info.pax_headers={'mtime':str(decimal.Decimal(r['mtime_ns'])/decimal.Decimal(1000000000))}
      with os.fdopen(os.dup(fd),'rb') as input:tf.addfile(info,input)
    output.flush();os.fsync(output.fileno())
+  hook('archive_written')
   verify(archive,source.name,({'':r},[]))
-  if arena.sha(source)!=r['sha256'] or fcntl.fcntl(fd,fcntl.F_GETLEASE)!=fcntl.F_RDLCK:raise Blocked('fence/data changed')
+  if record(source)!={**r,'uid':0,'gid':0,'mode':0} or fcntl.fcntl(fd,fcntl.F_GETLEASE)!=fcntl.F_RDLCK:raise Blocked('fence/data changed')
   d.update(state='verified',archive_sha256=arena.sha(archive));save(journal,d);hook('verified')
   # Atomic unlink of a single fenced inode, never recursive deletion.
   if (source.lstat().st_dev,source.lstat().st_ino)!=tuple(d['identity']):raise Blocked('source identity changed')
