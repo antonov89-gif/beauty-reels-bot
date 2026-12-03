@@ -32,6 +32,7 @@ def record(p,fd=None):
    h.update(block);offset+=len(block)
  digest=h.hexdigest() if fd is not None else arena.sha(p)
  return {'kind':'f','mode':stat.S_IMODE(s.st_mode),'uid':s.st_uid,'gid':s.st_gid,'mtime_ns':s.st_mtime_ns,'xattrs':{},'size':s.st_size,'sha256':digest}
+def parent_attrs(p):return {k:os.getxattr(p,k,follow_symlinks=False).hex() for k in sorted(os.listxattr(p,follow_symlinks=False))}
 def metadata_restore(p,r):
  os.chown(p,r['uid'],r['gid']);os.chmod(p,r['mode']);os.utime(p,ns=(p.stat().st_atime_ns,r['mtime_ns']))
 def recover(journal):
@@ -52,7 +53,7 @@ def recover(journal):
  if (s.st_dev,s.st_ino)!=tuple(old['identity']):raise Blocked('recovery parent conflict')
  os.chown(parent,old['uid'],old['gid']);os.chmod(parent,old['mode'])
  after=parent.stat()
- if (after.st_uid,after.st_gid,stat.S_IMODE(after.st_mode))!=(old['uid'],old['gid'],old['mode']) or os.listxattr(parent,follow_symlinks=False):raise Blocked('parent metadata restore mismatch')
+ if (after.st_uid,after.st_gid,stat.S_IMODE(after.st_mode))!=(old['uid'],old['gid'],old['mode']) or parent_attrs(parent)!=old.get('xattrs',{}):raise Blocked('parent metadata restore mismatch')
  save(journal,d)
 def pack(source,folder,hook=lambda _:None):
  if os.geteuid()!=0:raise Blocked('root required')
@@ -61,13 +62,15 @@ def pack(source,folder,hook=lambda _:None):
  source=Path(source);folder=Path(folder);parent=source.parent
  if source.resolve()!=source or parent.is_symlink():raise Blocked('ambiguous source')
  folder.mkdir(mode=0o700);journal=folder/'journal.json';s=source.lstat();ps=parent.lstat();r=record(source)
- if os.listxattr(parent,follow_symlinks=False) or ps.st_mode&stat.S_ISUID:raise Blocked('parent metadata requires whole-tree procedure: mode='+oct(stat.S_IMODE(ps.st_mode))+' attrs='+str(os.listxattr(parent,follow_symlinks=False)))
- d={'kind':'single-file-diagnostic-archive','schema':1,'state':'prepared','source':str(source),'identity':[s.st_dev,s.st_ino],'record':r,'parent':{'identity':[ps.st_dev,ps.st_ino],'uid':ps.st_uid,'gid':ps.st_gid,'mode':stat.S_IMODE(ps.st_mode)}}
+ if set(parent_attrs(parent))-{'system.posix_acl_default'} or ps.st_mode&stat.S_ISUID:raise Blocked('parent metadata requires whole-tree procedure: mode='+oct(stat.S_IMODE(ps.st_mode))+' attrs='+str(os.listxattr(parent,follow_symlinks=False)))
+ d={'kind':'single-file-diagnostic-archive','schema':1,'state':'prepared','source':str(source),'identity':[s.st_dev,s.st_ino],'record':r,'parent':{'identity':[ps.st_dev,ps.st_ino],'uid':ps.st_uid,'gid':ps.st_gid,'mode':stat.S_IMODE(ps.st_mode),'xattrs':parent_attrs(parent)}}
  save(journal,d);hook('prepared');fd=None
  try:
   # Persisted ownership boundary covers future path-based writers. Exclusive
   # kernel lease must also prove no previous open file descriptions or mappings.
-  os.chown(parent,0,0);os.chmod(parent,0o700);hook('parent_fenced')
+  os.chown(parent,0,0);os.chmod(parent,0o700)
+  if parent_attrs(parent)!=d['parent']['xattrs']:raise Blocked('parent ACL changed under fence')
+  hook('parent_fenced')
   fd=os.open(source,os.O_RDONLY|os.O_NOFOLLOW)
   fcntl.fcntl(fd,fcntl.F_SETLEASE,fcntl.F_WRLCK)
   if record(source,fd)!=r or (os.fstat(fd).st_dev,os.fstat(fd).st_ino)!=tuple(d['identity']):raise Blocked('source changed before fence')
@@ -86,6 +89,7 @@ def pack(source,folder,hook=lambda _:None):
    def flush(self):self.file.flush()
   archive=folder/'archive.tar.gz'
   with archive.open('xb') as output:
+   os.fchmod(output.fileno(),0o600)
    with gzip.GzipFile(fileobj=Output(output),mode='wb',mtime=0) as gz:
     with tarfile.open(fileobj=gz,mode='w|',format=tarfile.PAX_FORMAT) as tf:
      info=tarfile.TarInfo(source.name);info.size=r['size'];info.uid=r['uid'];info.gid=r['gid'];info.mode=r['mode'];info.mtime=r['mtime_ns']//1000000000;info.pax_headers={'mtime':str(decimal.Decimal(r['mtime_ns'])/decimal.Decimal(1000000000))}

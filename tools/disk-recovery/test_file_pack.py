@@ -29,6 +29,14 @@ class Tests(unittest.TestCase):
   p.pack(self.file,self.root/'archive',hook)
   p.verify(self.root/'archive/archive.tar.gz','artifact',({'':before},[]))
   self.assertEqual(self.src.stat().st_uid,1001);self.assertEqual(self.src.stat().st_mode&0o7777,0o2700)
+ def test_parent_default_acl_preserved(self):
+  import struct
+  acl=struct.pack('<I',2)+b''.join(struct.pack('<HHI',tag,perm,0xffffffff) for tag,perm in ((1,7),(4,5),(32,0)))
+  os.setxattr(self.src,'system.posix_acl_default',acl)
+  old=(self.src.stat().st_uid,self.src.stat().st_gid,self.src.stat().st_mode&0o7777)
+  p.pack(self.file,self.root/'archive')
+  self.assertEqual(os.getxattr(self.src,'system.posix_acl_default'),acl)
+  self.assertEqual((self.src.stat().st_uid,self.src.stat().st_gid,self.src.stat().st_mode&0o7777),old)
  def test_supervisor(self):
   result=p.supervise(self.file,self.root/'archive');self.assertEqual(result['state'],'archived')
  def test_crash_recovery(self):
