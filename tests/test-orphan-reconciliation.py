@@ -74,7 +74,13 @@ def main(binary,source,planfile):
    print('PASS all-seven preimage check refuses changed work without writes',flush=True)
    folder=home/'.local/state/opencode-rollout/100';folder.mkdir(parents=True,mode=0o700)
    current=r.Server.discover();m.save(folder/'journal.json',{'port':4096,'server':m.record_server(current),'original':r.STOCK_SHA256,'intended':r.STOCK_SHA256,'committed':True})
-   fence=m.Fence(folder,[4096,4097]);fence.quiesce();client.mark=json.loads((folder/'fence.json').read_text())['mark']
+   try:fence=m.Fence(folder,[4096,4097])
+   except Exception:
+    # This helper has seen only fixture network configuration, never tool input
+    # or copied database content. Expose its bounded infrastructure error only.
+    print('ISOLATED FENCE DIAGNOSTIC:',(folder/'fence.log').read_text()[-3500:],flush=True)
+    raise
+   fence.quiesce();client.mark=json.loads((folder/'fence.json').read_text())['mark']
    assert client.request('GET','/global/health',anonymous=True)[0]==401
    assert client.request('GET','/global/health')[0]==200
    class LostResponse:
