@@ -15,7 +15,13 @@ def bounded(v,n=12000):
 def main(run):
  os.umask(0o077)
  if not re.fullmatch('[0-9]{1,20}',run):raise ValueError('Invalid run ID')
- server=r.Server.discover();server.health();contexts=r.inventory(server)
+ deadline=time.monotonic()+60
+ while True:
+  try:server=r.Server.discover();server.health();break
+  except (OSError,r.Gate):
+   if time.monotonic()>deadline:raise
+   time.sleep(.5)
+ contexts=r.inventory(server)
  home=Path(server.env['HOME']);root=home/'.local/state/opencode-archive-diagnostics'/run;root.mkdir(mode=0o700)
  backup=root/'backup';backup.mkdir(mode=0o700)
  paths=[home/'.config/opencode',home/'.config/opencode-server.env',server.base('DATA')/'auth.json',Path('/workspaces/.arena-shared-memory')]
