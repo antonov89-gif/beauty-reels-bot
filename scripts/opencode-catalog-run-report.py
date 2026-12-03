@@ -60,6 +60,68 @@ def small(path):
  if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise ValueError('Unsafe private evidence')
  if info.st_size>4*1024*1024:return {'not_loaded':'size-bound','bytes':info.st_size,'sha256':r.digest(path)}
  return json.loads(path.read_text())
+def functional(server):
+ import base64,concurrent.futures,http.client,sqlite3,shutil
+ from urllib.parse import urlencode
+ contexts=r.inventory(server);answer={'contexts':[]};agents=set();skills=set();mcps={}
+ for context in contexts:
+  query=r.query_for(context);row={'directory':context[0],'workspace':context[1],'exists':Path(context[0]).is_dir()}
+  for route in ('/pty','/command','/session/status'):
+   try:
+    code,value=server.get(route,query);row[route]={'status':code,'count':len(value)}
+   except Exception as error:row[route]={'error':str(error)}
+  if row['exists']:
+   for route,names in (('/agent',agents),('/skill',skills)):
+    _,values=server.get(route,query);names.update(item['name'] for item in values)
+   _,values=server.get('/mcp',query);mcps[context[0]]={key:value.get('status') for key,value in values.items()}
+  answer['contexts'].append(row)
+ answer.update(agents=sorted(agents),skills=sorted(skills),mcp=mcps)
+ query=r.query_for(next(context for context in contexts if Path(context[0]).is_dir()))
+ credentials=server.env.get('OPENCODE_SERVER_USERNAME','opencode')+':'+server.env['OPENCODE_SERVER_PASSWORD']
+ headers={'Authorization':'Basic '+base64.b64encode(credentials.encode()).decode(),'Connection':'close'}
+ answer['sse_connections']=[]
+ for _ in range(2):
+  connection=http.client.HTTPConnection('127.0.0.1',r.PORT,timeout=12)
+  try:
+   connection.request('GET','/event?'+urlencode(query),headers=headers);response=connection.getresponse()
+   line='';total=0
+   while total<65536:
+    raw=response.readline(4096);total+=len(raw)
+    if not raw:break
+    if raw.startswith(b'data:'):line=raw.decode(errors='replace');break
+   answer['sse_connections'].append({'status':response.status,'event_stream':'text/event-stream' in response.getheader('Content-Type',''),'data_received':bool(line)})
+  except Exception as error:answer['sse_connections'].append({'error':type(error).__name__})
+  finally:connection.close()
+ def command(_):
+  start=time.monotonic();code,value=server.get('/command',query)
+  return {'status':code,'seconds':round(time.monotonic()-start,3),'valid_list':isinstance(value,list)}
+ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:answer['concurrent_command']=list(pool.map(command,range(12)))
+ with sqlite3.connect(server.database().as_uri()+'?mode=ro',uri=True) as db:
+  answer['sqlite_quick_check']=db.execute('pragma quick_check').fetchall()
+  answer['sessions']=db.execute('select count(*) from session').fetchone()[0]
+  answer['unfinished_tools']=db.execute("select count(*) from part where json_extract(data,'$.type')='tool' and json_extract(data,'$.state.status') in ('pending','running')").fetchone()[0]
+ shared=Path('/workspaces/.arena-shared-memory');answer['memory_snapshots']=sorted(p.name for p in (shared/'snapshots').iterdir())
+ answer['services']={}
+ for port,route in ((4097,'/'),(3001,'/v1/models'),(20128,'/api/health'),(7801,'/')):
+  c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+  try:c.request('GET',route,headers={'Connection':'close'});response=c.getresponse();answer['services'][port]={'status':response.status};response.read(4096)
+  except Exception as error:answer['services'][port]={'error':type(error).__name__}
+  finally:c.close()
+ answer['cli_presence']={name:shutil.which(name,path=server.env.get('PATH','')) for name in ('rtk','graphify','specify','agy','ffmpeg','bun','node')}
+ answer['resources']={'disk_free':shutil.disk_usage(Path.home()).free,'load_average':os.getloadavg(),'process_status':{line.split(':',1)[0]:line.split(':',1)[1].strip() for line in (Path('/proc')/str(server.pid)/'status').read_text().splitlines() if line.startswith(('VmRSS:','VmSize:','Threads:'))}}
+ managed=Path(server.executable);info=managed.lstat()
+ answer['managed_identity']={'owner':info.st_uid,'mode':oct(stat.S_IMODE(info.st_mode)),'nlink':info.st_nlink,'sha256':r.digest(Path('/proc')/str(server.pid)/'exe')}
+ answer['opencode_server_pids']=[]
+ for path in Path('/proc').glob('[0-9]*'):
+  try:
+   if path.stat().st_uid!=os.getuid():continue
+   args=(path/'cmdline').read_bytes().split(b'\0')
+   if b'serve' in args and args and Path(os.fsdecode(args[0])).name in ('opencode','opencode.exe'):answer['opencode_server_pids'].append(int(path.name))
+  except (FileNotFoundError,ProcessLookupError):pass
+ answer['startup_files']={}
+ for path in (Path.home()/'.local/bin/opencode-guardian.sh',Path('/workspaces/.opencode-recovery/start-opencode.sh'),Path('/usr/local/share/ssh-init.sh')):
+  if path.is_file():answer['startup_files'][str(path)]={'sha256':r.digest(path),'mode':oct(stat.S_IMODE(path.stat().st_mode))}
+ return answer
 def main(run,operation):
  if not run.isdigit() or not operation.isdigit():raise ValueError('Invalid operation')
  os.umask(0o077);root=Path.home()/'.local/state/opencode-rollout'/operation
@@ -80,6 +142,7 @@ def main(run,operation):
  try:
   server=r.Server.discover();server.health()
   out['current']={'pid':server.pid,'executable':str(server.executable),'sha256':r.digest(server.executable),'health_401_200':True}
+  if out['current']['sha256']=='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478':out['functional']=functional(server)
   old=journal.get('server')
   if old:
    out['original_process_unchanged']=(server.pid==old['pid'] and server.start_time==old['start_time'])
