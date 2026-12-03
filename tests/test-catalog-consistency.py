@@ -1,0 +1,52 @@
+import importlib.util,json,os,tempfile,time,unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+def load(name):
+ import sys
+ s=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
+c=load('opencode-catalog-consistency')
+class Tests(unittest.TestCase):
+ def setup_fixture(self,root):
+  env={'HOME':str(root),'OPENCODE_MODELS_URL':'http://127.0.0.1:1234'};_,cache,_=c.paths(env)
+  cache.parent.mkdir(parents=True);cache.write_text('{"fixture":{"models":{}}}');return env,cache
+ def test_provenance_and_full_equality(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);env,cache=self.setup_fixture(root);before=dict(env)
+   lease=c.Lease(env,root);lease.compare({'models':[{'price':1}]},{'models':[{'price':1}]})
+   self.assertEqual(lease.sha,c.digest(cache));self.assertEqual(lease.snapshot.stat().st_mode&0o777,0o400)
+   self.assertEqual(json.loads((root/'catalog-manifest.json').read_text())['catalog_version'],'sha256:'+lease.sha)
+   lease.release();self.assertEqual(env,before);self.assertFalse(lease.lock.exists())
+ def test_price_and_order_not_excluded(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);env,_=self.setup_fixture(root);lease=c.Lease(env,root)
+   for x,y in (({'price':1},{'price':2}),([1,2],[2,1])):
+    with self.assertRaises(c.CatalogError):lease.compare(x,y)
+   self.assertTrue((root/'catalog-preflight-diff.json').exists());lease.release()
+ def test_busy_native_lease_not_broken(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);env,_=self.setup_fixture(root);lease=c.Lease(env,root)
+   with self.assertRaises(c.CatalogError):c.Lease(env,root)
+   lease.check();lease.release()
+ def test_noncooperative_cache_change_rejected(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);env,cache=self.setup_fixture(root);lease=c.Lease(env,root);cache.write_text('{}')
+   with self.assertRaises(c.CatalogError):lease.check()
+   lease.release()
+ def test_custom_path_fail_closed(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   env,cache=self.setup_fixture(Path(tmp));env['OPENCODE_MODELS_PATH']=str(cache.parent/'custom.json')
+   with self.assertRaises(c.CatalogError):c.paths(env)
+ def test_bounded_lease(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   env,_=self.setup_fixture(Path(tmp))
+   with self.assertRaises(c.CatalogError):c.Lease(env,Path(tmp),seconds=1000)
+ def test_target_patch_keeps_gate_and_lock_order(self):
+  diag=load('patch-opencode-state-diff');patch=load('patch-opencode-catalog-consistency')
+  with tempfile.TemporaryDirectory() as tmp:
+   path=Path(tmp)/'controller.py';path.write_text((ROOT/'scripts/opencode-managed-transition.py').read_text());diag.patch(path);patch.patch(path);text=path.read_text()
+   self.assertLess(text.index('fence.quiesce()'),text.index('catalog=catalog_consistency.Lease'))
+   self.assertLess(text.index('catalog_consistency.preflight'),text.index('m.graceful_stop(server)'))
+   self.assertIn("if actual!=projects or actual_database!=baseline['database'] or actual_files!=expected:",text)
+   self.assertLess(text.index('catalog.release();catalog=None'),text.index("journal['committed']=True"))
+   with self.assertRaises(ValueError):patch.patch(path)
+if __name__=='__main__':unittest.main()
