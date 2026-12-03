@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [reproduce, compare-host, transaction, transaction-fault, historical, facts]
+        options: [reproduce, compare-host, transaction, transaction-fault, historical, facts, live-result]
         default: reproduce
       prior_run:
         type: string
@@ -61,6 +61,7 @@ jobs:
             transaction) args="transaction $GITHUB_RUN_ID" ;;
             historical) args="historical $GITHUB_RUN_ID" ;;
             facts) args="facts $GITHUB_RUN_ID" ;;
+            live-result) args="live-result $GITHUB_RUN_ID $PRIOR_RUN" ;;
             transaction-fault) args="transaction-fault $GITHUB_RUN_ID" ;;
             *) exit 1 ;;
           esac

@@ -257,6 +257,33 @@ def facts(run):
  os.umask(0o077);folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
  d.private_save(folder/'report.json',cached_facts());print(json.dumps({'status':'read-only-cached-facts','report_sha256':r.digest(folder/'report.json')}))
 
+def live_result(run,prior):
+ if not run.isdigit() or not prior.isdigit():raise ValueError('Invalid run ID')
+ os.umask(0o077);root=Path.home()/'.local/state/opencode-rollout'/prior
+ out={'transaction':prior}
+ for name in ('result.json','recovery.json','keeper-closed.json','backup-checksums.json','state-diff-failure.json'):
+  if (root/name).exists():out[name]=json.loads((root/name).read_text())
+ journal=json.loads((root/'journal.json').read_text())
+ if (root/'state-diff.json').exists():
+  diff=json.loads((root/'state-diff.json').read_text())
+  out['project_differences']=diff['project_differences']
+  out['database_differences']=diff['database_differences'];out['file_differences']=diff['file_differences']
+  out['environment_differences']=list(d.differences(diff['launch_before']['env'],diff['launch_after']['env']))
+  out['cwd_equal']=diff['launch_before']['cwd']==diff['launch_after']['cwd']
+  out['limits_equal']=diff['launch_before']['limits']==diff['launch_after']['limits']
+  out['state_diff_sha256']=r.digest(root/'state-diff.json')
+ out['backup_verified']=all(r.digest(root/name)==sha for name,sha in out.get('backup-checksums.json',{}).items())
+ try:
+  current=r.Server.discover();current.health()
+  out['current']={'pid':current.pid,'executable':str(current.executable),'sha256':r.digest(current.executable),'health_401_200':True}
+  out['database_matches_backup']=t.a.database_snapshot(current.database(),None)==journal['database']
+  out['files_match_backup']=r.files_state(t.a,{k:list(map(Path,v)) for k,v in journal['paths'].items()})==journal['files']
+  out['original_identity_unchanged']=t.source_identity(Path(journal['source_identity']['path']))==journal['source_identity']
+ except Exception as error:out['current_error']=type(error).__name__
+ folder=Path.home()/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700)
+ d.private_save(folder/'report.json',out)
+ print(json.dumps({'status':'read-only-live-result','differences':len(out.get('project_differences',[])),'report_sha256':r.digest(folder/'report.json')}))
+
 if __name__=='__main__':
  if sys.argv[1]=='namespace':namespace(Path(sys.argv[2]))
  elif sys.argv[1]=='compare-host':compare_host(sys.argv[2],sys.argv[3])
@@ -264,4 +291,5 @@ if __name__=='__main__':
  elif sys.argv[1]=='transaction-fault':host(sys.argv[2],True,True)
  elif sys.argv[1]=='historical':historical(sys.argv[2])
  elif sys.argv[1]=='facts':facts(sys.argv[2])
+ elif sys.argv[1]=='live-result':live_result(sys.argv[2],sys.argv[3])
  else:host(sys.argv[1])
