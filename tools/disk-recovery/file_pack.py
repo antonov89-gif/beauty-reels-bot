@@ -17,14 +17,21 @@ def sync(path):
  fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
  try:os.fsync(fd)
  finally:os.close(fd)
-def record(p):
+def record(p,fd=None):
  s=p.lstat()
  if not stat.S_ISREG(s.st_mode) or s.st_nlink!=1:raise Blocked('single regular file required')
  attrs=os.listxattr(p,follow_symlinks=False)
  # Rich metadata remains supported by Arena's whole-tree archiver. This narrower
  # optimization accepts only attribute-free diagnostic/public package copies.
  if attrs or s.st_mode&0o7000:raise Blocked('special attributes require whole-tree procedure')
- return {'kind':'f','mode':stat.S_IMODE(s.st_mode),'uid':s.st_uid,'gid':s.st_gid,'mtime_ns':s.st_mtime_ns,'xattrs':{},'size':s.st_size,'sha256':arena.sha(p)}
+ h=hashlib.sha256();offset=0
+ if fd is not None:
+  while True:
+   block=os.pread(fd,1024*1024,offset)
+   if not block:break
+   h.update(block);offset+=len(block)
+ digest=h.hexdigest() if fd is not None else arena.sha(p)
+ return {'kind':'f','mode':stat.S_IMODE(s.st_mode),'uid':s.st_uid,'gid':s.st_gid,'mtime_ns':s.st_mtime_ns,'xattrs':{},'size':s.st_size,'sha256':digest}
 def metadata_restore(p,r):
  os.chown(p,r['uid'],r['gid']);os.chmod(p,r['mode']);os.utime(p,ns=(p.stat().st_atime_ns,r['mtime_ns']))
 def recover(journal):
@@ -42,6 +49,8 @@ def recover(journal):
  os.chown(parent,old['uid'],old['gid']);os.chmod(parent,old['mode']);save(journal,d)
 def pack(source,folder,hook=lambda _:None):
  if os.geteuid()!=0:raise Blocked('root required')
+ def lease_break(*_):raise Blocked('kernel lease break; source retained')
+ signal.signal(signal.SIGIO,lease_break)
  source=Path(source);folder=Path(folder);parent=source.parent
  if source.resolve()!=source or parent.is_symlink():raise Blocked('ambiguous source')
  folder.mkdir(mode=0o700);journal=folder/'journal.json';s=source.lstat();ps=parent.lstat();r=record(source)
@@ -53,7 +62,7 @@ def pack(source,folder,hook=lambda _:None):
   os.chown(parent,0,0);os.chmod(parent,0o700)
   fd=os.open(source,os.O_RDONLY|os.O_NOFOLLOW)
   fcntl.fcntl(fd,fcntl.F_SETLEASE,fcntl.F_WRLCK)
-  if record(source)!=r or (os.fstat(fd).st_dev,os.fstat(fd).st_ino)!=tuple(d['identity']):raise Blocked('source changed before fence')
+  if record(source,fd)!=r or (os.fstat(fd).st_dev,os.fstat(fd).st_ino)!=tuple(d['identity']):raise Blocked('source changed before fence')
   arena.check_processes(parent);arena.check_mounts(parent)
   os.chown(source,0,0);os.chmod(source,0)
   # Permission boundary survives controller/keeper death. A root-owned file
