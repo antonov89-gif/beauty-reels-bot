@@ -16,12 +16,17 @@ def regular(path):
  return s
 def paths(env):
  home=Path(env['HOME']);source=env.get('OPENCODE_MODELS_URL') or 'https://models.opencode.ai'
- cache=Path(env.get('XDG_CACHE_HOME') or home/'.cache')/'opencode'
+ def lexical(path):
+  value=os.path.normpath(str(path))
+  # Match Node path.join: normalize .. and repeated leading slashes, without realpath.
+  if value.startswith('//'):value='/'+value.lstrip('/')
+  return Path(value)
+ cache=lexical(Path(env.get('XDG_CACHE_HOME') or home/'.cache')/'opencode')
  default=cache/('models.json' if source=='https://models.opencode.ai' else 'models-'+hashlib.sha1(source.encode()).hexdigest()+'.json')
  # A custom read path is not governed by the native cache writer's lease.
- if env.get('OPENCODE_MODELS_PATH') and Path(env['OPENCODE_MODELS_PATH'])!=default:
+ if 'OPENCODE_MODELS_PATH' in env and (not env['OPENCODE_MODELS_PATH'] or lexical(env['OPENCODE_MODELS_PATH'])!=default):
   raise CatalogError('Custom OPENCODE_MODELS_PATH requires a separately proven writer protocol; no transition')
- root=Path(env.get('XDG_STATE_HOME') or home/'.local/state')/'opencode/locks'
+ root=lexical(Path(env.get('XDG_STATE_HOME') or home/'.local/state')/'opencode/locks')
  return source,default,root/(hashlib.sha1(('models-dev:'+str(default)).encode()).hexdigest()+'.lock')
 
 class Lease:

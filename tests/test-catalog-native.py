@@ -48,6 +48,9 @@ def main(stock,signed):
       'OPENCODE_MODELS_URL':'http://127.0.0.1:'+str(http.server_port),'OPENCODE_DISABLE_AUTOUPDATE':'1',
       'OPENCODE_DISABLE_DEFAULT_PLUGINS':'1','OPENCODE_DISABLE_EXTERNAL_SKILLS':'1'}
  for key,path in [('CONFIG','.config'),('DATA','.local/share'),('STATE','.local/state'),('CACHE','.cache')]:env['XDG_'+key+'_HOME']=str(home/path)
+ # Exercise Node's lexical normalization in the real lock-key interoperability test.
+ env['XDG_CACHE_HOME']=str(home)+'/unused-cache-parent/../cache-catalog'
+ env['XDG_STATE_HOME']=str(home)+'/unused-state-parent/../state-catalog'
  _,cache,lock=c.paths(env);cache.parent.mkdir(parents=True);cache.write_text(json.dumps(a));os.utime(cache,(1,1))
  managed=home/'.local/share/opencode-managed/opencode';managed.parent.mkdir(parents=True,mode=0o700);shutil.copyfile(stock,managed);managed.chmod(0o755)
  original=c.digest(stock);process=None;log=(base/'native.log').open('ab');passes=[]

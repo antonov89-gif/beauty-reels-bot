@@ -7,6 +7,13 @@ def load(name):
  s=importlib.util.spec_from_file_location(name,ROOT/'scripts'/(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
 c=load('opencode-catalog-consistency')
 class Tests(unittest.TestCase):
+ def test_native_key_uses_node_lexical_path_not_realpath(self):
+  _,cache,lock=c.paths({'HOME':'/home/codespace','XDG_CACHE_HOME':'//home/codespace/.cache/../cache-catalog','XDG_STATE_HOME':'/home/codespace/.state/../state-catalog'})
+  self.assertEqual(str(cache),'/home/codespace/cache-catalog/opencode/models.json')
+  import hashlib
+  self.assertEqual(lock.name,hashlib.sha1(('models-dev:'+str(cache)).encode()).hexdigest()+'.lock')
+  self.assertEqual(str(lock.parent),'/home/codespace/state-catalog/opencode/locks')
+  with self.assertRaises(c.CatalogError):c.paths({'HOME':'/home/codespace','OPENCODE_MODELS_PATH':''})
  def test_cold_database_or_config_outside_cow_rejected_before_launch(self):
   server=SimpleNamespace(env={'HOME':'/home/codespace'},cwd=Path('/home/codespace/project'),database=lambda:Path('/var/tmp/real.db'),base=lambda _:Path('/home/codespace/.cache'))
   with self.assertRaises(c.CatalogError):c.preflight_scope(server,[])
