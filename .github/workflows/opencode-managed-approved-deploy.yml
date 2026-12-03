@@ -60,7 +60,7 @@ jobs:
           bash scripts/codespace-control.sh ensure-available
           bash scripts/codespace-control.sh ssh-ready
           gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
-          gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$REPAIR_RUN/repair-result.json\"" | jq -e '.status=="passed" and .changed_parts==7 and .new_events==7 and .plan_sha256=="19f2b5f5c5cd253cdac509456f5f3595d5d14ffd869f77045fec3b9567a6faf9"' >/dev/null
+          gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$REPAIR_RUN/repair-result.json\"" | jq -e '.status=="passed" and .changed_parts==7 and .new_events==7 and .plan_sha256=="d0ab4bad90cb9663a8832e104a6aa50f0ccf65c833e303777a368321467c52b9"' >/dev/null
           if [ "$OPERATION" = install ]; then
             [[ "$MIGRATION_RUN" =~ ^[0-9]{1,20}$ ]]
             gh codespace ssh -c "$CODESPACE_NAME" -- "cat \"\$HOME/.local/state/opencode-rollout/$MIGRATION_RUN/result.json\"" | jq -e '.status=="passed" and .managed=="/home/codespace/.local/share/opencode-managed/opencode" and .sha256=="aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173" and .original_links==2' >/dev/null
