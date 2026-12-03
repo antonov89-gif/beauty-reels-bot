@@ -31,6 +31,8 @@ def main(binary,source,planfile):
  assert os.geteuid()==0
  with tempfile.TemporaryDirectory(prefix='orphan-copy-') as tmp:
   home=Path(tmp);work=home/'work';work.mkdir();cfg=home/'.config/opencode';cfg.mkdir(parents=True)
+  for name in ('.local/state','.local/share','.cache'):
+   private=home/name;private.mkdir(parents=True,exist_ok=True);private.chmod(0o700)
   database=home/'.local/share/opencode/opencode.db';database.parent.mkdir(parents=True);shutil.copy2(source,database)
   source_sha=r.digest(source);canary=work/'preserved-artifact';canary.write_bytes(os.urandom(10000));artifact_sha=r.digest(canary)
   password='isolated-forensic-no-provider-key'
@@ -79,6 +81,8 @@ def main(binary,source,planfile):
     # This helper has seen only fixture network configuration, never tool input
     # or copied database content. Expose its bounded infrastructure error only.
     print('ISOLATED FENCE DIAGNOSTIC:',(folder/'fence.log').read_text()[-3500:],flush=True)
+    d=Path(current.env['HOME'])/'.local/state';s=d.lstat()
+    print('FIXTURE DIRECTORY:',str(d),s.st_uid,oct(s.st_mode),'controller uid',os.getuid(),flush=True)
     raise
    fence.quiesce();client.mark=json.loads((folder/'fence.json').read_text())['mark']
    assert client.request('GET','/global/health',anonymous=True)[0]==401
