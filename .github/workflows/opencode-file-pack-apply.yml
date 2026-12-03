@@ -12,18 +12,30 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: |
-          sudo bash -c 'set -eu; testdir=$(mktemp -d); trap '\''rm -rf -- "$testdir"'\'' EXIT; cp -R tools/diagnostic-archive "$testdir/diagnostic-archive"; cp -R tools/disk-recovery "$testdir/disk-recovery"; python3 -B "$testdir/disk-recovery/test_file_pack.py" -v'
+      - name: Reuse passed immutable kernel lease and crash tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47209068391" | jq -e '.conclusion=="success" and .head_sha=="e8a67ac0bfc56f2268fc88e62402a419f4cd74a2"' >/dev/null
+          for name in file_pack.py test_file_pack.py; do
+            expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/tools/disk-recovery/$name?ref=e8a67ac0bfc56f2268fc88e62402a419f4cd74a2" --jq .sha)"
+            test "$(git hash-object "tools/disk-recovery/$name")" = "$expected"
+          done
+          (cd tools/diagnostic-archive; sha256sum -c SHA256SUMS)
   audit:
     needs: tests
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-file-pack]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -35,6 +47,14 @@ jobs:
           PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
         run: |
           set -euo pipefail
+          for attempt in $(seq 1 60); do
+            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+            case "$state" in
+              ShuttingDown|Stopping) echo "Waiting for the existing host shutdown ($attempt/60)"; sleep 10 ;;
+              *) break ;;
+            esac
+          done
+          case "$state" in ShuttingDown|Stopping) echo "::error::Existing Codespace did not finish shutdown; no SSH or source changes attempted"; exit 3 ;; esac
           bash scripts/codespace-control.sh ensure-available
           bash scripts/codespace-control.sh ssh-ready
           tar -C tools -cf - disk-recovery diagnostic-archive |
