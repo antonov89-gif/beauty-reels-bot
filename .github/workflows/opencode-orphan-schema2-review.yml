@@ -1,0 +1,51 @@
+name: opencode-orphan-schema2-review
+on:
+  workflow_dispatch:
+    inputs:
+      prepared_run:
+        type: string
+        default: ''
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-orphan-schema2-review.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Stage pinned original source and schema-2-specific tests, no build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/schema2/scripts" "$RUNNER_TEMP/schema2/tests"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/schema2/scripts/$name.py"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/opencode-admission-fence.py?ref=7cf5a7eb82967161132499849e833f07965346a8" --jq .content | base64 -d > "$RUNNER_TEMP/schema2/scripts/opencode-admission-fence.py"
+          gh api 'repos/anomalyco/opencode/contents/packages/opencode/src/session/message-v2.ts?ref=f4e363c8295fa90a03dddc451882fffe8fbce357' --jq .content | base64 -d > "$RUNNER_TEMP/schema2/upstream-message-v2.ts"
+          echo "b85e4314c68ae466113672e50f20fba622d07bace85e639818f21ed52ee1d166  $RUNNER_TEMP/schema2/upstream-message-v2.ts" | sha256sum --check
+          cp scripts/opencode-orphan-plan.py scripts/opencode-orphan-transport.py scripts/opencode-orphan-schema2-review.py scripts/opencode-orphan-apply.py "$RUNNER_TEMP/schema2/scripts/"
+          cp tests/test-orphan-reconciliation.py tests/test-orphan-schema2.py tests/check-upstream-orphan-projection.mjs "$RUNNER_TEMP/schema2/tests/"
+      - name: Prepare revised plan privately, then test only inside isolated Codespace copy
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          PREPARED_RUN: ${{ inputs.prepared_run }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PREPARED_RUN" ]; then [[ "$PREPARED_RUN" =~ ^[0-9]{1,20}$ ]]; else PREPARED_RUN="$GITHUB_RUN_ID"; fi
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+          if [ "$PREPARED_RUN" = "$GITHUB_RUN_ID" ]; then prepare="python3 -B \"\$d/scripts/opencode-orphan-schema2-review.py\" $PREPARED_RUN;"; else prepare=''; fi
+          tar -C "$RUNNER_TEMP/schema2" -cf - . |
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'sudo rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; $prepare cp /usr/local/share/nvm/versions/node/v24.22.2/lib/node_modules/opencode-ai/bin/opencode.exe \"\$d/opencode\"; chmod 755 \"\$d/opencode\"; echo aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173 \"\$d/opencode\" | sha256sum --check; sudo timeout --signal=TERM --kill-after=10 360 unshare --net --pid --fork --mount-proc bash -c 'set -e; ip link set lo up; exec python3 -B \"\$1/tests/test-orphan-schema2.py\" \"\$1/opencode\" \"\$2\" \"\$3\" \"\$4\" /usr/local/share/nvm/versions/node/v24.22.2/bin/node \"\$1/upstream-message-v2.ts\"' test \"\$d\" \"\$HOME/.local/state/opencode-archive-diagnostics/47086581974/backup/opencode.db\" \"\$HOME/.local/state/opencode-archive-diagnostics/47088314552/recovery-plan.json\" \"\$HOME/.local/state/opencode-archive-diagnostics/$PREPARED_RUN/recovery-plan-v2.json\""

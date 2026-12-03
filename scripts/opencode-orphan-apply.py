@@ -8,7 +8,10 @@ APPROVAL='I-APPROVE-OPENCODE-ORPHAN-RECOVERY-7-19F2B5F5'
 REVIEW='c08dcf4d9ebe08db7b93c69c924ca079570fcf43'
 def mod(name):
  s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
-m=mod('opencode-bootstrap-maintenance');r=m.r;a=m.audit;p=mod('opencode-orphan-plan')
+m=mod('opencode-bootstrap-maintenance');r=m.r;a=m.audit;p=mod('opencode-orphan-plan');transport=mod('opencode-orphan-transport')
+# Explicit private modes also cover inherited default ACLs. Guard checks remain
+# unchanged; only creation of our own private transaction files is hardened.
+m.save=transport.private_save
 def ro(database):return sqlite3.connect(database.as_uri()+'?mode=ro',uri=True)
 def file_hash(path):
  with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -21,15 +24,10 @@ def load_plan(path):
  if file_hash(path)!=PLAN_SHA:raise r.Gate('Approved plan SHA-256 differs')
  value=json.loads(path.read_text());p.validate(value);return value
 def marked(method,route,data,env,mark):
- c=http.client.HTTPConnection('127.0.0.1',4096,timeout=25)
- try:
-  s=socket.socket();s.settimeout(25);s.setsockopt(socket.SOL_SOCKET,socket.SO_MARK,mark);s.connect(('127.0.0.1',4096));c.sock=s
-  credentials=env.get('OPENCODE_SERVER_USERNAME','opencode')+':'+env['OPENCODE_SERVER_PASSWORD']
-  c.request(method,route,json.dumps(data) if data is not None else None,{'Authorization':'Basic '+base64.b64encode(credentials.encode()).decode(),'Content-Type':'application/json','Connection':'close'})
-  response=c.getresponse();raw=response.read(4*1024*1024)
-  if response.status!=200:raise r.Gate('Native part endpoint rejected reconciliation')
-  return json.loads(raw)
- finally:c.close()
+ credentials=env.get('OPENCODE_SERVER_USERNAME','opencode')+':'+env['OPENCODE_SERVER_PASSWORD']
+ code,value=transport.request(4096,method,route,data,{'Authorization':'Basic '+base64.b64encode(credentials.encode()).decode(),'Content-Type':'application/json','Connection':'close'},mark,deadline=15,socket_timeout=5)
+ if code!=200:raise r.Gate('Native part endpoint rejected reconciliation')
+ return value
 def bridge(folder,index):
  if os.geteuid()!=0 or not 0<=index<7:raise r.Gate('Privileged fixed-scope bridge required')
  cfg=json.loads((folder/'fence.json').read_text());owner=cfg['uid']
@@ -140,13 +138,16 @@ class Client:
   m.save(self.folder/'intent.json',{'index':index,'id':x['id'],'before':x['before_sha256'],'after':x['after_sha256']})
   command=[sys.executable,str(Path(__file__).resolve()),'bridge',str(self.folder),str(index)]
   if os.geteuid()!=0:command=['sudo','-n',*command]
-  result=subprocess.run(command,capture_output=True,text=True,timeout=65)
+  def persisted():
+   with ro(self.server.database()) as db:
+    db.execute('PRAGMA busy_timeout=2000');db.row_factory=sqlite3.Row
+    row=db.execute('select * from part where id=?',(x['id'],)).fetchone()
+    return p.sha(p.wire(dict(row))) if row else None
+  result=transport.run_once(command,persisted,x['after_sha256'],deadline=45)
   self.accepted+=1
   # A missing response is resolved by a read, never by blind PATCH replay.
-  if result.returncode or (self.lose_response and self.accepted==3):
-   if result.returncode:m.save(self.folder/'bridge-error.json',{'stdout':result.stdout,'stderr':result.stderr})
+  if result['transport_returncode'] or result['transport_timed_out'] or (self.lose_response and self.accepted==3):
    if p.sha(self.get_part(x))!=x['after_sha256']:raise r.Gate('Uncertain PATCH outcome; preserve intent and stop')
-  elif json.loads(result.stdout).get('status') not in ('applied','already-applied'):raise r.Gate('Unexpected bridge result')
   m.save(self.folder/'last-confirmed.json',{'id':x['id'],'after':x['after_sha256']})
 def transaction(folder,plan_path,testing=False):
  server=r.Server.discover();server.health();entries=load_plan(plan_path)
@@ -209,6 +210,9 @@ def transaction(folder,plan_path,testing=False):
   if fence:fence.process.stdin.close();fence.process.wait(timeout=100)
 def main():
  os.umask(0o077)
+ # Schema 1 authorization was superseded by the owner's stop instruction.
+ # Schema 2 has no production authorization yet, so no writer mode is callable.
+ raise r.Gate('Production recovery paused: schema 2 requires renewed owner approval')
  if sys.argv[1]=='bridge':
   try:print(json.dumps(bridge(Path(sys.argv[2]),int(sys.argv[3]))))
   except Exception as e:print(json.dumps({'status':'blocked','type':type(e).__name__,'detail':str(e) if isinstance(e,r.Gate) else type(e).__name__}));raise SystemExit(1)
