@@ -99,7 +99,26 @@ def main(binary,source,planfile):
    assert client.count=={x['id']:1 for x in plan}
    after=tables(database)
    assert set(before)==set(after)
-   assert all(before[name]==after[name] for name in before if name!='part'),[name for name in before if before[name]!=after[name] and name!='part']
+   allowed={'part','event','event_sequence'}
+   assert all(before[name]==after[name] for name in before if name not in allowed),[name for name in before if before[name]!=after[name] and name not in allowed]
+   oldevents={row[0]:row for row in before['event']};newevents={row[0]:row for row in after['event']}
+   assert all(newevents.get(key)==value for key,value in oldevents.items())
+   appended=[value for key,value in newevents.items() if key not in oldevents]
+   assert len(appended)==7
+   expected={x['id']:x for x in plan};seen=set()
+   for event in appended:
+    assert event[3].startswith('message.part.updated')
+    data=json.loads(event[4]);part=data['part'];seen.add(part['id'])
+    assert p.sha(part)==expected[part['id']]['after_sha256']
+    assert data['sessionID']==event[1]==expected[part['id']]['session_id']
+   assert seen==set(expected)
+   seqold={row[0]:row for row in before['event_sequence']};seqnew={row[0]:row for row in after['event_sequence']}
+   sessions={x['session_id'] for x in plan}
+   assert set(seqold)<=set(seqnew) and set(seqnew)-set(seqold)<=sessions
+   for sid,row in seqnew.items():
+    if sid not in sessions:assert row==seqold[sid];continue
+    prior=seqold.get(sid,(sid,0,None))
+    assert row[1]==prior[1]+sum(x['session_id']==sid for x in plan) and row[2:]==prior[2:]
    old={row[0]:row for row in before['part']};new={row[0]:row for row in after['part']}
    changed={key for key in old if old[key]!=new[key]}
    assert set(old)==set(new) and changed=={x['id'] for x in plan}
@@ -109,7 +128,8 @@ def main(binary,source,planfile):
    assert r.digest(source)==source_sha and r.digest(canary)==artifact_sha
    with sqlite3.connect(database) as db:assert db.execute('pragma quick_check').fetchall()==[('ok',)]
    print('PASS exact seven native PATCH updates; lost accepted response resumes without duplicate writes',flush=True)
-   print('PASS every other database row/table, parent messages, source backup and artifact unchanged; original states preserved; SQLite OK',flush=True)
+   print('PASS seven append-only native part-update events; original events retained and per-session sequences exact',flush=True)
+   print('PASS every unrelated database row/table, parent messages, source backup and artifact unchanged; original states preserved; SQLite OK',flush=True)
   finally:
    if fence:fence.release()
    server.terminate();server.wait(timeout=30)
