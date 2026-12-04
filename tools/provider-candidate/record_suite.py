@@ -5,6 +5,8 @@ row={'suite':name,'exit_code':code,'status':'passed' if code==0 else 'failed','f
 for key in ('pass','fail','skip','todo'):
     found=re.findall(r'(\d+) '+key+r'\b',log)
     if found:row[key]=int(found[-1])
+found=re.findall(r'Ran (\d+) tests?',log)
+if found:row['unittest_tests']=int(found[-1])
 summary=folder/'regression-summary.json'
 rows=json.loads(summary.read_text()) if summary.exists() else []
 rows.append(row);summary.write_text(json.dumps(rows,indent=2));print(json.dumps(row))

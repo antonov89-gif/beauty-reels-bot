@@ -7,7 +7,10 @@ reports="$4"
 baseline="$5"
 extra="$6"
 offline="$extra/tools/provider-candidate/offline.py"
-export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_DEFAULT_PLUGINS=1
+export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1
+# Full upstream tests require their normal bundled plugin hooks. Network and
+# provider credentials remain absent; binary fixtures set their own flags.
+unset OPENCODE_DISABLE_DEFAULT_PLUGINS
 mkdir -p "$reports"
 status=0
 run_suite() {
@@ -20,7 +23,7 @@ run_suite() {
 }
 run_suite opencode-typecheck "$source_root/packages/opencode" 180 bun typecheck
 run_suite core-typecheck "$source_root/packages/core" 180 bun typecheck
-run_suite current-controller-regressions "$extra" 300 python3 -m unittest discover -s "$extra/tests" -p 'test-*.py' -v
+run_suite current-controller-regressions "$extra" 300 python3 "$extra/tools/provider-candidate/controller_tests.py" "$extra/tests"
 run_suite opencode-full "$source_root/packages/opencode" 900 bun test --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/opencode-full.xml" test
 run_suite core-full "$source_root/packages/core" 600 bun test --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/core-full.xml" test
 run_suite compiled-candidate "$source_root" 300 python3 "$extra/tools/provider-candidate/binary_regression.py" "$control" "$candidate" "$baseline" "$extra" "$reports"

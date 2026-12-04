@@ -18,6 +18,7 @@ provenance.update(candidate_only=True,installed=False,baseline_review_commit='d2
     control_package_run='46990012307',control_binary_sha256='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478',
     alias_patch_sha256=sha(patches/name),source_diff_sha256=sha(output/'source-applied.patch'),
     regression_summary_sha256=sha(output/'regression-summary.json'),network_isolation='new loopback-only namespace; no provider credentials',
+    test_ripgrep_version='15.1.0',test_ripgrep_archive_sha256='1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599',
     private_state_used=False,production_codespace_access=False)
 (output/'provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
 manifest={'schema':1,'candidate_commit':os.environ['GITHUB_SHA'],'baseline_review_commit':provenance['baseline_review_commit'],

@@ -13,3 +13,9 @@ Regression commands have loopback only, no external network and no provider cred
 Successful output is a new uniquely named artifact, SHA256SUMS, provenance.json, SOURCE_MANIFEST.json, all three patches, regression reports, and a portable Sigstore attestation bundle. The binary and evidence manifests are signed with GitHub OIDC build provenance and verified against this exact workflow and source commit before publication. Original control artifacts are read-only.
 
 The Safari checklist is docs/opencode-safari-private-check.md. Server health and automated loopback sockets are not an owner iPhone Safari result. Candidate Safari testing remains impossible before separately approved future installation.
+
+## First full run and test-environment correction
+
+Run 47312272167 did not sign or publish a candidate. Both typechecks, previous compiled stability regressions, and the new compiled 135-session preservation/catalog/socket fixture passed. The full source trees reported 13 opencode and five core failures. Fifteen failures required ripgrep, which the network-isolated tests could not download; the other three exercised bundled plugin hooks that the initial global test flags incorrectly disabled. No alias regression test failed. Python discovery selected zero hyphenated test modules and was also rejected.
+
+The corrected harness prefetches the official upstream-required ripgrep 15.1.0 archive (SHA-256 1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599) into a runner-local PATH before isolation; it does not install anything in Codespace. Full source tests retain their normal bundled plugins, with provider keys removed and external network still unavailable. Existing hyphenated controller modules are explicitly loaded and zero selection is fatal. No production source, test assertion, model price or preservation comparison was relaxed for these corrections. The complete matrix is rerun after the failed gate.

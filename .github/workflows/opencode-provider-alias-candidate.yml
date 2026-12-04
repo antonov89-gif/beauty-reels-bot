@@ -53,6 +53,17 @@ jobs:
           test "$(git -C baseline rev-parse HEAD)" = d224247d3eb13ef52a10d114df48c66631fff440
           python3 tools/provider-candidate/stage_package.py "$GITHUB_WORKSPACE/baseline" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/provider-package.sh"
           bash -n "$RUNNER_TEMP/provider-package.sh"
+      - name: Prefetch the upstream-required ripgrep before disabling external test networking
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/provider-test-tools"
+          mkdir -p "$tools/bin"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz -o "$tools/rg.tar.gz"
+          printf '%s  %s\n' 1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599 "$tools/rg.tar.gz" | sha256sum -c -
+          tar -xzf "$tools/rg.tar.gz" -C "$tools/bin" --strip-components=1 ripgrep-15.1.0-x86_64-unknown-linux-musl/rg
+          "$tools/bin/rg" --version | head -n1 | grep -Eq '^ripgrep 15[.]1[.]0([[:space:]]|$)'
+          echo "$tools/bin" >> "$GITHUB_PATH"
       - name: Build candidate and run full isolated source and actual-ELF regressions
         env:
           OPENCODE_BASELINE_REVIEW: ${{ github.workspace }}/baseline
