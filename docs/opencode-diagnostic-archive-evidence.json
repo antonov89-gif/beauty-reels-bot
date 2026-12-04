@@ -1,0 +1,25 @@
+{
+  "status": "remaining-eleven-archived-and-preservation-verified",
+  "free_before": 140230656,
+  "free_after": 1065947136,
+  "database_equal": true,
+  "protected_files_equal": true,
+  "original_backup_files_modified": false,
+  "run_id": "47405308163",
+  "source_report_sha256": "792821423d08a14229f578cfc674ae4faee28a3c7947e0ad4771c4537025f9ac",
+  "archive_count": 11,
+  "archive_sha256s": [
+    "fe041b67d7cc1b76ef2150f46ffc2930f39b84dd0968852c3376076b320c922c",
+    "f790860e38fe973d5c6eccfa9136da5287afefdbfe683c22cf8707d4ce942172",
+    "ed8ba026ce0adadabfd86977db78962f66f185616d5879e38ae38cc962a09cc8",
+    "34c4862eaecf1dfc4b6e92c76f08452e7208ff7ad034fa65f8f71e78488f20fe",
+    "821d1035a9fadee584527675bea43f34e589eaea36a17ea2993da50fc42adfe7",
+    "6ab08abddffb647f144f96796cdd7f143a16884d95d1526583bae82b601b1389",
+    "3e0ffaa1e780e6c222aeb9b594d94b7a64650a8258298339f71ac6285b4696d8",
+    "7647b8adf31ab3f5e937a8ae0b54bbb2fe93ae022f7451cfa2668675c3b01e48",
+    "e3264889620bd77bfbc2484cefdfed8a4ff43d5130e78a3103aa02d4b0d9d47f",
+    "f4bd26d8644b1db323a60af939e43dcb1e9e1281499670ce1ebaa10489fe5bd7",
+    "247adf49989f163dbb7bf7c829cae6f711ab4e0da5be63e509d2bd4e46508a7b"
+  ],
+  "private_restore_index": "/home/codespace/.local/state/opencode-archive-diagnostics/47405308163/restore-index.json"
+}
