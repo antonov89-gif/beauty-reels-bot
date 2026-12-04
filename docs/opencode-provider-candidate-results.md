@@ -102,11 +102,27 @@ HTTP, авторизация и UI-код не имитируются. Исхо�
 
 ## Независимая проверка после скачивания
 
-Подготовлен `.github/workflows/opencode-provider-candidate-verify.yml`: скачивание
-именно этого пакета, проверка всех четырёх подписанных subjects переносимым bundle,
-сверка манифеста с точным Git-коммитом сборки и результатов тестов. Из ELF запускается
+Успешен отдельный [run 47320315609](https://github.com/antonov89-gif/beauty-reels-bot/actions/runs/47320315609)
+на коммите `0f36c0b034a1805336c115376c2977ec19f835fe`.
+Workflow `.github/workflows/opencode-provider-candidate-verify.yml` скачал именно
+этот пакет, проверил все четыре подписанных файла переносимым bundle, сверил
+манифест с точным Git-коммитом сборки и проверил результаты тестов. Из ELF выполнен
 только `--version` в изолированной сети. Сборки, установки и Codespace-доступа нет.
-Результат отдельного запуска будет записан после завершения проверки.
+Результат: `verified-downloaded-candidate`, все четыре подписи и все объявленные
+build/test source files совпали. [Артефакт независимой проверки 15832901608](https://github.com/antonov89-gif/beauty-reels-bot/actions/runs/47320315609/artifacts/15832901608)
+содержит четыре verification JSON и `report.json`; SHA-256 ZIP:
+`cf3cfe3f0b99a9c0f851b224c3150030b96f7c185a20a9f9633679862e47e22e`.
+Он также скачан отдельно, контрольная сумма и attested statement проверены.
+
+Подписанные SHA-256 доказательств:
+
+- `provenance.json`: `679bdf9dc99f4a7382bef558f609a45d64250a0f0e80fc313f3c367539f7524c`;
+- `regression-summary.json`: `66a94939d2c48fa909a211e61d3e8bd6281fe07d35de52b5b3a2f0dda52bcd99`;
+- `SOURCE_MANIFEST.json`: `6e52881af9ffc6968f8aef066b24f01ac4a942ecbd15b54165dcdc0218e21004`.
+
+Statement указывает build type `https://actions.github.io/buildtypes/workflow/v1`,
+workflow `.github/workflows/opencode-provider-alias-candidate.yml`, эту review-ветку
+и resolved dependency `gitCommit=7a9402a82b407614ac5b14dcce0c3d00204bb21f`.
 
 ## Ограничения и следующий этап
 
