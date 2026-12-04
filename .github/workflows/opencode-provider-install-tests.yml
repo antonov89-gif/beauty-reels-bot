@@ -22,6 +22,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Refuse an incomplete checkout before preparing any test fixture.
+          test -f scripts/opencode-admission-fence.py
+          test -f scripts/opencode-state-diff-isolated.py
+          test -f tools/final-validation/e2e.py
           mkdir "$RUNNER_TEMP/approved"
           for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
