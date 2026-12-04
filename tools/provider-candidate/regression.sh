@@ -21,10 +21,11 @@ run_suite() {
   tail -n 16 "$reports/$name.log"
   if [ "$rc" != 0 ]; then status=1; fi
 }
+run_suite source-ui-diagnostic "$source_root" 180 python3 "$extra/tools/provider-candidate/ui_diagnostic.py" "$source_root" "$extra" "$reports"
 run_suite opencode-typecheck "$source_root/packages/opencode" 180 bun typecheck
 run_suite core-typecheck "$source_root/packages/core" 180 bun typecheck
-run_suite current-controller-regressions "$extra" 300 python3 "$extra/tools/provider-candidate/controller_tests.py" "$extra/tests"
-run_suite opencode-full "$source_root/packages/opencode" 900 bun test --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/opencode-full.xml" test
+run_suite current-controller-regressions "$extra" 300 python3 "$extra/tools/provider-candidate/controller_tests.py" "$extra" "$extra/.provider-controller-fixtures"
+run_suite opencode-full "$source_root/packages/opencode" 900 bun test --preload "$extra/tools/provider-candidate/ui_assets_preload.ts" --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/opencode-full.xml" test
 run_suite core-full "$source_root/packages/core" 600 bun test --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/core-full.xml" test
 run_suite compiled-candidate "$source_root" 300 python3 "$extra/tools/provider-candidate/binary_regression.py" "$control" "$candidate" "$baseline" "$extra" "$reports"
 test "$status" = 0

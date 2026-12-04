@@ -8,7 +8,7 @@ assert provenance['review_commit']==os.environ['GITHUB_SHA']
 assert provenance['upstream_commit']=='f4e363c8295fa90a03dddc451882fffe8fbce357'
 assert provenance['offline_catalog_sha256']=='5645afa335b00c0329a7779c71ca216ccb33c2af71d1c39f74740158ddd6aa08'
 assert sha(output/'opencode')==provenance['binary_sha256']
-rows=json.loads((output/'reports/regression-summary.json').read_text());assert len(rows)==6 and all(x['exit_code']==0 for x in rows)
+rows=json.loads((output/'reports/regression-summary.json').read_text());assert len(rows)==7 and all(x['exit_code']==0 for x in rows)
 patches=output/'patches';patches.mkdir()
 for name in ('opencode-v1.19.6-interrupted-instance-cache.patch','opencode-v1.19.6-pty-lazy-list.patch'):
     shutil.copyfile(baseline/'patches'/name,patches/name)

@@ -53,6 +53,17 @@ jobs:
           test "$(git -C baseline rev-parse HEAD)" = d224247d3eb13ef52a10d114df48c66631fff440
           python3 tools/provider-candidate/stage_package.py "$GITHUB_WORKSPACE/baseline" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/provider-package.sh"
           bash -n "$RUNNER_TEMP/provider-package.sh"
+      - name: Fetch immutable controller test fixtures using the existing reviewed staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$GITHUB_WORKSPACE/.provider-controller-fixtures"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$GITHUB_WORKSPACE/.provider-controller-fixtures/$name.py"
+          done
+          # controller_tests.py verifies every Git blob before preparing only
+          # a temporary unit fixture. The checkout/runtime controllers stay intact.
       - name: Prefetch the upstream-required ripgrep before disabling external test networking
         run: |
           set -euo pipefail
@@ -73,6 +84,7 @@ jobs:
           set -euo pipefail
           # Uses only the existing included Actions quota. No Codespace token,
           # self-hosted runner, paid model key, billing change or deployment step.
+          # Real built UI assets are resolved in source tests, without external UI traffic.
           bash "$RUNNER_TEMP/provider-package.sh" "$RUNNER_TEMP/provider-candidate"
       - name: Preserve regression reports even on a failed gate
         if: always()

@@ -119,6 +119,13 @@ with tempfile.TemporaryDirectory(prefix='provider-candidate-fixture-') as tempor
         assert server.get('/global/health',anonymous=True,accepted=(401,))[0]==401
         assert e.request(server,'GET','/global/health',{},headers={'Authorization':'Basic '+base64.b64encode(b'opencode:wrong').decode()},accepted=(401,))[0]==401
         passed('correct and incorrect Basic auth retain 200/401 behavior')
+        ui=(Path.cwd()/'packages/app/dist/index.html').read_bytes()
+        connection=http.client.HTTPConnection('127.0.0.1',4096,timeout=8)
+        connection.request('GET','/',headers={'Authorization':'Basic '+base64.b64encode(('opencode:'+env['OPENCODE_SERVER_PASSWORD']).encode()).decode()})
+        response=connection.getresponse();body=response.read();connection.close()
+        assert response.status==200 and 'text/html' in response.getheader('Content-Type','') and body==ui
+        out['built_ui_index_sha256']=hashlib.sha256(ui).hexdigest()
+        passed('compiled authenticated Web UI exactly matches the actual built index.html offline')
         nonce=os.urandom(8).hex();sid=sessions[0];started=time.monotonic();results=[]
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             future=pool.submit(e.request,server,'POST','/session/'+sid+'/shell',query,{'agent':'build','model':{'providerID':'fixture','modelID':'model'},'command':"printf 'READY_%s\\n' '"+nonce+"'; sleep 12; printf 'DONE_%s\\n' '"+nonce+"'"},None,45)
