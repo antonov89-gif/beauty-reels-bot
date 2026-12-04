@@ -30,7 +30,7 @@ jobs:
           # Strict legacy=False affects PTY-500 admission only, never rollback branches.
           # Keep primary synthetic namespace logs on every failed native gate.
           # Each private namespace owns a distinct scratch root; never reuse cow/.
-          # Preserve seed-reference 0600 and create the existing report-root fixture.
+          # Prove cgroup-v2 root limits before bounded RAM input; never assume unlimited.
           mkdir "$RUNNER_TEMP/approved"
           for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
@@ -39,6 +39,7 @@ jobs:
           python3 tools/provider-install/test_stage_safety.py "$RUNNER_TEMP/approved/opencode-bootstrap-maintenance.py" "$RUNNER_TEMP/staged" -v
           python3 tools/provider-install/test_storage.py -v
           python3 tools/provider-install/test_ram_input.py -v
+          bash -n tools/provider-install/dispatch.sh
       - name: Read and verify existing signed binaries; no build or deployment
         env:
           GH_TOKEN: ${{ github.token }}

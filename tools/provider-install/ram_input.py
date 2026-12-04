@@ -5,12 +5,26 @@ SIZE=256*1024**2
 HEADROOM=3*1024**3
 BASE=Path('/var/tmp')
 
+def cgroup_limits(root=Path('/sys/fs/cgroup'),membership=Path('/proc/self/cgroup'),mounts=Path('/proc/self/mountinfo')):
+ maximum=root/'memory.max';current=root/'memory.current'
+ if maximum.exists():return maximum.read_text().strip(),int(current.read_text())
+ # The root cgroup v2 has no memory.max by kernel design. Prove both the
+ # process membership and the mounted hierarchy root before using this case.
+ rows=[row.split() for row in mounts.read_text().splitlines()]
+ unified_root=any(row[3]=='/' and row[4]==str(root) and row[row.index('-')+1]=='cgroup2' for row in rows)
+ if (membership.read_text().strip()=='0::/' and unified_root
+     and 'memory' in (root/'cgroup.controllers').read_text().split()):
+  return 'max',int(current.read_text())
+ raise ValueError('Cannot prove the effective memory limit; installation blocked')
+
 def memory_gate(meminfo=None,maximum=None,current=None):
  if meminfo is None:meminfo=Path('/proc/meminfo').read_text()
  values={row.split(':',1)[0]:int(row.split()[1])*1024 for row in meminfo.splitlines() if ':' in row}
  if values.get('MemAvailable',0)<HEADROOM:raise ValueError('Insufficient available RAM; no mount or installation')
- if maximum is None:maximum=Path('/sys/fs/cgroup/memory.max').read_text().strip()
- if current is None:current=int(Path('/sys/fs/cgroup/memory.current').read_text())
+ if maximum is None or current is None:
+  observed_max,observed_current=cgroup_limits()
+  if maximum is None:maximum=observed_max
+  if current is None:current=observed_current
  if maximum!='max' and int(maximum)-current<HEADROOM:raise ValueError('Insufficient cgroup memory headroom')
  return {'mem_available':values['MemAvailable'],'cgroup_max':maximum,'cgroup_current':current,'required_headroom':HEADROOM,'tmpfs_limit':SIZE}
 

@@ -1,4 +1,5 @@
-import unittest
+import tempfile,unittest
+from pathlib import Path
 from unittest.mock import patch
 import ram_input as r
 class MemorySafety(unittest.TestCase):
@@ -18,4 +19,16 @@ class MemorySafety(unittest.TestCase):
   with patch.object(r,'memory_gate',return_value={}),patch.object(r.os,'geteuid',return_value=0),patch.object(r.Path,'mkdir',side_effect=FileExistsError),patch.object(r.subprocess,'run') as command:
    with self.assertRaises(FileExistsError):r.prepare('123',1000,1000)
    command.assert_not_called()
+ def test_only_proven_unlimited_root_accepted(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)/'cgroup';root.mkdir();membership=Path(tmp)/'membership';mounts=Path(tmp)/'mounts'
+   (root/'cgroup.controllers').write_text('cpu memory pids');(root/'memory.current').write_text('123')
+   membership.write_text('0::/');mounts.write_text('1 0 0:1 / '+str(root)+' rw - cgroup2 cgroup rw\n')
+   self.assertEqual(r.cgroup_limits(root,membership,mounts),('max',123))
+   membership.write_text('0::/limited-child')
+   with self.assertRaises(ValueError):r.cgroup_limits(root,membership,mounts)
+ def test_finite_limit_never_replaced_with_unlimited(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);(root/'memory.max').write_text('4096');(root/'memory.current').write_text('2048')
+   self.assertEqual(r.cgroup_limits(root),('4096',2048))
 if __name__=='__main__':unittest.main()

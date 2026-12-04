@@ -1,0 +1,93 @@
+name: opencode-provider-controlled-install
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check is read-only; apply is the single already-approved installation
+        type: choice
+        options: [check, apply]
+        default: check
+        required: true
+      tested_run_id:
+        description: Successful opencode-provider-install-tests run for these exact sources
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  approved:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+      APPROVAL: I-APPROVE-OPENCODE-PROVIDER-47318627591
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify successful native transaction tests and exact reviewed sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_RUN: ${{ inputs.tested_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TESTED_RUN" =~ ^[0-9]{1,20}$ ]]
+          tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN" --jq 'select(.conclusion=="success" and .head_branch=="chatgpt/opencode-archive-diagnostic" and .path==".github/workflows/opencode-provider-install-tests.yml")|.head_sha')"
+          [[ "$tested" =~ ^[0-9a-f]{40}$ ]]
+          # Canonical Git object comparison; no field is removed from runtime state.
+          while IFS= read -r path; do
+            expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$tested" --jq .sha)"
+            test "$(git hash-object "$path")" = "$expected"
+          done < <(git ls-files tools/provider-install scripts/opencode-admission-fence.py scripts/opencode-skill-backup-scope.py scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py scripts/patch-opencode-skill-scope.py scripts/patch-opencode-catalog-consistency.py tools/final-validation/e2e.py .github/workflows/opencode-provider-controlled-install.yml)
+          mkdir "$RUNNER_TEMP/approved"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
+          done
+          python3 tools/provider-install/stage.py "$RUNNER_TEMP/approved" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/staged"
+      - name: Require existing Available host and authenticated OpenCode; never start or stop Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        run: |
+          set -euo pipefail
+          gh api "/user/codespaces/$CODESPACE_NAME" | jq -e '.state=="Available" and .billable_owner.login=="antonov89-gif"' >/dev/null
+          bash scripts/codespace-control.sh ssh-ready
+          tar -C "$RUNNER_TEMP/staged" -cf - . |
+            gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; tar -xf - -C "$d"; python3 -B "$d/opencode-bootstrap-maintenance.py" check >"$d/check.log" 2>&1; echo "Authenticated OpenCode and all-project idleness passed; no server stopped"'
+      - name: Verify existing signed candidate and all four attested subjects without rebuilding
+        if: inputs.mode == 'apply'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47318627591" | jq -e '.conclusion=="success" and .head_sha=="7a9402a82b407614ac5b14dcce0c3d00204bb21f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47320315609" | jq -e '.conclusion=="success" and .head_sha=="0f36c0b034a1805336c115376c2977ec19f835fe"' >/dev/null
+          gh run download 47318627591 --repo "$GITHUB_REPOSITORY" --name opencode-linux-x64-1.19.6-provider-alias-candidate-47318627591 --dir "$RUNNER_TEMP/candidate"
+          printf '%s  %s\n' f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf "$RUNNER_TEMP/candidate/opencode" | sha256sum -c -
+          for subject in opencode provenance.json regression-summary.json SOURCE_MANIFEST.json; do
+            gh attestation verify "$RUNNER_TEMP/candidate/$subject" --bundle "$RUNNER_TEMP/candidate/attestation.sigstore.json" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/opencode-provider-alias-candidate.yml" \
+              --source-digest 7a9402a82b407614ac5b14dcce0c3d00204bb21f --source-ref refs/heads/chatgpt/opencode-archive-diagnostic --deny-self-hosted-runners
+          done
+          python3 tools/provider-candidate/offline.py python3 tools/provider-candidate/verify_candidate.py "$RUNNER_TEMP/candidate" 47318627591 f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf 7a9402a82b407614ac5b14dcce0c3d00204bb21f
+      - name: Archive only the remaining eleven proven duplicate files inside the original eight approved diagnostic roots
+        if: inputs.mode == 'apply'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tools/disk-recovery/file_pack.py)" = fbc3d7ab8d878ee59745746d45493ee1ccf0cc0d
+          (cd tools/diagnostic-archive; sha256sum -c SHA256SUMS)
+          tar -C tools -cf - disk-recovery diagnostic-archive provider-install |
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" apply $GITHUB_RUN_ID 47327195509 a03a0f16ae7de363be9a2444f3c26d8debc9cd6d855a65ab7157dcaefc604831"
+      - name: Single protected installation with fresh backup, complete comparisons and automatic rollback
+        if: inputs.mode == 'apply'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          STAGED_DIR: ${{ runner.temp }}/staged
+          CANDIDATE_DIR: ${{ runner.temp }}/candidate
+        run: bash tools/provider-install/dispatch.sh

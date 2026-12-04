@@ -83,9 +83,10 @@ def cleanup(m,log):
  for pid in list(m.r.listener_pids()):
   os.kill(pid,signal.SIGTERM)
  wait(lambda:not m.r.listener_pids(),20);log.close()
-for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-state-rollback')):
- m,e,server,env,process,log,npm=setup();run=str(900000000000001+index);folder=home/'.local/state/opencode-rollout'/run;folder.mkdir(mode=0o700)
- (incoming/'request.json').write_text(json.dumps({'run_id':run}));saved_argv=sys.argv[:];sys.argv=[str(stage/'opencode-bootstrap-maintenance.py'),'worker',str(incoming/'request.json')]
+for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-state-rollback','keeper-eof-rollback')):
+ m,e,server,env,process,log,npm=setup();run=str(900000000000001+index);folder=home/'.local/state/opencode-rollout'/run
+ if scenario!='keeper-eof-rollback':folder.mkdir(mode=0o700)
+ (incoming/'request.json').write_text(json.dumps({'operation':'apply','approval':'I-APPROVE-OPENCODE-PROVIDER-47318627591','run_id':run}));saved_argv=sys.argv[:];sys.argv=[str(stage/'opencode-bootstrap-maintenance.py'),'worker',str(incoming/'request.json')]
  before=m.audit.database_snapshot(server.database(),None);original_state=m.project_state
  if scenario=='unexpected-state-rollback':
   def changed(current,contexts):
@@ -95,10 +96,19 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
   m.project_state=changed
  try:
   caught=None
-  with m.upgrade.startup_lock(home),(home/'.local/state/opencode-rollout/controller.lock').open('ab') as lock:
-   fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-   try:result=m.transaction(folder,incoming/'opencode',testing=True,fail='after-switch' if scenario=='after-switch-rollback' else None)
-   except Exception as error:caught=error
+  if scenario=='keeper-eof-rollback':
+   # Kill only the synthetic controller after switching. The actual independent
+   # keeper must recover with persistent sources, without replay or DB restore.
+   command="import importlib.util,sys; from pathlib import Path; p=Path(sys.argv[1]); sys.path.insert(0,str(p.parent)); s=importlib.util.spec_from_file_location('fixture_worker',p); m=importlib.util.module_from_spec(s); sys.modules[s.name]=m; s.loader.exec_module(m); original=m.transaction; m.transaction=lambda *a,**k:original(*a,**{**k,'testing':True,'fail':'keeper-eof'}); sys.argv=[str(p),'worker',sys.argv[2]]; lock=m.upgrade.startup_lock(); lock.__enter__(); m.main()"
+   cp=subprocess.run([sys.executable,'-B','-c',command,str(stage/'opencode-bootstrap-maintenance.py'),str(incoming/'request.json')],env=env,cwd=project,capture_output=True,text=True,timeout=150)
+   assert cp.returncode==77,(cp.returncode,cp.stderr[-1000:])
+   wait(lambda:(folder/'result.json').exists() and json.loads((folder/'result.json').read_text()).get('status')=='rolled-back',100)
+   caught=RuntimeError('Synthetic controller exit verified by independent keeper')
+  else:
+   with m.upgrade.startup_lock(home),(home/'.local/state/opencode-rollout/controller.lock').open('ab') as lock:
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    try:result=m.transaction(folder,incoming/'opencode',testing=True,fail='after-switch' if scenario=='after-switch-rollback' else None)
+    except Exception as error:caught=error
   current=m.r.Server.discover();current.health();journal=json.loads((folder/'journal.json').read_text())
   if scenario=='positive':
    if caught:raise caught
@@ -108,7 +118,10 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
    assert fast['cost']['input']==1 and fast['api']['id']=='example-fast'
    m.save(folder/'result.json',result)
    cp=subprocess.run([sys.executable,'-B',str(stage/'e2e_provider.py'),run+'9',run],env=env,cwd=project,capture_output=True,text=True,timeout=150)
-   if cp.returncode:print(cp.stdout[-1500:],cp.stderr[-2000:]);raise AssertionError('Actual signed native e2e failed')
+   if cp.returncode:
+    diagnostic=home/'.local/state/opencode-archive-diagnostics'/(run+'9')/'report.json'
+    if diagnostic.exists():print('SYNTHETIC NATIVE ERROR',json.loads(diagnostic.read_text()).get('private_error'),flush=True);shutil.copyfile(diagnostic,output/'failed-native-report.json')
+    print(cp.stdout[-1500:],cp.stderr[-2000:]);raise AssertionError('Actual signed native e2e failed')
    native=json.loads((home/'.local/state/opencode-archive-diagnostics'/(run+'9')/'report.json').read_text());assert native['status']=='passed' and native['original_sessions']==136 and native['shell_seconds']>=89
    m.graceful_stop(current)
    cp=subprocess.run([str(home/'.local/bin/opencode-guardian.sh')],env={**env,'OPENCODE_PROJECT_DIR':str(project),'OPENCODE_HOST':'127.0.0.1'},capture_output=True,text=True,timeout=45)
@@ -121,6 +134,12 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
    assert sha(home/'.local/bin/opencode-guardian.sh')=='536b0a704c69f4d2be37fb10f6ef8e4be02ae9bc00e6bc4f281cb2942eb720f0'
    assert sha(home/'.local/share/opencode-managed/policy.json')=='d8a84311c0cab97e80d627ab0ccf2186665715bcf8cfac63775a29d99f362b49'
    assert m.audit.database_snapshot(current.database(),None)==before
+   if scenario=='keeper-eof-rollback':
+    assert (folder/'keeper-closed.json').exists()
+    assert json.loads((folder/'result.json').read_text())['status']=='rolled-back'
+    # A recovered transaction must leave no permanent guardian/controller lock.
+    for path in (home/'.local/state/opencode-guardian.lock',home/'.local/state/opencode-rollout/controller.lock',home/'.local/state/opencode-startup/startup.lock'):
+     with path.open('ab') as lock:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
    if scenario=='unexpected-state-rollback':
     report=m.upgrade.storage.read(folder/'state-diff.json');assert any(x['field'].endswith('/unexpected_native_fixture_field') for x in report['project_differences'])
     assert (folder/'state-diff.json.gz').stat().st_mtime_ns<(folder/'recovery.json').stat().st_mtime_ns
