@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-capacity-audit]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-remaining-plan]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,7 +39,8 @@ jobs:
           bash scripts/codespace-control.sh ssh-ready
           gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility |
             jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
-          gh codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - "$GITHUB_RUN_ID" < tools/provider-install/capacity.py
+          tar -C tools -cf - disk-recovery diagnostic-archive provider-install |
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" plan $GITHUB_RUN_ID"
       - name: Collect encrypted metadata only; never a database or memory contents
         if: always()
         env:
