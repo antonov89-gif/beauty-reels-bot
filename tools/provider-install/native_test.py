@@ -16,6 +16,7 @@ for path,name in (('/home/codespace','fixture-home'),('/workspaces','fixture-wor
  subprocess.run(['mount','--bind',str(source),path],check=True)
 subprocess.run(['ip','link','set','lo','up'],check=True)
 sys.path.insert(0,str(Path(__file__).parent));import ram_input
+print('SYNTHETIC RUNNER MEMORY CONTROLLERS',Path('/proc/self/cgroup').read_text(),flush=True)
 ram_record=ram_input.prepare('900000000000000',0,0);incoming=Path(ram_record['path'])
 shutil.copyfile(candidate,incoming/'opencode');(incoming/'opencode').chmod(0o700);assert sha(incoming/'opencode')==NEW
 ram_input.verify('900000000000000',ram_record)

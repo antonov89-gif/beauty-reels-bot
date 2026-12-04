@@ -31,4 +31,12 @@ class MemorySafety(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);(root/'memory.max').write_text('4096');(root/'memory.current').write_text('2048')
    self.assertEqual(r.cgroup_limits(root),('4096',2048))
+ def test_legacy_ancestor_headroom_is_not_ignored(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);base=root/'memory';leaf=base/'runner';leaf.mkdir(parents=True)
+   for p,limit,used in ((base,4096,4000),(leaf,2048,256)):
+    (p/'memory.limit_in_bytes').write_text(str(limit));(p/'memory.usage_in_bytes').write_text(str(used))
+   membership=root/'membership';membership.write_text('2:cpu:/\n3:memory:/runner\n')
+   mounts=root/'mounts';mounts.write_text('1 0 0:1 / '+str(base)+' rw - cgroup cgroup rw,memory\n')
+   self.assertEqual(r.cgroup_limits(root/'unified',membership,mounts),('4096',4000))
 if __name__=='__main__':unittest.main()

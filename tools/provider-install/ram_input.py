@@ -15,6 +15,22 @@ def cgroup_limits(root=Path('/sys/fs/cgroup'),membership=Path('/proc/self/cgroup
  if (membership.read_text().strip()=='0::/' and unified_root
      and 'memory' in (root/'cgroup.controllers').read_text().split()):
   return 'max',int(current.read_text())
+ # Standard hosted Linux runners may still use the legacy memory controller.
+ # Resolve its actual membership against its mounted root, then account for
+ # every visible ancestor limit. Missing/unreadable evidence still blocks.
+ groups=[row.split(':',2) for row in membership.read_text().splitlines()]
+ memory=[row[2] for row in groups if len(row)==3 and 'memory' in row[1].split(',')]
+ controllers=[row for row in rows if row[row.index('-')+1]=='cgroup' and 'memory' in row[row.index('-')+3].split(',')]
+ if len(memory)==len(controllers)==1:
+  mount=controllers[0];origin=Path(mount[3]);member=Path(memory[0]);base=Path(mount[4])
+  if not member.is_absolute() or '..' in member.parts or not member.is_relative_to(origin):raise ValueError('Ambiguous legacy memory membership')
+  node=base/member.relative_to(origin);limits=[]
+  while True:
+   limit=int((node/'memory.limit_in_bytes').read_text());used=int((node/'memory.usage_in_bytes').read_text());limits.append((limit-used,limit,used))
+   if node==base:break
+   node=node.parent
+  _,limit,used=min(limits)
+  return str(limit),used
  raise ValueError('Cannot prove the effective memory limit; installation blocked')
 
 def memory_gate(meminfo=None,maximum=None,current=None):
