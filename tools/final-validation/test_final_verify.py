@@ -76,6 +76,31 @@ class PassiveHistoryTests(unittest.TestCase):
         self.assertEqual(result['link_changed'], 1)
         self.assertEqual(result['files'], 0)
 
+    def test_managed_selection_checks_installed_hash_and_original_links(self):
+        import hashlib
+        import os
+        guardian = self.root / '.local/bin/opencode-guardian.sh'
+        policy = self.root / '.local/share/opencode-managed/policy.json'
+        original = self.root / 'npm-original'
+        guardian.parent.mkdir(parents=True)
+        policy.parent.mkdir(parents=True)
+        for path in (guardian, policy, original):
+            path.write_text('known')
+        os.link(original, self.root / 'npm-original-second-link')
+        def entry(path):
+            info = path.stat()
+            return {'path': str(path), 'after': hashlib.sha256(b'known').hexdigest(),
+                    'uid': info.st_uid, 'gid': info.st_gid, 'mode': info.st_mode & 0o7777}
+        info = original.stat()
+        journal = {'managed_selection': [entry(guardian), entry(policy)],
+                   'npm_original': {'path': str(original), 'sha256': hashlib.sha256(b'known').hexdigest(),
+                                    'uid': info.st_uid, 'gid': info.st_gid,
+                                    'mode': info.st_mode & 0o7777, 'nlink': 2}}
+        result = passive.managed_selection(journal, self.root)
+        self.assertTrue(all(row['hash_matches_installed'] and row['metadata_matches_installed'] for row in result.values()))
+        policy.write_text('changed')
+        self.assertFalse(passive.managed_selection(journal, self.root)['policy']['hash_matches_installed'])
+
     def test_workflow_checks_availability_and_uses_only_tested_guarded_client(self):
         workflow = Path(__file__).with_name('workflow.yml')
         if not workflow.exists():

@@ -88,6 +88,45 @@ def snapshot_files(expected, path):
     return counts
 
 
+def managed_selection(journal, home):
+    """Compare the selected launcher and policy with the committed installation."""
+    expected = {
+        str(home / '.local/bin/opencode-guardian.sh'): 'guardian',
+        str(home / '.local/share/opencode-managed/policy.json'): 'policy',
+    }
+    entries = journal['managed_selection']
+    if len(entries) != 2 or {entry['path'] for entry in entries} != set(expected):
+        raise ValueError('Unexpected managed selection manifest')
+    result = {}
+    for entry in entries:
+        path = Path(entry['path'])
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError('Managed selection is not a regular file')
+        with path.open('rb') as handle:
+            digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+        result[expected[entry['path']]] = {
+            'hash_matches_installed': digest == entry['after'],
+            'metadata_matches_installed': (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode), info.st_nlink)
+                == (entry['uid'], entry['gid'], entry['mode'], 1),
+        }
+    original = journal['npm_original']
+    path = Path(original['path'])
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('Original npm binary is not a regular file')
+    with path.open('rb') as handle:
+        digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+    result['npm_original'] = {
+        'hash_matches_installed': digest == original['sha256'],
+        # Device and inode may change after a normal Codespace restart.
+        'metadata_matches_installed': (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode), info.st_nlink)
+            == (original['uid'], original['gid'], original['mode'], original['nlink']),
+        'nlink': info.st_nlink,
+    }
+    return result
+
+
 def startup_evidence(home):
     """Record bounded metadata and fixed log categories; raw log text stays private."""
     result = {'files': {}, 'logs': {}, 'proves_autostart': False}
@@ -182,6 +221,7 @@ def main(run):
             return journal
         journal = baseline()
         out['backup_checksums_verified'] = True
+        capture('managed_selection', lambda: managed_selection(journal, home))
         capture('history', lambda: history_delta(root / 'opencode.db', server.database()))
         def file_inventory():
             return {kind: {path: snapshot_files(node, path) for path, node in paths.items()}
