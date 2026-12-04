@@ -1,5 +1,6 @@
 name: opencode-provider-install-prerequisites
 on:
+  workflow_dispatch:
   push:
     branches: [chatgpt/opencode-archive-diagnostic]
     paths: [.github/workflows/opencode-provider-install-prerequisites.yml]
@@ -10,15 +11,41 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: contains(github.event.head_commit.message, '[approved-existing-quiet-check]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-remaining-eight-files]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 3ec91ca4ae7377c70083b210238fd58dea62c943
           persist-credentials: false
-      - name: Reuse existing quiet observation and the unchanged full gate without SSH overlap
+      - name: Read back existing host readiness only; the single resume request is already consumed
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          record="$(gh api "/user/codespaces/$CODESPACE_NAME")"
+          test "$(jq -r .billable_owner.login <<< "$record")" = antonov89-gif
+          state="$(jq -r .state <<< "$record")"
+          echo "Existing Codespace state: $state" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Read-only continuation after the acknowledged start in 47323955378.
+          # No POST, restart, stop, machine change, billing mutation or keepalive.
+          for check in $(seq 1 90); do
+            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+            [ "$state" != Available ] || break
+            case "$state" in Starting|Queued|Created|Shutdown) sleep 4;; *) echo "::error::Unexpected host state $state; no second resume."; exit 1;; esac
+          done
+          test "$state" = Available
+          bash scripts/codespace-control.sh ssh-ready
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility |
+            jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
+          test "$(git hash-object tools/disk-recovery/file_pack.py)" = fbc3d7ab8d878ee59745746d45493ee1ccf0cc0d
+          test "$(git hash-object tools/disk-recovery/test_file_pack.py)" = 045a07f7a3d2edd476d416907bcead133235a219
+          (cd tools/diagnostic-archive; sha256sum -c SHA256SUMS)
+          tar -C tools -cf - disk-recovery diagnostic-archive provider-install |
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" apply $GITHUB_RUN_ID 47327195509 a03a0f16ae7de363be9a2444f3c26d8debc9cd6d855a65ab7157dcaefc604831"
+      - name: Collect encrypted metadata only; never a database or memory contents
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -26,33 +53,5 @@ jobs:
         run: |
           set -euo pipefail
           state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
-          echo "Existing host state: $state" >> "$GITHUB_STEP_SUMMARY"
-          test "$state" = Available
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
-          import importlib.util,json,os,subprocess,sys
-          from pathlib import Path
-          os.umask(0o077);source=Path.home()/'.local/state/opencode-provider-resume/47401385897'
-          spec=importlib.util.spec_from_file_location('existing_quiet_report',source/'opencode-catalog-run-report.py');report=importlib.util.module_from_spec(spec);sys.modules[spec.name]=report;spec.loader.exec_module(report)
-          report.quiet_launch(sys.argv[1])
-          folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1]
-          worker="import json,subprocess,sys,time; from pathlib import Path; time.sleep(3); root=Path(sys.argv[1]); output=Path(sys.argv[2]); log=(output/'full-check.log').open('xb'); cp=subprocess.run([sys.executable,'-B',str(root/'opencode-bootstrap-maintenance.py'),'check'],stdout=log,stderr=log,timeout=150); (output/'full-check-result.json').write_text(json.dumps({'returncode':cp.returncode})); log.close()"
-          with (folder/'launcher.log').open('xb') as log:subprocess.Popen([sys.executable,'-B','-c',worker,str(source),str(folder)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
-          print('Existing quiet process audit and unchanged full check launched once; SSH closes before either guard')
-          PYCODE
-          # Runner wait only: no SSH, HTTP traffic or host keepalive during strict OS guards.
-          for tick in $(seq 1 2); do sleep 5; done
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
-          import importlib.util,hashlib,json,os,sys
-          from pathlib import Path
-          os.umask(0o077);source=Path.home()/'.local/state/opencode-provider-resume/47401385897'
-          spec=importlib.util.spec_from_file_location('existing_quiet_report',source/'opencode-catalog-run-report.py');report=importlib.util.module_from_spec(spec);sys.modules[spec.name]=report;spec.loader.exec_module(report)
-          report.quiet_read(sys.argv[1]);folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1]
-          out=json.loads((folder/'report.json').read_text());result=folder/'full-check-result.json';log=folder/'full-check.log'
-          out['unchanged_full_check']=json.loads(result.read_text()) if result.exists() else {'state':'not-yet-finished-no-replay'}
-          if log.exists():
-              data=log.read_bytes();out['full_check_log']={'sha256':hashlib.sha256(data).hexdigest(),'tail':data[-20000:].decode(errors='replace')}
-          out.update(live_database_modified=False,server_stopped=False)
-          report.d.private_save(folder/'report.json',out)
-          print('Quiet-window evidence kept privately; no process filtering or lock bypass')
-          PYCODE
+          [ "$state" = Available ] || exit 0
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
