@@ -200,3 +200,22 @@ an old SQLite image over the newer diagnostic session or subsequent user work.
 Private reports and database/memory backups stay in Codespace. Only encrypted
 diagnostic metadata was returned through Actions; credentials and raw private
 database contents were not published.
+
+## Review commits and validation additions
+
+* `298c78019088d274db4e5fb04ce19b9479e1bacf`: successful signed installation and protected post-install evidence.
+* `b60d192c55df37394c60c165d3fd69cf3e06b5fc`: native shell, concurrent `/command`, SSE and ticket WebSocket tests.
+* `6252a30b356b5db6b461f3000b0275258d4eca94`: one host handoff, fresh backup and keeper EOF tests.
+* `a6393d31e2762138a9488a0d2d525c2260e99800`: read-only local provenance search.
+* `751b5555cf1e955a559db14e1c19ddc017ecdedc` and `b0ce57b6693ccc0d0197ffb6802dd88d16b06127`: precise cold-field/catalog/startup diagnostics.
+* `da7f07b3e4052e9111f3119b776a06784dc84290`: preserve this checkpoint in AGENTS.md, retire the consumed host-cycle workflow, propose the isolated alias-collision fix and add passive current-state verification.
+
+The proposed one-line patch SHA-256 is `86a21e8884e035d29f2eb92a1f0e838742d45f26f94e5c85e1f3fdabac51769b`. Sixteen scoped source-level assertions passed in isolated CI `47307892677`; this is not a new built binary or full SDK regression result. Retirement run `47307892698` skipped both jobs and issued no host operation. The standalone old metadata collector's future code now exits nonzero on a stopped enclosed verification rather than presenting a green collection result as a passed gate.
+
+## Latest passive verification: 2026-12-04 09:35 UTC
+
+[47307892693](https://github.com/antonov89-gif/beauty-reels-bot/actions/runs/47307892693), code commit `da7f07b3e4052e9111f3119b776a06784dc84290`, passed with the explicit status `core-passed-catalog-gate-separately-blocked`. Private report SHA-256: `5a4feed9996aa9d61374b3c81608a4d738cdf8e974a9e010b595c9955020c01c`.
+
+The current actual `/proc/731/exe` hash matches the signed package. One serving process, owner UID 1000, mode 0755 and link count 1 were confirmed. Web root returned HTTP 200, `text/html`, 2,884 bytes; authentication remained 401/200. All session/history table hashes and protected file hashes still matched the fresh cold backup, with 136 sessions and seven snapshots. There were zero unfinished tool calls and zero queued inputs. All ten contexts returned successful PTY, command and status responses; all four accessible contexts retained the 17 Skills, seven agents and connected MCP. Two SSE connections received events. FreeLLMAPI and OmniRoute health returned 200. Gateway 4097 and optional Factory MCP 7801 remained absent. No live database writes, model invocation or manual guardian launch occurred during this verification.
+
+The owner's Safari check remains pending. The one-line provider proposal is not installed and no revised binary exists. New packet compilation/signing would change the approved artifact identity; the owner must separately authorize that candidate. Any later installation also needs its own reviewed artifact SHA, complete regression evidence, fresh capacity/backup checks and separately authorized maintenance. The old package, old signed control versions, all previous backups and restored historical tool states remain intact.

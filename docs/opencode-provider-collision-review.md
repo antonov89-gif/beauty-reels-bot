@@ -80,7 +80,7 @@ tested.
 Sixteen assertions verify the original failure, both input orders after the fix,
 literal API ID/prices/context/options, preservation of input, non-colliding
 modes, slash-containing IDs and detection of real price changes. All pass
-locally. The patch also passed `git apply --check` and apply against an isolated
+locally and in isolated GitHub Actions [47307892677](https://github.com/antonov89-gif/beauty-reels-bot/actions/runs/47307892677), source commit `da7f07b3e4052e9111f3119b776a06784dc84290`. This CI job never connected to Codespace and performed no build or installation. The patch also passed `git apply --check` and apply against an isolated
 copy of the exact 1.19.6 source file; resulting file SHA:
 `e7f37aacd0da8011c26ae6b224863dca4e34ba077a95c689b4a4fbae207f8b6d`.
 
@@ -106,3 +106,7 @@ cleanup was performed. The one intentional cold-cycle workflow is retired to
 prevent a second stop; do not rerun its historical run. A new binary build,
 installation or additional deliberate host cycle requires separate owner review
 under the existing zero-cost and preservation requirements.
+
+The final passive live check `47307892693` confirmed the running signed SHA, current protected-state equality, 136 sessions, all seven snapshots and a 200 HTML web root. Its status intentionally preserves the separate blocked catalog gate. No source change was applied to that server.
+
+Review patch SHA-256: `86a21e8884e035d29f2eb92a1f0e838742d45f26f94e5c85e1f3fdabac51769b`.

@@ -14,3 +14,5 @@
 - Core installation and end-to-end tests passed; full cold provider comparison remains explicitly unresolved. The review-only provider alias-collision patch has not been installed. Read docs/opencode-restoration-checkpoint-2026-12-04.md and docs/opencode-provider-collision-review.md before further integration. Do not hide price fields or mark a green metadata collector as a passed preservation gate.
 - All diagnostic archives, backups and full expected/actual reports stay inside Codespace. No general cleanup, whole diagnostic-tree replacement, new public port, credential reset or security-window extension is authorized by this checkpoint.
 
+
+- Latest passive live evidence: run 47307892693, private report SHA-256 5a4feed9996aa9d61374b3c81608a4d738cdf8e974a9e010b595c9955020c01c. Core passed, catalog gate separately blocked. Source-only proposal tests: run 47307892677, 16 assertions. Never present these as a rebuilt/installed provider fix or an owner Safari test.
