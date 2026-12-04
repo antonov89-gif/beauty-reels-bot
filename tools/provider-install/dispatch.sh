@@ -16,6 +16,7 @@ test "$(jq -r .state <<< "$record")" = Available
 bash scripts/codespace-control.sh ssh-ready
 gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility |
   jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
+bash "$source_dir/quiet-preflight.sh" "$STAGED_DIR" before-apply
 # Small sources and all recovery evidence persist on disk across SSH/Actions exit.
 input="$(mktemp -d)"
 trap 'rm -rf -- "$input"' EXIT
@@ -24,7 +25,7 @@ cp "$source_dir/ram_input.py" "$input/"
 cp "$CANDIDATE_DIR/"{provenance.json,SOURCE_MANIFEST.json,regression-summary.json,attestation.sigstore.json} "$input/"
 # Refuse replay before transferring even the new temporary input ELF.
 tar -C "$input" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- \
-  "set -eu; umask 077; root=\"\$HOME/.local/state/opencode-provider-inputs\"; python3 -c 'import os,sys,stat,pathlib; p=pathlib.Path(sys.argv[1]); p.mkdir(mode=0o700,exist_ok=True); s=p.lstat(); assert stat.S_ISDIR(s.st_mode) and s.st_uid==os.getuid() and not s.st_mode & 0o077 and not p.is_symlink()' \"\$root\"; directory=\"\$root/$GITHUB_RUN_ID\"; mkdir -m 700 \"\$directory\"; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/opencode-bootstrap-maintenance.py\" check >\"\$directory/check.log\" 2>&1; sudo -n python3 -B \"\$directory/ram_input.py\" prepare $GITHUB_RUN_ID >\"\$directory/ram.json\""
+  "set -eu; umask 077; root=\"\$HOME/.local/state/opencode-provider-inputs\"; python3 -c 'import os,sys,stat,pathlib; p=pathlib.Path(sys.argv[1]); p.mkdir(mode=0o700,exist_ok=True); s=p.lstat(); assert stat.S_ISDIR(s.st_mode) and s.st_uid==os.getuid() and not s.st_mode & 0o077 and not p.is_symlink()' \"\$root\"; directory=\"\$root/$GITHUB_RUN_ID\"; mkdir -m 700 \"\$directory\"; tar -xf - -C \"\$directory\"; sudo -n python3 -B \"\$directory/ram_input.py\" prepare $GITHUB_RUN_ID >\"\$directory/ram.json\""
 # Only the already-attested public ELF is transferred to a bounded RAM mount.
 tar -C "$CANDIDATE_DIR" -cf - opencode | gh codespace ssh -c "$CODESPACE_NAME" -- \
   "set -eu; umask 077; path=/var/tmp/opencode-provider-input-$GITHUB_RUN_ID; test -d \"\$path\"; test ! -L \"\$path\"; test ! -e \"\$path/opencode\"; tar --no-same-owner --no-same-permissions -xf - -C \"\$path\"; chmod 700 \"\$path/opencode\"; directory=\"\$HOME/.local/state/opencode-provider-inputs/$GITHUB_RUN_ID\"; python3 -B \"\$directory/ram_input.py\" verify $GITHUB_RUN_ID \"\$directory/ram.json\""

@@ -61,7 +61,7 @@ jobs:
           while IFS= read -r path; do
             expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$tested" --jq .sha)"
             test "$(git hash-object "$path")" = "$expected"
-          done < <(git ls-files tools/provider-install scripts/opencode-admission-fence.py scripts/opencode-skill-backup-scope.py scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py scripts/opencode-catalog-run-report.py scripts/patch-opencode-skill-scope.py scripts/patch-opencode-catalog-consistency.py tools/final-validation/e2e.py .github/workflows/opencode-provider-controlled-install.yml)
+          done < <(git ls-files tools/provider-install scripts/opencode-admission-fence.py scripts/opencode-skill-backup-scope.py scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py scripts/opencode-catalog-run-report.py scripts/stage-opencode-quiet-observation.py scripts/patch-opencode-skill-scope.py scripts/patch-opencode-catalog-consistency.py tools/final-validation/e2e.py .github/workflows/opencode-provider-controlled-install.yml)
           mkdir "$RUNNER_TEMP/approved"
           for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
@@ -74,8 +74,7 @@ jobs:
           set -euo pipefail
           gh api "/user/codespaces/$CODESPACE_NAME" | jq -e '.state=="Available" and .billable_owner.login=="antonov89-gif"' >/dev/null
           bash scripts/codespace-control.sh ssh-ready
-          tar -C "$RUNNER_TEMP/staged" -cf - . |
-            gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; tar -xf - -C "$d"; python3 -B "$d/opencode-bootstrap-maintenance.py" check >"$d/check.log" 2>&1; echo "Authenticated OpenCode and all-project idleness passed; no server stopped"'
+          bash tools/provider-install/quiet-preflight.sh "$RUNNER_TEMP/staged" before-archive
       - name: Verify existing signed candidate and all four attested subjects without rebuilding
         if: env.MODE == 'apply'
         env:
@@ -108,4 +107,9 @@ jobs:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           STAGED_DIR: ${{ runner.temp }}/staged
           CANDIDATE_DIR: ${{ runner.temp }}/candidate
-        run: bash tools/provider-install/dispatch.sh
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/quiet-provider-transport"
+          cp tools/provider-install/{dispatch.sh,ram_input.py,quiet_check.py,quiet-preflight.sh} "$RUNNER_TEMP/quiet-provider-transport/"
+          python3 scripts/stage-opencode-quiet-observation.py "$RUNNER_TEMP/quiet-provider-transport/dispatch.sh"
+          bash "$RUNNER_TEMP/quiet-provider-transport/dispatch.sh"
