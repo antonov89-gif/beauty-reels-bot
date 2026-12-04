@@ -28,6 +28,7 @@ jobs:
           test -f tools/final-validation/e2e.py
           # The private seed uses a verified fresh-backup reference across mounts.
           # Strict legacy=False affects PTY-500 admission only, never rollback branches.
+          # Keep primary synthetic namespace logs on every failed native gate.
           mkdir "$RUNNER_TEMP/approved"
           for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"

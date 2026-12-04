@@ -127,6 +127,15 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
    results.append({'scenario':scenario,'status':'passed','old_signed_binary_restored':True,'database_equal':True,'error_class':type(caught).__name__})
   print('PASS',scenario,flush=True)
  finally:
+  # Preserve primary synthetic evidence before the private mounts disappear.
+  evidence=output/(scenario+'-evidence');evidence.mkdir(exist_ok=True)
+  for source in folder.rglob('*'):
+   if source.is_file() and source.suffix in ('.log','.json','.gz') and source.stat().st_size<8*1024**2:
+    destination=evidence/source.relative_to(folder);destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,destination)
+  if sys.exc_info()[0] is not None:
+   for name in ('candidate-cold-preflight.log','catalog-preflight.log','fence.log'):
+    source=folder/name
+    if source.is_file():print('SYNTHETIC PRIMARY LOG',name,source.read_text(errors='replace')[-5000:],flush=True)
   sys.argv=saved_argv;m.project_state=original_state;cleanup(m,log)
 (output/'native-summary.json').write_text(json.dumps({'status':'passed','production_codespace_access':False,'model_inference_calls':0,'scenarios':results},indent=2))
 subprocess.run(['umount',str(incoming)],check=True)
