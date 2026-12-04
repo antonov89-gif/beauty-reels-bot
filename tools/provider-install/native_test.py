@@ -2,6 +2,8 @@
 import copy,fcntl,hashlib,importlib.util,json,os,shutil,signal,socket,sqlite3,stat,subprocess,sys,tempfile,time
 from pathlib import Path
 assert os.geteuid()==0 and os.getpid()==1 and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('CODESPACES')!='true'
+# Match main() of the real owner-uid controller, including all fixture journals.
+os.umask(0o077)
 stage,control,candidate,stock,fixture,output=map(lambda x:Path(x).resolve(),sys.argv[1:7]);output.mkdir()
 OLD='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478';NEW='f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf';STOCK='aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173'
 def sha(p):
@@ -124,6 +126,7 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
     if diagnostic.exists():print('SYNTHETIC NATIVE ERROR',json.loads(diagnostic.read_text()).get('private_error'),flush=True);shutil.copyfile(diagnostic,output/'failed-native-report.json')
     print(cp.stdout[-1500:],cp.stderr[-2000:]);raise AssertionError('Actual signed native e2e failed')
    native=json.loads((home/'.local/state/opencode-archive-diagnostics'/(run+'9')/'report.json').read_text());assert native['status']=='passed' and native['original_sessions']==136 and native['shell_seconds']>=89
+   shutil.copyfile(home/'.local/state/opencode-archive-diagnostics'/(run+'9')/'report.json',output/'native-long-task-report.json')
    m.graceful_stop(current)
    cp=subprocess.run([str(home/'.local/bin/opencode-guardian.sh')],env={**env,'OPENCODE_PROJECT_DIR':str(project),'OPENCODE_HOST':'127.0.0.1'},capture_output=True,text=True,timeout=45)
    if cp.returncode:print(cp.stdout[-1000:],cp.stderr[-2000:]);raise AssertionError('Existing guardian restart fixture failed')
