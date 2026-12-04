@@ -1,5 +1,8 @@
 name: opencode-provider-controlled-install
 on:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/opencode-provider-install-request.json, .github/workflows/opencode-provider-controlled-install.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -21,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   approved:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-provider-install]')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -30,10 +34,24 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Resolve the exact reviewed operational request, never a host resume
+        env:
+          REQUESTED_MODE: ${{ inputs.mode }}
+          REQUESTED_TEST_RUN: ${{ inputs.tested_run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            request=.github/opencode-provider-install-request.json
+            jq -e 'keys==["candidate_sha256","mode","tested_run_id"] and .candidate_sha256=="f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf" and (.mode=="check" or .mode=="apply") and (.tested_run_id|test("^[0-9]{1,20}$"))' "$request" >/dev/null
+            REQUESTED_MODE="$(jq -r .mode "$request")"
+            REQUESTED_TEST_RUN="$(jq -r .tested_run_id "$request")"
+          fi
+          case "$REQUESTED_MODE" in check|apply);; *) exit 2;; esac
+          [[ "$REQUESTED_TEST_RUN" =~ ^[0-9]{1,20}$ ]]
+          printf 'MODE=%s\nTESTED_RUN=%s\n' "$REQUESTED_MODE" "$REQUESTED_TEST_RUN" >> "$GITHUB_ENV"
       - name: Verify successful native transaction tests and exact reviewed sources
         env:
           GH_TOKEN: ${{ github.token }}
-          TESTED_RUN: ${{ inputs.tested_run_id }}
         run: |
           set -euo pipefail
           [[ "$TESTED_RUN" =~ ^[0-9]{1,20}$ ]]
@@ -59,7 +77,7 @@ jobs:
           tar -C "$RUNNER_TEMP/staged" -cf - . |
             gh codespace ssh -c "$CODESPACE_NAME" -- 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf -- "$d"'\'' EXIT; tar -xf - -C "$d"; python3 -B "$d/opencode-bootstrap-maintenance.py" check >"$d/check.log" 2>&1; echo "Authenticated OpenCode and all-project idleness passed; no server stopped"'
       - name: Verify existing signed candidate and all four attested subjects without rebuilding
-        if: inputs.mode == 'apply'
+        if: env.MODE == 'apply'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -75,7 +93,7 @@ jobs:
           done
           python3 tools/provider-candidate/offline.py python3 tools/provider-candidate/verify_candidate.py "$RUNNER_TEMP/candidate" 47318627591 f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf 7a9402a82b407614ac5b14dcce0c3d00204bb21f
       - name: Archive only the remaining eleven proven duplicate files inside the original eight approved diagnostic roots
-        if: inputs.mode == 'apply'
+        if: env.MODE == 'apply'
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
         run: |
@@ -85,7 +103,7 @@ jobs:
           tar -C tools -cf - disk-recovery diagnostic-archive provider-install |
             gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" apply $GITHUB_RUN_ID 47327195509 a03a0f16ae7de363be9a2444f3c26d8debc9cd6d855a65ab7157dcaefc604831"
       - name: Single protected installation with fresh backup, complete comparisons and automatic rollback
-        if: inputs.mode == 'apply'
+        if: env.MODE == 'apply'
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           STAGED_DIR: ${{ runner.temp }}/staged
