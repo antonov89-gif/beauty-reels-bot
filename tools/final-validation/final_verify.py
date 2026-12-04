@@ -9,6 +9,7 @@ import sqlite3
 import stat
 import sys
 import time
+import tarfile
 from pathlib import Path
 
 EXPECTED = 'f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf'
@@ -157,6 +158,10 @@ def startup_evidence(home):
                     raise ValueError('Startup log changed during open')
                 handle.seek(max(0, actual.st_size - 131072))
                 tail = handle.read(131072).decode(errors='replace')
+            lines = tail.splitlines()
+            error_indices = {j for i, line in enumerate(lines) if re.search(r'error|fatal|ошибка|EADDRINUSE|ENOSPC', line, re.I)
+                             for j in range(max(0, i-2), min(len(lines), i+4))}
+            error_text = '\n'.join(lines[i] for i in sorted(error_indices))
             result['logs'][str(path)] = {
                 'bytes': info.st_size, 'mtime_ns': info.st_mtime_ns,
                 'error_lines_in_tail': len(re.findall(r'(?im)^.*(?:error|fatal|ошибка|EADDRINUSE|ENOSPC).*$' , tail)),
@@ -164,10 +169,54 @@ def startup_evidence(home):
                 'guardian_ready_markers': tail.count('OK: OpenCode запущен и отвечает JSON'),
                 'guardian_already_running_markers': tail.count('OK: OpenCode уже работает на порту'),
                 'guardian_auth_markers': tail.count('OK: Basic auth активен'),
+                'error_categories': {name: len(re.findall(pattern, error_text, re.I)) for name, pattern in {
+                    'missing_path': r'ENOENT|no such file', 'address_conflict': r'EADDRINUSE',
+                    'disk_full': r'ENOSPC|no space left', 'sqlite': r'SQLITE_[A-Z_]+|database is locked',
+                    'permission': r'EACCES|EPERM|permission denied', 'model_fetch': r'models\\.dev|models fetch',
+                    'connection': r'ECONNREFUSED|ECONNRESET|fetch failed|connection refused',
+                    'timeout': r'ETIMEDOUT|timed out', 'encryption': r'ENCRYPTION_KEY|decrypt|encrypt',
+                    'missing_module': r'MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND|Cannot find module',
+                    'auth_failure': r'unauthorized|invalid.token|invalid.key|authentication failed',
+                }.items()},
             }
         except FileNotFoundError:
             result['logs'][str(path)] = {'state': 'missing'}
     return result
+
+
+def auth_change(root, home):
+    path = home / '.local/share/opencode/auth.json'
+    sources = json.loads((root / 'private-files-index.json').read_text())
+    candidates = [(len(Path(source).parts), i, Path(source)) for i, source in enumerate(sources)
+                  if path == Path(source) or Path(source) in path.parents]
+    if not candidates:
+        raise ValueError('Auth baseline not indexed')
+    _, index, source = max(candidates)
+    member = str(index)
+    if path != source:
+        member += '/' + path.relative_to(source).as_posix()
+    with tarfile.open(root / 'private-files.tar') as archive:
+        entry = archive.getmember(member)
+        if not entry.isfile() or entry.size > 1048576:
+            raise ValueError('Unsafe auth baseline')
+        before = json.loads(archive.extractfile(entry).read())
+    if path.is_symlink() or path.stat().st_size > 1048576:
+        raise ValueError('Unsafe current auth file')
+    after = json.loads(path.read_text())
+    rows = []
+    for name in sorted(set(before) | set(after)):
+        old, new = before.get(name), after.get(name)
+        if old == new:
+            continue
+        def kind(value):
+            return value.get('type') if isinstance(value, dict) and value.get('type') in ('api', 'oauth', 'wellknown') else 'other'
+        fields = ('type', 'key', 'access', 'refresh', 'expires', 'token', 'url')
+        rows.append({'provider': name if re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', name) else 'redacted',
+                     'added': name not in before, 'removed': name not in after,
+                     'old_type': kind(old), 'new_type': kind(new),
+                     'changed_fields': [key for key in fields if isinstance(old, dict) and isinstance(new, dict) and old.get(key) != new.get(key)],
+                     'other_fields_changed': isinstance(old, dict) and isinstance(new, dict) and any(old.get(k) != new.get(k) for k in (set(old) | set(new)) - set(fields))})
+    return {'changes': rows, 'mtime_ns': path.stat().st_mtime_ns, 'actor_proven': False}
 
 
 def main(run):
@@ -230,6 +279,7 @@ def main(run):
             return journal
         journal = baseline()
         out['backup_checksums_verified'] = True
+        capture('auth_change', lambda: auth_change(root, home))
         capture('managed_selection', lambda: managed_selection(journal, home))
         capture('history', lambda: history_delta(root / 'opencode.db', server.database()))
         def file_inventory():
