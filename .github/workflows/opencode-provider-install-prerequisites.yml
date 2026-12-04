@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: contains(github.event.head_commit.message, '[approved-live-gate-recheck]')
+    if: contains(github.event.head_commit.message, '[approved-existing-quiet-check]')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -18,7 +18,7 @@ jobs:
         with:
           ref: 3ec91ca4ae7377c70083b210238fd58dea62c943
           persist-credentials: false
-      - name: Recheck the unchanged failed gate and keep its exact error privately
+      - name: Reuse existing quiet observation and the unchanged full gate without SSH overlap
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -29,15 +29,30 @@ jobs:
           echo "Existing host state: $state" >> "$GITHUB_STEP_SUMMARY"
           test "$state" = Available
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
-          import hashlib,json,os,subprocess,sys,time
+          import importlib.util,json,os,subprocess,sys
           from pathlib import Path
-          os.umask(0o077);root=Path.home()/'.local/state/opencode-provider-resume/47401385897'
-          log=root/('check-continuation-'+sys.argv[1]+'.log')
-          with log.open('xb') as handle:
-              cp=subprocess.run([sys.executable,'-B',str(root/'opencode-bootstrap-maintenance.py'),'check'],stdout=handle,stderr=handle,timeout=150)
-          data=log.read_bytes();out={'mode':'unchanged-live-protected-check','returncode':cp.returncode,'log_sha256':hashlib.sha256(data).hexdigest(),'private_log':str(log),'tail':data[-20000:].decode(errors='replace'),'live_database_modified':False,'server_stopped':False,'time_ns':time.time_ns()}
-          folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1];folder.mkdir(mode=0o700)
-          p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600)
-          print('Unchanged protected check finished; complete error retained privately; no apply dispatched')
+          os.umask(0o077);source=Path.home()/'.local/state/opencode-provider-resume/47401385897'
+          spec=importlib.util.spec_from_file_location('existing_quiet_report',source/'opencode-catalog-run-report.py');report=importlib.util.module_from_spec(spec);sys.modules[spec.name]=report;spec.loader.exec_module(report)
+          report.quiet_launch(sys.argv[1])
+          folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1]
+          worker="import json,subprocess,sys,time; from pathlib import Path; time.sleep(3); root=Path(sys.argv[1]); output=Path(sys.argv[2]); log=(output/'full-check.log').open('xb'); cp=subprocess.run([sys.executable,'-B',str(root/'opencode-bootstrap-maintenance.py'),'check'],stdout=log,stderr=log,timeout=150); (output/'full-check-result.json').write_text(json.dumps({'returncode':cp.returncode})); log.close()"
+          with (folder/'launcher.log').open('xb') as log:subprocess.Popen([sys.executable,'-B','-c',worker,str(source),str(folder)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+          print('Existing quiet process audit and unchanged full check launched once; SSH closes before either guard')
+          PYCODE
+          # Runner wait only: no SSH, HTTP traffic or host keepalive during strict OS guards.
+          for tick in $(seq 1 2); do sleep 5; done
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
+          import importlib.util,hashlib,json,os,sys
+          from pathlib import Path
+          os.umask(0o077);source=Path.home()/'.local/state/opencode-provider-resume/47401385897'
+          spec=importlib.util.spec_from_file_location('existing_quiet_report',source/'opencode-catalog-run-report.py');report=importlib.util.module_from_spec(spec);sys.modules[spec.name]=report;spec.loader.exec_module(report)
+          report.quiet_read(sys.argv[1]);folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1]
+          out=json.loads((folder/'report.json').read_text());result=folder/'full-check-result.json';log=folder/'full-check.log'
+          out['unchanged_full_check']=json.loads(result.read_text()) if result.exists() else {'state':'not-yet-finished-no-replay'}
+          if log.exists():
+              data=log.read_bytes();out['full_check_log']={'sha256':hashlib.sha256(data).hexdigest(),'tail':data[-20000:].decode(errors='replace')}
+          out.update(live_database_modified=False,server_stopped=False)
+          report.d.private_save(folder/'report.json',out)
+          print('Quiet-window evidence kept privately; no process filtering or lock bypass')
           PYCODE
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
