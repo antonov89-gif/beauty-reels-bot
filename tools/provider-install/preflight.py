@@ -14,7 +14,15 @@ def load(name,pin):
 try:
  r=load('opencode-codespace-rollout','4069debc3eb62533ae6e00f3afcfde96fc4f8f7c')
  a=load('opencode-state-audit','46391d5c4e173a5576bb506bf88f161916b44f44')
- server=r.Server.discover();server.health();info=server.executable.lstat()
+ ready_deadline=time.monotonic()+180;attempts=0;started=time.monotonic()
+ while True:
+  attempts+=1
+  try:server=r.Server.discover();server.health();break
+  except (OSError,r.Gate):
+   if time.monotonic()>=ready_deadline:raise
+   time.sleep(1)
+ out['opencode_readiness']={'authenticated':True,'attempts':attempts,'seconds':round(time.monotonic()-started,3)}
+ info=server.executable.lstat()
  out['binary']={'pid':server.pid,'path':str(server.executable),'sha256':digest(Path('/proc')/str(server.pid)/'exe'),'nlink':info.st_nlink,'uid':info.st_uid,'mode':oct(stat.S_IMODE(info.st_mode))}
  assert out['binary']['sha256']=='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478'
  assert str(server.executable)==str(home/'.local/share/opencode-managed/opencode') and info.st_nlink==1 and info.st_uid==os.getuid() and info.st_mode&0o6022==0
