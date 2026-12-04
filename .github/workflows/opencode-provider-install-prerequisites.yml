@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-resume-readback]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-capacity-audit]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,7 +39,7 @@ jobs:
           bash scripts/codespace-control.sh ssh-ready
           gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility |
             jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" < tools/provider-install/preflight.py
+          gh codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - "$GITHUB_RUN_ID" < tools/provider-install/capacity.py
       - name: Collect encrypted metadata only; never a database or memory contents
         if: always()
         env:
