@@ -1,0 +1,25 @@
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts
+index 8949e68..d53bb6e 100644
+--- a/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts
+@@ -16,7 +16,7 @@ import {
+   PTY_CONNECT_TOKEN_HEADER,
+   PTY_CONNECT_TOKEN_HEADER_VALUE,
+ } from "@/server/shared/pty-ticket"
+-import { Effect, Layer, Option, Queue, Schema } from "effect"
++import { Effect, Layer, Option, Queue, RcMap, Schema } from "effect"
+ import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+ import * as Socket from "effect/unstable/socket/Socket"
+@@ -62,6 +62,11 @@ export const ptyHandlers = HttpApiBuilder.group(InstanceHttpApi, "pty", (handler
+     })
+ 
+     const list = Effect.fn("PtyHttpApi.list")(function* () {
++      // Listing must not acquire an uninitialized location: no PTY can exist there.
++      // Existing (including pending) locations still use the normal scoped lookup,
++      // so deleted-directory terminals and initialization failures remain observable.
++      const ref = Location.Ref.make({ directory: AbsolutePath.make((yield* InstanceState.context).directory) })
++      if (!(yield* RcMap.has(locations.rcMap, ref))) return []
+       const sessions = yield* pty(Pty.Service.use((service) => service.list()))
+       return sessions.filter((info) => info.status === "running")
+     })

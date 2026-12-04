@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root="$1"
+candidate="$2"
+control="$3"
+reports="$4"
+baseline="$5"
+extra="$6"
+offline="$extra/tools/provider-candidate/offline.py"
+export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_DEFAULT_PLUGINS=1
+mkdir -p "$reports"
+status=0
+run_suite() {
+  local name="$1" directory="$2" limit="$3" rc=0
+  shift 3
+  (cd "$directory"; python3 "$offline" timeout "$limit" "$@") >"$reports/$name.log" 2>&1 || rc=$?
+  python3 "$extra/tools/provider-candidate/record_suite.py" "$reports" "$name" "$rc"
+  tail -n 16 "$reports/$name.log"
+  if [ "$rc" != 0 ]; then status=1; fi
+}
+run_suite opencode-typecheck "$source_root/packages/opencode" 180 bun typecheck
+run_suite core-typecheck "$source_root/packages/core" 180 bun typecheck
+run_suite current-controller-regressions "$extra" 300 python3 -m unittest discover -s "$extra/tests" -p 'test-*.py' -v
+run_suite opencode-full "$source_root/packages/opencode" 900 bun test --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/opencode-full.xml" test
+run_suite core-full "$source_root/packages/core" 600 bun test --timeout 30000 --max-concurrency 4 --only-failures --reporter=junit --reporter-outfile="$reports/core-full.xml" test
+run_suite compiled-candidate "$source_root" 300 python3 "$extra/tools/provider-candidate/binary_regression.py" "$control" "$candidate" "$baseline" "$extra" "$reports"
+test "$status" = 0

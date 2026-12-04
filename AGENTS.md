@@ -16,3 +16,11 @@
 
 
 - Latest passive live evidence: run 47307892693, private report SHA-256 5a4feed9996aa9d61374b3c81608a4d738cdf8e974a9e010b595c9955020c01c. Core passed, catalog gate separately blocked. Source-only proposal tests: run 47307892677, 16 assertions. Never present these as a rebuilt/installed provider fix or an owner Safari test.
+
+## Separately approved provider-alias candidate build
+
+- The owner authorized a new candidate build/signature on 2026-12-04, preserving both accepted stability fixes. This overrides the earlier no-rebuild restriction only for a separate candidate artifact, never package 46990012307 or the installed ELF.
+- Use the pinned original accepted-package recipe at d224247d3eb13ef52a10d114df48c66631fff440 via the dedicated provider-alias candidate workflow. The older generic packaging script on this branch is not the accepted combined-package recipe.
+- No Codespace access, installation, extra stop/start, financial change or content-factory integration is included. Run full regressions on isolated synthetic state; do not transfer a private database or credentials to runners.
+- Sign and publish only after all mandatory regression gates pass. Preserve control artifact 46990012307 and its original attestation unchanged. The Safari checklist applies to the current installation; it is not evidence that a candidate was installed or tested on the owner's phone.
+
