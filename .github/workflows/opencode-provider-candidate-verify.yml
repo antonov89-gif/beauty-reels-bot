@@ -1,0 +1,75 @@
+name: opencode-provider-candidate-verify
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-provider-candidate-verify.yml]
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+jobs:
+  verify-downloaded-candidate:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-provider-verification]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CANDIDATE_RUN: '47318627591'
+      CANDIDATE_COMMIT: 7a9402a82b407614ac5b14dcce0c3d00204bb21f
+      CANDIDATE_SHA256: f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch the exact signed build source for independent manifest comparison
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 7a9402a82b407614ac5b14dcce0c3d00204bb21f
+          path: candidate-source
+          persist-credentials: false
+      - name: Download only the successful separately approved candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" | \
+            jq -e --arg commit "$CANDIDATE_COMMIT" '.conclusion=="success" and .head_sha==$commit and .workflow_id==440734532' >/dev/null
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name "opencode-linux-x64-1.19.6-provider-alias-candidate-$CANDIDATE_RUN" --dir "$RUNNER_TEMP/candidate"
+          printf '%s  %s\n' "$CANDIDATE_SHA256" "$RUNNER_TEMP/candidate/opencode" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/candidate/SOURCE_MANIFEST.json" "$GITHUB_WORKSPACE/candidate-source" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          manifest=json.loads(Path(sys.argv[1]).read_text());root=Path(sys.argv[2]).resolve()
+          for name,expected in manifest['files'].items():
+              path=root/name
+              assert not path.is_symlink() and path.resolve().is_relative_to(root)
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==expected,name
+          print('All declared build/test source files match the exact signed source commit')
+          PY
+      - name: Independently verify all four signed subjects from the downloaded portable bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/verification"
+          for subject in opencode provenance.json regression-summary.json SOURCE_MANIFEST.json; do
+            gh attestation verify "$RUNNER_TEMP/candidate/$subject" \
+              --bundle "$RUNNER_TEMP/candidate/attestation.sigstore.json" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/opencode-provider-alias-candidate.yml" \
+              --source-digest "$CANDIDATE_COMMIT" --source-ref refs/heads/chatgpt/opencode-archive-diagnostic \
+              --deny-self-hosted-runners --format json > "$RUNNER_TEMP/verification/$subject.attestation.json"
+          done
+      - name: Verify provenance, retained patches and full reports; execute version offline only
+        run: |
+          set -euo pipefail
+          python3 tools/provider-candidate/offline.py python3 tools/provider-candidate/verify_candidate.py \
+            "$RUNNER_TEMP/candidate" "$CANDIDATE_RUN" "$CANDIDATE_SHA256" "$CANDIDATE_COMMIT" \
+            | tee "$RUNNER_TEMP/verification/report.json"
+          cat "$RUNNER_TEMP/verification/report.json" >> "$GITHUB_STEP_SUMMARY"
+          echo 'No build, installation, Codespace access, stop/start or model inference.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: provider-candidate-independent-verification-${{ github.run_id }}
+          path: ${{ runner.temp }}/verification/
+          if-no-files-found: error

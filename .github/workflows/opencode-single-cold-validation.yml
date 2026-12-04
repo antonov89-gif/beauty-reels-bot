@@ -1,0 +1,143 @@
+name: opencode-single-cold-validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-single-cold-validation.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  handoff-tests:
+    # The one approved cycle was consumed by run 47229952449.
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: New host-handoff guards and keeper EOF regression tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/cold"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/cold/$name.py"
+          done
+          cp scripts/opencode-admission-fence.py "$RUNNER_TEMP/cold/"
+          cp tools/final-validation/{cold,e2e,test_cold,test_host_keeper}.py "$RUNNER_TEMP/cold/"
+          python3 tools/final-validation/patch_host_keeper.py "$RUNNER_TEMP/cold/opencode-admission-fence.py"
+          python3 -B "$RUNNER_TEMP/cold/test_cold.py" -v
+          sudo -n env PYTHONDONTWRITEBYTECODE=1 python3 -B "$RUNNER_TEMP/cold/test_host_keeper.py" -v
+  cold-validation:
+    needs: handoff-tests
+    # Retired: never issue another stop using the already-consumed approval.
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reuse the passed signed installation and native E2E, stage existing maintenance components
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47228210240" | jq -e '.conclusion=="success" and .head_sha=="b60d192c55df37394c60c165d3fd69cf3e06b5fc"' >/dev/null
+          mkdir "$RUNNER_TEMP/cold"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/cold/$name.py"
+          done
+          cp scripts/opencode-admission-fence.py "$RUNNER_TEMP/cold/"
+          cp tools/final-validation/{cold,e2e,test_cold,test_host_keeper}.py "$RUNNER_TEMP/cold/"
+          python3 tools/final-validation/patch_host_keeper.py "$RUNNER_TEMP/cold/opencode-admission-fence.py"
+      - name: Fence admission, verify idleness and create a fresh full state backup
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'all(.[] | select(.sourcePort==4096 or .sourcePort==4097); .visibility=="private")' >/dev/null
+          tar -C "$RUNNER_TEMP/cold" -cf - . | gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\"\$HOME/.local/state/opencode-cold-inputs/$GITHUB_RUN_ID\"; mkdir -p \"\$(dirname \"\$d\")\"; mkdir -m 700 \"\$d\"; tar -xf - -C \"\$d\"; setsid -f /bin/bash -c 'sleep 3; exec python3 -B \"\$1/cold.py\" prepare \"\$2\"' cold \"\$d\" $GITHUB_RUN_ID </dev/null >\"\$d/worker.log\" 2>&1"
+          sleep 20
+          for attempt in $(seq 1 12); do
+            if gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -B \"\$HOME/.local/state/opencode-cold-inputs/$GITHUB_RUN_ID/cold.py\" ready $GITHUB_RUN_ID"; then
+              touch "$RUNNER_TEMP/cold-ready"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::Fresh backup/fenced host handoff not confirmed; no stop request sent'
+          exit 1
+      - name: Exactly one normal stop and start of the existing Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/cold-ready"
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          # Armed keeper stays fail-closed even if SSH/controller dies here.
+          # Never replay a lost POST: read the actual Codespace state instead.
+          touch "$RUNNER_TEMP/host-stop-requested"
+          timeout 25 gh api -X POST "/user/codespaces/$CODESPACE_NAME/stop" --silent || echo 'Stop response unavailable; inspecting actual host state without repeating POST'
+          stopped=0
+          for attempt in $(seq 1 30); do
+            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+            echo "Host stop state: $state"
+            case "$state" in Shutdown|Stopped) stopped=1; break ;; Available|ShuttingDown|Stopping) sleep 5 ;; *) exit 4 ;; esac
+          done
+          test "$stopped" = 1
+          touch "$RUNNER_TEMP/host-start-requested"
+          timeout 25 gh api -X POST "/user/codespaces/$CODESPACE_NAME/start" --silent || echo 'Start response unavailable; inspecting actual state without repeating POST'
+          for attempt in $(seq 1 60); do
+            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+            echo "Host start state: $state"
+            case "$state" in Available) exit 0 ;; Starting|Queued|Created|Shutdown|Stopped) sleep 5 ;; *) exit 5 ;; esac
+          done
+          exit 6
+      - name: Prove native startup without VS Code and preserved state
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          bash scripts/codespace-control.sh ssh-ready
+          # No manual guardian invocation: test the existing container startup hook.
+          sleep 20
+          gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -B \"\$HOME/.local/state/opencode-cold-inputs/$GITHUB_RUN_ID/cold.py\" after $GITHUB_RUN_ID"
+          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -e 'all(.[] | select(.sourcePort==4096 or .sourcePort==4097); .visibility=="private")' >/dev/null
+      - name: Cancel only a handoff for which no host stop was requested
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/host-stop-requested" ]; then
+            gh codespace ssh -c "$CODESPACE_NAME" -- "python3 -B \"\$HOME/.local/state/opencode-cold-inputs/$GITHUB_RUN_ID/cold.py\" cancel-before-stop $GITHUB_RUN_ID"
+          elif [ ! -f "$RUNNER_TEMP/host-start-requested" ]; then
+            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+            case "$state" in
+              Shutdown|Stopped)
+                touch "$RUNNER_TEMP/host-start-requested"
+                timeout 25 gh api -X POST "/user/codespaces/$CODESPACE_NAME/start" --silent ;;
+              *) echo '::error::Unknown host-stop outcome; admission remains closed; no blind retry' ;;
+            esac
+          fi
+      - name: Read encrypted private evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
+        run: |
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py

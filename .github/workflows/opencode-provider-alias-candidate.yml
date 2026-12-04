@@ -1,0 +1,142 @@
+name: opencode-provider-alias-candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths:
+      - .github/workflows/opencode-provider-alias-candidate.yml
+permissions:
+  contents: read
+concurrency:
+  group: opencode-provider-alias-candidate
+  cancel-in-progress: false
+jobs:
+  build-test-attest:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-provider-candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check out the immutable accepted-package recipe separately
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d224247d3eb13ef52a10d114df48c66631fff440
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify the unchanged signed control package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46990012307" | jq -e '.conclusion=="success" and .head_sha=="d224247d3eb13ef52a10d114df48c66631fff440"' >/dev/null
+          mkdir "$RUNNER_TEMP/provider-control"
+          gh run download 46990012307 --repo "$GITHUB_REPOSITORY" --name opencode-linux-x64-1.19.6 --dir "$RUNNER_TEMP/provider-control"
+          printf '%s  %s\n' 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478 "$RUNNER_TEMP/provider-control/opencode" | sha256sum -c -
+          gh attestation verify "$RUNNER_TEMP/provider-control/opencode" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/opencode-codespace.yml" \
+            --source-digest d224247d3eb13ef52a10d114df48c66631fff440 \
+            --source-ref refs/heads/chatgpt/opencode-stability-engine-review --deny-self-hosted-runners
+          chmod 0700 "$RUNNER_TEMP/provider-control/opencode"
+      - name: Stage the separately approved candidate recipe with pinned previous patches
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = d224247d3eb13ef52a10d114df48c66631fff440
+          python3 tools/provider-candidate/stage_package.py "$GITHUB_WORKSPACE/baseline" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/provider-package.sh"
+          bash -n "$RUNNER_TEMP/provider-package.sh"
+      - name: Fetch immutable controller test fixtures using the existing reviewed staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$GITHUB_WORKSPACE/.provider-controller-fixtures"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$GITHUB_WORKSPACE/.provider-controller-fixtures/$name.py"
+          done
+          # controller_tests.py verifies every Git blob before preparing only
+          # a temporary unit fixture. The checkout/runtime controllers stay intact.
+      - name: Prefetch the upstream-required ripgrep before disabling external test networking
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/provider-test-tools"
+          mkdir -p "$tools/bin"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz -o "$tools/rg.tar.gz"
+          printf '%s  %s\n' 1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599 "$tools/rg.tar.gz" | sha256sum -c -
+          tar -xzf "$tools/rg.tar.gz" -C "$tools/bin" --strip-components=1 ripgrep-15.1.0-x86_64-unknown-linux-musl/rg
+          "$tools/bin/rg" --version | head -n1 | grep -Eq '^ripgrep 15[.]1[.]0([[:space:]]|$)'
+          echo "$tools/bin" >> "$GITHUB_PATH"
+      - name: Build candidate and run full isolated source and actual-ELF regressions
+        env:
+          OPENCODE_BASELINE_REVIEW: ${{ github.workspace }}/baseline
+          OPENCODE_CANDIDATE_REVIEW: ${{ github.workspace }}
+          OPENCODE_CONTROL_BINARY: ${{ runner.temp }}/provider-control/opencode
+        run: |
+          set -euo pipefail
+          # Uses only the existing included Actions quota. No Codespace token,
+          # self-hosted runner, paid model key, billing change or deployment step.
+          # Real built UI assets are resolved in source tests, without external UI traffic.
+          bash "$RUNNER_TEMP/provider-package.sh" "$RUNNER_TEMP/provider-candidate"
+      - name: Preserve regression reports even on a failed gate
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: opencode-provider-regression-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/provider-candidate/reports/
+          if-no-files-found: ignore
+      - name: Sign candidate and evidence provenance only after all mandatory checks pass
+        id: attest
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-path: |
+            ${{ runner.temp }}/provider-candidate/opencode
+            ${{ runner.temp }}/provider-candidate/provenance.json
+            ${{ runner.temp }}/provider-candidate/regression-summary.json
+            ${{ runner.temp }}/provider-candidate/SOURCE_MANIFEST.json
+      - name: Verify the new signature and preserve its portable Sigstore bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" "$RUNNER_TEMP/provider-candidate/attestation.sigstore.json"
+          verified=0
+          for attempt in 1 2 3; do
+            if gh attestation verify "$RUNNER_TEMP/provider-candidate/opencode" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/opencode-provider-alias-candidate.yml" \
+              --source-digest "$GITHUB_SHA" --source-ref refs/heads/chatgpt/opencode-archive-diagnostic \
+              --deny-self-hosted-runners --format json > "$RUNNER_TEMP/provider-candidate/attestation-verification.json"; then verified=1; break; fi
+            sleep 5
+          done
+          test "$verified" = 1
+      - name: Publish a new candidate artifact without changing the control package
+        id: artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: opencode-linux-x64-1.19.6-provider-alias-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/provider-candidate/
+          if-no-files-found: error
+      - name: Report candidate identity and explicit non-deployment
+        env:
+          ATTESTATION_URL: ${{ steps.attest.outputs.attestation-url }}
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          {
+            echo '### Separate provider-alias candidate; not installed'
+            cat "$RUNNER_TEMP/provider-candidate/SHA256SUMS"
+            echo "Source commit: $GITHUB_SHA"
+            echo "Artifact: $ARTIFACT_URL"
+            echo "Build attestation: $ATTESTATION_URL"
+            echo 'Control package 46990012307 unchanged. No Codespace access, stop/start or integration.'
+            cat "$RUNNER_TEMP/provider-candidate/regression-summary.json"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

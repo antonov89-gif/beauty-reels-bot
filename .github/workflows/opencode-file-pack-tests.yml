@@ -1,0 +1,19 @@
+name: opencode-file-pack-tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-file-pack-tests.yml, tools/disk-recovery/file_pack.py, tools/disk-recovery/test_file_pack.py]
+permissions:
+  contents: read
+jobs:
+  namespaces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          sudo bash -c 'set -eu; testdir=$(mktemp -d); trap '\''rm -rf -- "$testdir"'\'' EXIT; cp -R tools/diagnostic-archive "$testdir/diagnostic-archive"; cp -R tools/disk-recovery "$testdir/disk-recovery"; python3 -B "$testdir/disk-recovery/test_file_pack.py" -v'
+
