@@ -1,6 +1,5 @@
 name: opencode-provider-install-prerequisites
 on:
-  workflow_dispatch:
   push:
     branches: [chatgpt/opencode-archive-diagnostic]
     paths: [.github/workflows/opencode-provider-install-prerequisites.yml]
@@ -11,41 +10,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-remaining-eight-files]')
+    if: contains(github.event.head_commit.message, '[approved-install-evidence]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: 3ec91ca4ae7377c70083b210238fd58dea62c943
           persist-credentials: false
-      - name: Read back existing host readiness only; the single resume request is already consumed
-        env:
-          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
-          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
-        run: |
-          set -euo pipefail
-          record="$(gh api "/user/codespaces/$CODESPACE_NAME")"
-          test "$(jq -r .billable_owner.login <<< "$record")" = antonov89-gif
-          state="$(jq -r .state <<< "$record")"
-          echo "Existing Codespace state: $state" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Read-only continuation after the acknowledged start in 47323955378.
-          # No POST, restart, stop, machine change, billing mutation or keepalive.
-          for check in $(seq 1 90); do
-            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
-            [ "$state" != Available ] || break
-            case "$state" in Starting|Queued|Created|Shutdown) sleep 4;; *) echo "::error::Unexpected host state $state; no second resume."; exit 1;; esac
-          done
-          test "$state" = Available
-          bash scripts/codespace-control.sh ssh-ready
-          gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility |
-            jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
-          test "$(git hash-object tools/disk-recovery/file_pack.py)" = fbc3d7ab8d878ee59745746d45493ee1ccf0cc0d
-          test "$(git hash-object tools/disk-recovery/test_file_pack.py)" = 045a07f7a3d2edd476d416907bcead133235a219
-          (cd tools/diagnostic-archive; sha256sum -c SHA256SUMS)
-          tar -C tools -cf - disk-recovery diagnostic-archive provider-install |
-            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" apply $GITHUB_RUN_ID 47327195509 a03a0f16ae7de363be9a2444f3c26d8debc9cd6d855a65ab7157dcaefc604831"
-      - name: Collect encrypted metadata only; never a database or memory contents
-        if: always()
+      - name: Read only the failed readiness evidence; no lifecycle or install action
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -53,5 +26,22 @@ jobs:
         run: |
           set -euo pipefail
           state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          echo "Existing host state: $state" >> "$GITHUB_STEP_SUMMARY"
           [ "$state" = Available ] || exit 0
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          os.umask(0o077);home=Path.home();operation='47406879305';root=home/'.local/state/opencode-rollout'/operation
+          def read(path):return json.loads(path.read_text())
+          def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+          journal=read(root/'journal.json');result=read(root/'result.json');sums=read(root/'backup-checksums.json')
+          native_path=home/'.local/state/opencode-archive-diagnostics'/(operation+'9')/'report.json';native=read(native_path)
+          post_path=home/'.local/state/opencode-archive-diagnostics'/(operation+'8')/'report.json';post=read(post_path)
+          out={'operation':operation,'committed':journal.get('committed'),'result':result,'backup_checksums':sums,'backup_checksums_verified':all(sha(root/name)==value for name,value in sums.items()),'native_report_sha256':sha(native_path),'post_report_sha256':sha(post_path),
+          'native':{key:native.get(key) for key in ('status','original_sessions','session_count_after','original_session_history_preserved','shell_seconds','command_during_tool','sse_during_tool','websocket','own_pty_removed')},
+          'post':post,'actual_managed_sha256':sha(home/'.local/share/opencode-managed/opencode')}
+          folder=home/'.local/state/opencode-archive-diagnostics'/sys.argv[1];folder.mkdir(mode=0o700)
+          p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600)
+          print('Completed installation evidence collected privately; no service or user data changed')
+          PYCODE
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
