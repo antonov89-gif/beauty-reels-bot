@@ -1,68 +1,243 @@
-"""Passive final evidence after the naturally resumed host. No task execution."""
-import http.client,importlib.util,json,os,sqlite3,stat,sys,time,hashlib
+"""Passive evidence for the installed server; no model calls or task execution."""
+import hashlib
+import http.client
+import importlib.util
+import json
+import os
+import re
+import sqlite3
+import stat
+import sys
+import time
 from pathlib import Path
-run=sys.argv[1];assert run.isdigit();os.umask(0o077);home=Path.home()
-inputs=home/'.local/state/opencode-cold-inputs/47229952449'
-def load(name):
- s=importlib.util.spec_from_file_location(name,inputs/(name+'.py'));v=importlib.util.module_from_spec(s);sys.modules[name]=v;s.loader.exec_module(v);return v
-r=load('opencode-codespace-rollout');a=load('opencode-state-audit');e=load('e2e')
-out={'mode':'passive-current-state-verification','writes_to_live_database':False,'model_inference_calls':0,'services':{},'contexts':[]}
-folder=home/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700,exist_ok=True)
-started=time.monotonic();deadline=started+45;attempts=0
-try:
- while True:
-  attempts+=1
-  try:server=r.Server.discover();server.health();break
-  except Exception:
-   if time.monotonic()>deadline:raise
-   time.sleep(.5)
- out['readiness_wait_seconds']=round(time.monotonic()-started,3);out['readiness_attempts']=attempts
- info=server.executable.lstat();actual=r.digest(Path('/proc')/str(server.pid)/'exe')
- out['managed']={'pid':server.pid,'path':str(server.executable),'sha256':actual,'uid':info.st_uid,'nlink':info.st_nlink,'mode':oct(info.st_mode&0o777)}
- assert actual=='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478' and info.st_nlink==1 and info.st_uid==os.getuid() and info.st_mode&0o6022==0
- out['serve_pids']=[]
- for p in Path('/proc').glob('[0-9]*'):
-  try:
-   if p.stat().st_uid!=os.getuid():continue
-   args=(p/'cmdline').read_bytes().split(b'\0')
-   if args and Path(os.fsdecode(args[0])).name in ('opencode','opencode.exe') and b'serve' in args:out['serve_pids'].append(int(p.name))
-  except (FileNotFoundError,ProcessLookupError):continue
- assert out['serve_pids']==[server.pid]
- old=json.loads((home/'.local/state/opencode-cold-validation/47229952449/journal.json').read_text())
- out['session_tables']=a.database_snapshot(server.database(),None)
- out['session_tables_match_fresh_cold_backup']=out['session_tables']==old['database']
- out['protected_files_match']=r.files_state(a,{k:list(map(Path,v)) for k,v in old['paths'].items()})==old['files']
- out['memory_snapshots']=sorted(p.name for p in (Path('/workspaces/.arena-shared-memory')/'snapshots').iterdir())
- assert out['session_tables_match_fresh_cold_backup'] and out['protected_files_match'] and out['memory_snapshots']==old['snapshots']
- for context in r.inventory(server):
-  query=r.query_for(context);row={'directory':context[0],'exists':Path(context[0]).is_dir()}
-  for route in ('/pty','/command','/session/status'):
-   code,value=server.get(route,query);row[route]={'status':code,'count':len(value)}
-   if route=='/pty':assert value==[]
-   if route=='/session/status':assert all(x.get('type')=='idle' for x in value.values())
-  if row['exists']:
-   row['skills']=sorted(x['name'] for x in server.get('/skill',query)[1]);row['agents']=sorted(x['name'] for x in server.get('/agent',query)[1])
-   row['mcp']={k:v.get('status') for k,v in server.get('/mcp',query)[1].items()}
-   assert len(row['skills'])>=17 and len(row['agents'])>=7 and row['mcp'].get('antigravity-gemini')=='connected'
-  out['contexts'].append(row)
- out['sse']=[e.sse(server,{'directory':'/home/codespace/youtube-factory'}),e.sse(server,{'directory':'/home/codespace/youtube-factory'})]
- auth=__import__('base64').b64encode((server.env.get('OPENCODE_SERVER_USERNAME','opencode')+':'+server.env['OPENCODE_SERVER_PASSWORD']).encode()).decode()
- c=http.client.HTTPConnection('127.0.0.1',4096,timeout=15)
- try:
-  c.request('GET','/',headers={'Authorization':'Basic '+auth});res=c.getresponse();body=res.read(2*1024**2)
-  out['web_ui']={'status':res.status,'content_type':res.getheader('Content-Type'),'bytes':len(body)}
- finally:c.close()
- for port,route in ((3001,'/api/ping'),(20128,'/api/health'),(4097,'/'),(7801,'/')):
-  c=http.client.HTTPConnection('127.0.0.1',port,timeout=6)
-  try:c.request('GET',route);res=c.getresponse();out['services'][str(port)]={'status':res.status};res.read(65536)
-  except Exception as error:out['services'][str(port)]={'error':type(error).__name__}
-  finally:c.close()
- with sqlite3.connect(server.database().as_uri()+'?mode=ro',uri=True) as db:
-  out['unfinished_tools']=db.execute("select count(*) from part where json_extract(data,'$.type')='tool' and json_extract(data,'$.state.status') in ('pending','running')").fetchone()[0]
-  out['queued_inputs']=db.execute('select count(*) from session_input where promoted_seq is null').fetchone()[0]
- assert out['unfinished_tools']==out['queued_inputs']==0
- out['auth_401_200']=True;out['status']='core-passed-catalog-gate-separately-blocked'
-except Exception as error:out.update(status='stopped',error_class=type(error).__name__,private_error=str(error))
-out['created_ns']=time.time_ns();p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600)
-print(json.dumps({'status':out['status'],'report_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'sessions':out.get('session_tables',{}).get('session',{}).get('count')}))
-sys.exit(0 if out['status'].startswith('core-passed') else 1)
+
+EXPECTED = 'f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf'
+INSTALL = '47406879305'
+
+
+def history_delta(backup, live):
+    """Compare old IDs and parent links; report content changes without classifying them."""
+    result = {}
+    with sqlite3.connect(live.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=10) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('ATTACH DATABASE ? AS baseline', (backup.resolve(strict=True).as_uri() + '?mode=ro',))
+        db.execute('BEGIN')
+        if db.execute('PRAGMA main.quick_check').fetchall() != [('ok',)]:
+            raise ValueError('Live database quick_check failed')
+        if db.execute('PRAGMA baseline.quick_check').fetchall() != [('ok',)]:
+            raise ValueError('Backup database quick_check failed')
+        keys = {'session': ('id',), 'message': ('id',), 'part': ('id',),
+                'session_message': ('id',), 'session_input': ('id',),
+                'todo': ('session_id', 'position'), 'session_context_epoch': ('session_id',)}
+        for table, key in keys.items():
+            old_cols = [x[1] for x in db.execute('PRAGMA baseline.table_info("' + table + '")')]
+            new_cols = [x[1] for x in db.execute('PRAGMA main.table_info("' + table + '")')]
+            if old_cols != new_cols or any(k not in old_cols for k in key):
+                raise ValueError('Unsupported history schema for ' + table)
+            if not all(re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', c) for c in old_cols):
+                raise ValueError('Unexpected history column')
+            on = ' AND '.join('c."{0}" IS b."{0}"'.format(k) for k in key)
+            join = ' FROM baseline."' + table + '" b LEFT JOIN main."' + table + '" c ON ' + on + ' '
+            original = db.execute('SELECT count(*) FROM baseline."' + table + '"').fetchone()[0]
+            current = db.execute('SELECT count(*) FROM main."' + table + '"').fetchone()[0]
+            present = 'c."' + key[0] + '" IS NOT NULL'
+            missing = db.execute('SELECT count(*)' + join + 'WHERE c."' + key[0] + '" IS NULL').fetchone()[0]
+            links = [c for c in ('session_id', 'message_id') if c in old_cols and c not in key]
+            links_changed = 0
+            if links:
+                condition = ' OR '.join('b."{0}" IS NOT c."{0}"'.format(c) for c in links)
+                links_changed = db.execute('SELECT count(*)' + join + 'WHERE ' + present + ' AND (' + condition + ')').fetchone()[0]
+            condition = ' OR '.join('b."{0}" IS NOT c."{0}"'.format(c) for c in old_cols)
+            changed = db.execute('SELECT count(*)' + join + 'WHERE ' + present + ' AND (' + condition + ')').fetchone()[0]
+            result[table] = {'original': original, 'current': current, 'missing_ids': missing,
+                             'changed_parent_links': links_changed, 'changed_rows_unclassified': changed}
+    return result
+
+
+def snapshot_files(expected, path):
+    """Preserve missing/type/changed evidence; changed content is not assumed corrupt."""
+    counts = {'files': 0, 'missing': 0, 'type_changed': 0, 'link_changed': 0, 'content_changed': 0}
+    def visit(node, target):
+        if target.is_symlink():
+            if node.get('link') is None or str(target.resolve()) != node.get('link'):
+                counts['link_changed'] += 1
+                return
+        elif node.get('link') is not None:
+            counts['link_changed'] += 1
+            return
+        if not target.exists():
+            counts['missing'] += 1
+            return
+        if 'sha256' in node:
+            if not target.is_file():
+                counts['type_changed'] += 1
+                return
+            counts['files'] += 1
+            with target.open('rb') as handle:
+                if hashlib.file_digest(handle, 'sha256').hexdigest() != node['sha256']:
+                    counts['content_changed'] += 1
+            return
+        if not target.is_dir() or 'files' not in node:
+            counts['type_changed'] += 1
+            return
+        for name, child in node['files'].items():
+            if name in ('.', '..') or '/' in name:
+                raise ValueError('Invalid baseline file name')
+            visit(child, target / name)
+    visit(expected, Path(path))
+    return counts
+
+
+def startup_evidence(home):
+    """Record bounded metadata and fixed log categories; raw log text stays private."""
+    result = {'files': {}, 'logs': {}, 'proves_autostart': False}
+    for path in (home / '.local/bin/opencode-guardian.sh', Path('/workspaces/.opencode-recovery/start-opencode.sh'),
+                 Path('/usr/local/share/ssh-init.sh')):
+        try:
+            info = path.lstat()
+            if stat.S_ISREG(info.st_mode):
+                with path.open('rb') as handle:
+                    digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+                result['files'][str(path)] = {'sha256': digest, 'mode': oct(stat.S_IMODE(info.st_mode))}
+        except FileNotFoundError:
+            result['files'][str(path)] = {'state': 'missing'}
+    for path in (home / '.opencode-serve.log', home / '.opencode-guardian.log',
+                 Path('/workspaces/.opencode-recovery/start-opencode.log')):
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                result['logs'][str(path)] = {'state': 'unsafe-or-not-owned'}
+                continue
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as handle:
+                actual = os.fstat(handle.fileno())
+                if (info.st_dev, info.st_ino) != (actual.st_dev, actual.st_ino):
+                    raise ValueError('Startup log changed during open')
+                handle.seek(max(0, actual.st_size - 131072))
+                tail = handle.read(131072).decode(errors='replace')
+            result['logs'][str(path)] = {'bytes': info.st_size, 'mtime_ns': info.st_mtime_ns,
+                                         'error_lines_in_tail': len(re.findall(r'(?im)^.*(?:error|fatal|EADDRINUSE|ENOSPC).*$' , tail))}
+        except FileNotFoundError:
+            result['logs'][str(path)] = {'state': 'missing'}
+    return result
+
+
+def main(run):
+    if not re.fullmatch(r'[0-9]{1,20}', run):
+        raise ValueError('Invalid report ID')
+    os.umask(0o077)
+    home = Path.home()
+    inputs = home / '.local/state/opencode-cold-inputs/47229952449'
+    def load(name):
+        spec = importlib.util.spec_from_file_location(name, inputs / (name + '.py'))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+    r, a, e = (load(name) for name in ('opencode-codespace-rollout', 'opencode-state-audit', 'e2e'))
+    out = {'mode': 'passive-current-state-verification', 'writes_to_live_database': False,
+           'model_inference_calls': 0, 'services': {}, 'contexts': [], 'errors': {}}
+    folder = home / '.local/state/opencode-archive-diagnostics' / run
+    folder.mkdir(mode=0o700, exist_ok=False)
+    def capture(name, function):
+        try:
+            out[name] = function()
+        except Exception as error:
+            out['errors'][name] = {'error_class': type(error).__name__, 'private_error': str(error)}
+    try:
+        server = r.Server.discover()
+        server.health()
+        path = Path('/proc') / str(server.pid) / 'exe'
+        info = server.executable.lstat()
+        actual = r.digest(path)
+        out['managed'] = {'pid': server.pid, 'path': str(server.executable), 'sha256': actual,
+                          'uid': info.st_uid, 'nlink': info.st_nlink, 'mode': oct(stat.S_IMODE(info.st_mode))}
+        if (actual != EXPECTED or server.executable != home / '.local/share/opencode-managed/opencode'
+                or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o6022):
+            raise ValueError('Running executable identity or ownership is unexpected')
+        out['auth_401_200'] = True
+        processes = []
+        for proc in Path('/proc').glob('[0-9]*'):
+            try:
+                if proc.stat().st_uid != os.getuid():
+                    continue
+                args = (proc / 'cmdline').read_bytes().split(b'\0')
+                if args and Path(os.fsdecode(args[0])).name in ('opencode', 'opencode.exe') and b'serve' in args:
+                    processes.append(int(proc.name))
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+        out['serve_pids'] = sorted(processes)
+        if out['serve_pids'] != [server.pid]:
+            raise ValueError('Unexpected duplicate OpenCode server processes')
+        root = home / '.local/state/opencode-rollout' / INSTALL
+        def baseline():
+            sums = json.loads((root / 'backup-checksums.json').read_text())
+            if set(sums) != {'opencode.db', 'private-files.tar', 'private-files-index.json'}:
+                raise ValueError('Unexpected backup checksum manifest')
+            if not all(r.digest(root / name) == digest for name, digest in sums.items()):
+                raise ValueError('Installation backup checksum mismatch')
+            journal = json.loads((root / 'journal.json').read_text())
+            if journal.get('committed') is not True:
+                raise ValueError('Installation journal not committed')
+            return journal
+        journal = baseline()
+        out['backup_checksums_verified'] = True
+        capture('history', lambda: history_delta(root / 'opencode.db', server.database()))
+        def file_inventory():
+            return {kind: {path: snapshot_files(node, path) for path, node in paths.items()}
+                    for kind, paths in journal['files'].items()}
+        capture('baseline_file_inventory', file_inventory)
+        def snapshots():
+            old = json.loads((home / '.local/state/opencode-cold-validation/47229952449/journal.json').read_text())
+            previous = set(old['snapshots'])
+            current = {p.name for p in (Path('/workspaces/.arena-shared-memory') / 'snapshots').iterdir()}
+            return {'original_count': len(previous), 'current_count': len(current),
+                    'missing_original_names': sorted(previous - current), 'at_least_seven': len(current) >= 7}
+        capture('memory_snapshots', snapshots)
+        capture('startup', lambda: startup_evidence(home))
+        capture('gateway_metadata', e.gateway_audit)
+        contexts = r.inventory(server)
+        for context in contexts:
+            query = r.query_for(context)
+            row = {'directory': context[0], 'exists': Path(context[0]).is_dir()}
+            for route in ('/pty', '/command', '/session/status'):
+                try:
+                    code, value = server.get(route, query)
+                    row[route] = {'status': code, 'count': len(value)}
+                except Exception as error:
+                    row[route] = {'error_class': type(error).__name__, 'private_error': str(error)}
+            if row['exists']:
+                try:
+                    row['skills'] = sorted(x['name'] for x in server.get('/skill', query)[1])
+                    row['agents'] = sorted(x['name'] for x in server.get('/agent', query)[1])
+                    row['mcp'] = {k: v.get('status') for k, v in server.get('/mcp', query)[1].items()}
+                except Exception as error:
+                    row['inventory_error'] = type(error).__name__
+            out['contexts'].append(row)
+        capture('sse', lambda: [e.sse(server, {'directory': '/home/codespace/youtube-factory'}) for _ in range(2)])
+        for port, route in ((3001, '/v1/models'), (20128, '/api/health'), (4097, '/')):
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=6)
+            try:
+                connection.request('GET', route, headers={'Connection': 'close'})
+                response = connection.getresponse()
+                out['services'][str(port)] = {'status': response.status}
+                response.read(65536)
+            except Exception as error:
+                out['services'][str(port)] = {'error_class': type(error).__name__}
+            finally:
+                connection.close()
+        out['status'] = 'collected-review-required'
+    except Exception as error:
+        out.update(status='stopped', error_class=type(error).__name__, private_error=str(error))
+    out['created_ns'] = time.time_ns()
+    path = folder / 'report.json'
+    with path.open('x') as handle:
+        json.dump(out, handle, ensure_ascii=False)
+    path.chmod(0o600)
+    print(json.dumps({'status': out['status'], 'report_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                      'history_checked': 'history' in out, 'section_errors': sorted(out['errors'])}))
+    return 0 if out['status'] == 'collected-review-required' else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1]))

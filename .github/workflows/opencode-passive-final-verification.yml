@@ -17,6 +17,35 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Require the existing Codespace to be running
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          if [ "$state" != Available ]; then
+            echo "::error::Codespace is $state; passive verification will not start it."
+            exit 1
+          fi
+      - name: Test passive history and file comparisons
+        run: python3 tools/final-validation/test_final_verify.py -v
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build and test the existing GitHub CLI with automatic host start blocked
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
       - name: Passive current hash, preserved state, PTY, SSE, MCP and service evidence
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
@@ -24,7 +53,18 @@ jobs:
           PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
         run: |
           set -euo pipefail
-          bash scripts/codespace-control.sh ensure-available
-          bash scripts/codespace-control.sh ssh-ready
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" < tools/final-validation/final_verify.py
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          if [ "$state" != Available ]; then
+            echo "::error::Codespace is $state; passive verification did not connect or start it."
+            exit 1
+          fi
+          # The pinned, tested client refuses StartCodespace at both call sites,
+          # even if the host stops after the read-only state check above.
+          set +e
+          timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" < tools/final-validation/final_verify.py
+          diagnostic_rc=$?
+          timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
+          report_rc=$?
+          set -e
+          test "$diagnostic_rc" = 0
+          test "$report_rc" = 0

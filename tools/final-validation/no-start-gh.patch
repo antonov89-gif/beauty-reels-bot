@@ -1,0 +1,51 @@
+--- a/internal/codespaces/codespaces.go
++++ b/internal/codespaces/codespaces.go
+@@ -68,11 +68,7 @@
+ // waitUntilCodespaceConnectionReady waits for a Codespace to be running and is able to be connected to.
+ func waitUntilCodespaceConnectionReady(ctx context.Context, progress progressIndicator, apiClient apiClient, codespace *api.Codespace) (*api.Codespace, error) {
+ 	if codespace.State != api.CodespaceStateAvailable {
+-		progress.StartProgressIndicatorWithLabel("Starting codespace")
+-		defer progress.StopProgressIndicator()
+-		if err := apiClient.StartCodespace(ctx, codespace.Name); err != nil {
+-			return nil, fmt.Errorf("error starting codespace: %w", err)
+-		}
++		return nil, errors.New("passive SSH: codespace is not available; automatic start prohibited")
+ 	}
+ 
+ 	if !connectionReady(codespace) {
+--- a/internal/codespaces/api/api.go
++++ b/internal/codespaces/api/api.go
+@@ -534,32 +534,7 @@
+ // StartCodespace starts a codespace for the user.
+ // If the codespace is already running, the returned error from the API is ignored.
+ func (a *API) StartCodespace(ctx context.Context, codespaceName string) error {
+-	resp, err := a.withRetry(func() (*http.Response, error) {
+-		req, err := http.NewRequest(
+-			http.MethodPost,
+-			a.githubAPI+"/user/codespaces/"+codespaceName+"/start",
+-			nil,
+-		)
+-		if err != nil {
+-			return nil, fmt.Errorf("error creating request: %w", err)
+-		}
+-		a.setHeaders(req)
+-		return a.do(ctx, req, "/user/codespaces/*/start")
+-	})
+-	if err != nil {
+-		return fmt.Errorf("error making request: %w", err)
+-	}
+-	defer resp.Body.Close()
+-
+-	if resp.StatusCode != http.StatusOK {
+-		if resp.StatusCode == http.StatusConflict {
+-			// 409 means the codespace is already running which we can safely ignore
+-			return nil
+-		}
+-		return api.HandleHTTPError(resp)
+-	}
+-
+-	return nil
++	return fmt.Errorf("passive SSH: automatic Codespace start prohibited")
+ }
+ 
+ func (a *API) StopCodespace(ctx context.Context, codespaceName string, orgName string, userName string) error {
