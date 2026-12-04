@@ -11,9 +11,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-remaining-plan]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-remaining-eight-files]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,8 +39,11 @@ jobs:
           bash scripts/codespace-control.sh ssh-ready
           gh codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility |
             jq -e 'all(.[]|select(.sourcePort==4096 or .sourcePort==4097 or .sourcePort==3001 or .sourcePort==20128);.visibility=="private")' >/dev/null
+          test "$(git hash-object tools/disk-recovery/file_pack.py)" = fbc3d7ab8d878ee59745746d45493ee1ccf0cc0d
+          test "$(git hash-object tools/disk-recovery/test_file_pack.py)" = 045a07f7a3d2edd476d416907bcead133235a219
+          (cd tools/diagnostic-archive; sha256sum -c SHA256SUMS)
           tar -C tools -cf - disk-recovery diagnostic-archive provider-install |
-            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" plan $GITHUB_RUN_ID"
+            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; d=\$(mktemp -d); trap 'rm -rf -- \"\$d\"' EXIT; tar -xf - -C \"\$d\"; sudo -n python3 -B \"\$d/provider-install/remaining_archive.py\" apply $GITHUB_RUN_ID 47327195509 a03a0f16ae7de363be9a2444f3c26d8debc9cd6d855a65ab7157dcaefc604831"
       - name: Collect encrypted metadata only; never a database or memory contents
         if: always()
         env:

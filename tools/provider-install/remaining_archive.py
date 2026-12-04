@@ -2,6 +2,7 @@
 Uses the unchanged tested file_pack worker; never selects working backups/cache.
 """
 import fcntl,hashlib,importlib.util,json,os,shutil,sqlite3,stat,subprocess,sys,time
+from contextlib import closing
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parents[1]/'disk-recovery'))
 import file_pack as p
@@ -22,7 +23,7 @@ def live():
  for context in r.inventory(s):
   q=r.query_for(context);assert s.get('/pty',q)[1]==[]
   assert all(v.get('type')=='idle' for v in s.get('/session/status',q)[1].values())
- with sqlite3.connect(s.database().as_uri()+'?mode=ro',uri=True) as db:
+ with closing(sqlite3.connect(s.database().as_uri()+'?mode=ro',uri=True)) as db:
   assert db.execute("select count(*) from part where json_extract(data,'$.type')='tool' and json_extract(data,'$.state.status') in ('pending','running')").fetchone()[0]==0
   assert db.execute('select count(*) from session_input where promoted_seq is null').fetchone()[0]==0
  return s
@@ -44,7 +45,7 @@ def eligible():
  return selected
 def rows(path,ids):
  answer={}
- with sqlite3.connect(Path(path).as_uri()+'?mode=ro',uri=True) as db:
+ with closing(sqlite3.connect(Path(path).as_uri()+'?mode=ro',uri=True)) as db:
   db.execute('BEGIN');assert db.execute('pragma quick_check').fetchall()==[('ok',)]
   for table in a.SESSION_TABLES:
    cols=[x[1] for x in db.execute('pragma table_info("'+table+'")')]
@@ -60,7 +61,7 @@ def prove_source(entry,server,memo):
  record=p.record(source);assert record==entry['original_record'],'Diagnostic file metadata changed since audited manifest'
  if expected in memo:return memo[expected]
  if source.name.endswith('.db'):
-  with sqlite3.connect(source.as_uri()+'?mode=ro',uri=True) as db:ids={x[0] for x in db.execute('select id from session')}
+  with closing(sqlite3.connect(source.as_uri()+'?mode=ro',uri=True)) as db:ids={x[0] for x in db.execute('select id from session')}
   assert len(ids)==135 and rows(source,ids)==rows(server.database(),ids),'Historical content not proven identical in current retained sessions'
   proof={'kind':'all-seven-session-table-hashes-equal-to-retained-live-history','sessions':len(ids)}
  else:
@@ -97,6 +98,51 @@ def plan(run):
  except Exception as exc:out.update(status='blocked',error_class=type(exc).__name__,private_error=str(exc))
  save_report(folder,out);print(json.dumps({'status':out['status'],'files':len(out['entries']),'report_sha256':sha(folder/'report.json'),'free_before':out['free_before'],'estimated_free_after':out.get('estimated_free_after')}))
  if out['status']=='blocked':raise SystemExit(1)
+def apply(run,plan_run,expected_plan):
+ assert plan_run=='47327195509' and expected_plan=='a03a0f16ae7de363be9a2444f3c26d8debc9cd6d855a65ab7157dcaefc604831'
+ source=h/'.local/state/opencode-archive-diagnostics'/plan_run/'report.json';assert sha(source)==expected_plan
+ proposed=json.loads(source.read_text());assert proposed['status']=='plan-proven-original-eight-only' and proposed['owner_approved_original_plan_sha256']==p.arena.PLAN_SHA
+ allowed={x['source']:x for x in eligible()}
+ assert len(proposed['entries'])==11
+ for item in proposed['entries']:
+  assert item['source'] in allowed and item['expected_sha256']==allowed[item['source']]['expected_sha256'] and item['original_record']==allowed[item['source']]['original_record']
+ locks=[]
+ for name in ('.local/state/opencode-startup/startup.lock','.local/state/opencode-rollout/controller.lock','.local/state/opencode-guardian.lock'):
+  path=h/name;s=path.lstat();assert stat.S_ISREG(s.st_mode) and not path.is_symlink() and s.st_uid==uid and s.st_nlink==1 and stat.S_IMODE(s.st_mode)==0o600
+  fd=os.open(path,os.O_RDWR|os.O_NOFOLLOW);fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);locks.append(fd)
+ server=live();before=a.database_snapshot(server.database(),None)
+ preservation=json.loads((h/'.local/state/opencode-cold-validation/47229952449/journal.json').read_text())['paths']
+ before_files=r.files_state(a,{k:list(map(Path,v)) for k,v in preservation.items()})
+ state=h/'.local/state/opencode-file-archives';s=state.lstat();assert stat.S_ISDIR(s.st_mode) and s.st_uid==0 and not s.st_mode&0o077 and not state.is_symlink()
+ output=h/'.local/state/opencode-archive-diagnostics'/run;output.mkdir(mode=0o700);os.chown(output,uid,gid)
+ out={'mode':'archive-remaining-original-eight-files','status':'running','original_owner_plan_sha256':p.arena.PLAN_SHA,'selection_plan_sha256':expected_plan,
+      'free_before':shutil.disk_usage(h).free,'archives':[],'database_before':before,'original_backup_files_modified':False}
+ save_report(output,out);memo={}
+ try:
+  for item in proposed['entries']:
+   source=Path(item['source']);identity=hashlib.sha256(str(source).encode()).hexdigest()[:20];folder=state/identity
+   if folder.exists():
+    journal=folder/'journal.json';d=json.loads(journal.read_text());assert d['source']==str(source) and d['record']==item['original_record']
+    p.recover(journal);d=json.loads(journal.read_text());assert d['state']=='archived' and not source.exists()
+    assert sha(folder/'archive.tar.gz')==d['archive_sha256'];p.verify(folder/'archive.tar.gz',source.name,({'':d['record']},[]))
+   else:
+    live();assert prove_source(item,server,memo)==item['proof']
+    p.arena.check_mounts(source.parent);d=p.supervise(source,folder,lock_fds=locks)
+   out['archives'].append({'source':str(source),'archive':str(folder/'archive.tar.gz'),'source_sha256':d['record']['sha256'],
+       'archive_sha256':d['archive_sha256'],'state':d['state'],'original_record':d['record']});save_report(output,out)
+  assert a.database_snapshot(server.database(),None)==before
+  assert r.files_state(a,{k:list(map(Path,v)) for k,v in preservation.items()})==before_files
+  live();out.update(status='remaining-eleven-archived-and-preservation-verified',database_equal=True,protected_files_equal=True,free_after=shutil.disk_usage(h).free)
+  instructions={'source_overwrite_forbidden':True,'verify_archive_sha256_before_restore':True,'original_directory_manifest':str(h/'.local/state/opencode-archive-diagnostics/47184318953'),
+      'restore':'For each exact source, require it absent; verify archive SHA and complete stream against original_record; extract only its single basename to its original parent preserving numeric owner, permissions and PAX timestamps, then verify full SHA and metadata. Never overwrite newer content.',
+      'archives':out['archives']}
+  p.save(output/'restore-index.json',instructions);os.chown(output/'restore-index.json',uid,gid)
+ except BaseException as exc:
+  out.update(status='stopped-preserving-journals',error_class=type(exc).__name__,private_error=str(exc),free_after=shutil.disk_usage(h).free);save_report(output,out);raise
+ save_report(output,out);print(json.dumps({'status':out['status'],'archives':len(out['archives']),'free_after':out['free_after'],'report_sha256':sha(output/'report.json')}))
 if __name__=='__main__':
  assert os.geteuid()==0;os.umask(0o077);os.nice(10)
- mode,run=sys.argv[1:3];assert mode=='plan' and run.isdigit();plan(run)
+ mode,run=sys.argv[1:3];assert run.isdigit()
+ if mode=='plan':plan(run)
+ elif mode=='apply':apply(run,*sys.argv[3:5])
+ else:raise SystemExit('Unsupported action')
