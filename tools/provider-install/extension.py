@@ -38,7 +38,7 @@ def activate(m,folder):
   scratch=Path(lease.manifest['preflight_folder']);cfg=json.loads((scratch/'input.json').read_text())
   probe=Path(tempfile.mkdtemp(prefix='candidate-cold-',dir='/var/tmp'))
   for path in scratch.glob('*.py'):shutil.copyfile(path,probe/path.name)
-  shutil.copyfile(scratch/'seed-reference.json',probe/'seed-reference.json')
+  shutil.copy2(scratch/'seed-reference.json',probe/'seed-reference.json')
   candidate=Path(sys.argv[2]).with_name('opencode');assert digest(candidate)==NEW
   cfg.update(candidate=str(candidate),candidate_sha256=NEW,catalog_sha256=lease.sha)
   m.catalog_consistency.d.private_save(probe/'input.json',cfg)
