@@ -25,3 +25,5 @@ out['native_startup_log_checks']={name:{'bytes':len(d.get(name,'')),'sha256':has
 folder=home/'.local/state/opencode-archive-diagnostics'/run;folder.mkdir(mode=0o700,exist_ok=True)
 p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600)
 print(json.dumps({'status':d.get('status'),'readback_exit':check.returncode,'report_sha256':hashlib.sha256(p.read_bytes()).hexdigest()}))
+
+sys.exit(check.returncode)

@@ -1,0 +1,10 @@
+--- a/packages/opencode/src/provider/provider.ts
++++ b/packages/opencode/src/provider/provider.ts
+@@ -1376,6 +1376,7 @@
+     models[key] = fromModelsDevModel(provider, model)
+     for (const [mode, opts] of Object.entries(model.experimental?.modes ?? {})) {
+       const id = `${model.id}-${mode}`
++      if (Object.hasOwn(provider.models, id)) continue
+       const base = fromModelsDevModel(provider, model)
+       models[id] = {
+         ...base,

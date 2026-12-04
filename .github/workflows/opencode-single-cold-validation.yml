@@ -12,6 +12,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   handoff-tests:
+    # The one approved cycle was consumed by run 47229952449.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
@@ -34,7 +36,8 @@ jobs:
           sudo -n env PYTHONDONTWRITEBYTECODE=1 python3 -B "$RUNNER_TEMP/cold/test_host_keeper.py" -v
   cold-validation:
     needs: handoff-tests
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-single-cold-start]')
+    # Retired: never issue another stop using the already-consumed approval.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
