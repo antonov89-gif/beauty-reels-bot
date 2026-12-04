@@ -1,93 +1,45 @@
 name: opencode-provider-install-prerequisites
 on:
-  workflow_dispatch:
   push:
     branches: [chatgpt/opencode-archive-diagnostic]
     paths: [.github/workflows/opencode-provider-install-prerequisites.yml]
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: opencode-codespace
   cancel-in-progress: false
 jobs:
   check:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[approved-one-resume-provider]')
+    if: contains(github.event.head_commit.message, '[approved-resume-readback]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 3ec91ca4ae7377c70083b210238fd58dea62c943
           persist-credentials: false
-      - name: Stage the approved existing procedure; do not rerun tests or builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47397774538" | jq -e '.conclusion=="success" and .head_sha=="f8687f2c2d4648ab7423ff0b8ba04b001c29e577"' >/dev/null
-          mkdir "$RUNNER_TEMP/approved"
-          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
-            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
-          done
-          python3 tools/provider-install/stage.py "$RUNNER_TEMP/approved" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/staged"
-      - name: Consume only the newly approved single resume within the existing zero-paid-usage limit
+      - name: Read only the failed readiness evidence; no lifecycle or install action
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
         run: |
           set -euo pipefail
-          record="$(gh api "/user/codespaces/$CODESPACE_NAME")"
-          test "$(jq -r .billable_owner.login <<< "$record")" = antonov89-gif
-          state="$(jq -r .state <<< "$record")"
-          echo "Owner confirmed free quota only, budget 0 USD and Usage blocked. No billing or machine changes, paid fallback, stop/restart or keepalive." >> "$GITHUB_STEP_SUMMARY"
-          echo "Existing Codespace state before approved resume: $state" >> "$GITHUB_STEP_SUMMARY"
-          case "$state" in
-            Shutdown|Stopped)
-              echo 'Single newly authorized start request consumed now. Never rerun this job.' >> "$GITHUB_STEP_SUMMARY"
-              if gh api --method POST "/user/codespaces/$CODESPACE_NAME/start" >"$RUNNER_TEMP/start-reply.json" 2>"$RUNNER_TEMP/start-error.log"; then
-                echo 'One start request acknowledged; all subsequent observations are GET only.' >> "$GITHUB_STEP_SUMMARY"
-              else
-                if rg -q 'HTTP (402|403|422)' "$RUNNER_TEMP/start-error.log"; then
-                  echo '::error::Quota or access gate rejected the single resume. No second POST or paid fallback.'
-                  exit 1
-                fi
-                echo 'Start response uncertain; inspect state through GET only, never replay POST.' >> "$GITHUB_STEP_SUMMARY"
-              fi ;;
-            Available|Starting|Queued|Created) echo 'No start POST needed; observe existing host only.' >> "$GITHUB_STEP_SUMMARY" ;;
-            *) echo "::error::Unexpected host state $state; no lifecycle action."; exit 1 ;;
-          esac
-          for check in $(seq 1 60); do
-            state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
-            [ "$state" != Available ] || break
-            case "$state" in Starting|Queued|Created|Shutdown|Stopped) sleep 5;; *) echo "::error::Unexpected state $state; no repeated start."; exit 1;; esac
-          done
+          state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          echo "Existing host state: $state" >> "$GITHUB_STEP_SUMMARY"
           test "$state" = Available
-          echo 'Existing host Available; authenticated OpenCode readiness is still required.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Wait for actual OpenCode health, then run the unchanged all-project idle check once
-        env:
-          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
-          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
-        run: |
-          set -euo pipefail
-          bash scripts/codespace-control.sh ssh-ready
-          cat > "$RUNNER_TEMP/staged/resume-ready.py" <<'PY'
-          import importlib.util,json,os,subprocess,sys,time
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
+          import hashlib,json,os,stat,sys
           from pathlib import Path
-          os.umask(0o077);root=Path(__file__).parent
-          spec=importlib.util.spec_from_file_location('resume_rollout',root/'opencode-codespace-rollout.py');r=importlib.util.module_from_spec(spec);sys.modules[spec.name]=r;spec.loader.exec_module(r)
-          deadline=time.monotonic()+180
-          while True:
-              try:server=r.Server.discover();server.health();break
-              except (OSError,r.Gate):
-                  if time.monotonic()>=deadline:raise RuntimeError('Authenticated OpenCode readiness deadline; no server stopped')
-                  time.sleep(1)
-          assert r.digest(Path('/proc')/str(server.pid)/'exe')=='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478'
-          with (root/'idle-check.log').open('xb') as log:
-              cp=subprocess.run([sys.executable,'-B',str(root/'opencode-bootstrap-maintenance.py'),'check'],stdout=log,stderr=log,timeout=150)
-          assert cp.returncode==0,'Existing all-project gate blocked; no server stopped. Evidence retained privately.'
-          (root/'resume-ready.json').write_text(json.dumps({'status':'authenticated-ready-and-idle','pid':server.pid,'sha256':r.digest(server.executable),'no_apply_dispatched':True}))
-          print('Existing OpenCode authenticated 401/200 and unchanged all-project idle check passed')
-          PY
-          tar -C "$RUNNER_TEMP/staged" -cf - . |
-            gh codespace ssh -c "$CODESPACE_NAME" -- "set -eu; umask 077; root=\"\$HOME/.local/state/opencode-provider-resume\"; python3 -c 'import os,sys,stat,pathlib; p=pathlib.Path(sys.argv[1]); p.mkdir(mode=0o700,exist_ok=True); st=p.lstat(); assert stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode & 0o077 and not p.is_symlink()' \"\$root\"; directory=\"\$root/$GITHUB_RUN_ID\"; mkdir -m 700 \"\$directory\"; tar -xf - -C \"\$directory\"; python3 -B \"\$directory/resume-ready.py\" >\"\$directory/readiness.log\" 2>&1; echo 'Authenticated OpenCode ready and existing all-project idle gate passed. No archive or installation yet.'"
+          os.umask(0o077);root=Path.home()/'.local/state/opencode-provider-resume/47401385897'
+          out={'resume_run':'47401385897','live_database_modified':False,'files':{}}
+          for name in ('readiness.log','idle-check.log','resume-ready.json'):
+              p=root/name
+              if not p.exists():out['files'][name]={'present':False};continue
+              s=p.lstat();assert not p.is_symlink() and stat.S_ISREG(s.st_mode) and s.st_uid==os.getuid() and not s.st_mode&0o077
+              raw=p.read_bytes();out['files'][name]={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'tail':raw[-24000:].decode(errors='replace')}
+          folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1];folder.mkdir(mode=0o700)
+          p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600)
+          print('Readiness error evidence preserved privately; no working state changed')
+          PYCODE
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
