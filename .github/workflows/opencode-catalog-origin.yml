@@ -1,0 +1,30 @@
+name: opencode-catalog-origin
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-catalog-origin.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Read-only native catalog origin and existing local services
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+          PUBLIC_KEY: LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUE1QjNxSjJYY3BRZVk0ckowMUVkMgo0RFJjYWRhL3VQZ1Awb2VvNTRxRXBoSGhHcSsrK296K2hwTkxLVTd2OWtEYzJqTkUzcVJ5eGlBLzBQSXo1N3lsCkgzK1ZMQUlqTUtNZFNqK3lySzRSdTFHaWthcll1U1EwRnpUOG9yOWw0RG0rbFJ2cGY5Tk0vM1IzWGpRVUMzYmYKd09HL1VsS1B2M3VGZVF4UnRXYWFYUEkxVG00cE9SYkpNRXUzTC80T0gzTnIxY0lOV0t6TDRNcWJ1bUNlS3RERgpLU1dVaEtkN0JjdlBkcDlFYXF2dTF6NEQvMEpjUkpCWkVxUnV6eDJFbDV6UEQwRjhjNWtINGlBbG4vZTI0QVlVCkNBbEtBbDRlKytMVlVaQ1BXQmNNWHdpTmRjckxRT0UrVmhybHVBS0hpUHdLb2hhNXVuK3lYcVh0RUtva08va3EKeXdJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==
+        run: |
+          set -euo pipefail
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" < tools/final-validation/catalog_origin.py
+          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
