@@ -141,7 +141,10 @@ def startup_evidence(home):
         except FileNotFoundError:
             result['files'][str(path)] = {'state': 'missing'}
     for path in (home / '.opencode-serve.log', home / '.opencode-guardian.log',
-                 Path('/workspaces/.opencode-recovery/start-opencode.log')):
+                 Path('/workspaces/.opencode-recovery/start-opencode.log'),
+                 home / '.local/state/opencode-startup/container.log',
+                 home / '.local/state/opencode-startup/freellmapi.log',
+                 home / '.local/state/opencode-startup/omniroute.log'):
         try:
             info = path.lstat()
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
@@ -154,8 +157,14 @@ def startup_evidence(home):
                     raise ValueError('Startup log changed during open')
                 handle.seek(max(0, actual.st_size - 131072))
                 tail = handle.read(131072).decode(errors='replace')
-            result['logs'][str(path)] = {'bytes': info.st_size, 'mtime_ns': info.st_mtime_ns,
-                                         'error_lines_in_tail': len(re.findall(r'(?im)^.*(?:error|fatal|EADDRINUSE|ENOSPC).*$' , tail))}
+            result['logs'][str(path)] = {
+                'bytes': info.st_size, 'mtime_ns': info.st_mtime_ns,
+                'error_lines_in_tail': len(re.findall(r'(?im)^.*(?:error|fatal|ошибка|EADDRINUSE|ENOSPC).*$' , tail)),
+                'guardian_launch_markers': tail.count('Запуск: '),
+                'guardian_ready_markers': tail.count('OK: OpenCode запущен и отвечает JSON'),
+                'guardian_already_running_markers': tail.count('OK: OpenCode уже работает на порту'),
+                'guardian_auth_markers': tail.count('OK: Basic auth активен'),
+            }
         except FileNotFoundError:
             result['logs'][str(path)] = {'state': 'missing'}
     return result

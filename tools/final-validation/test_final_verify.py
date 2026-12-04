@@ -101,6 +101,17 @@ class PassiveHistoryTests(unittest.TestCase):
         policy.write_text('changed')
         self.assertFalse(passive.managed_selection(journal, self.root)['policy']['hash_matches_installed'])
 
+    def test_startup_log_reports_markers_without_log_contents(self):
+        path = self.root / '.local/state/opencode-startup/container.log'
+        path.parent.mkdir(parents=True)
+        path.write_text('Запуск: secret\nOK: OpenCode запущен и отвечает JSON\nOK: Basic auth активен\n')
+        result = passive.startup_evidence(self.root)
+        log = result['logs'][str(path)]
+        self.assertEqual(log['guardian_launch_markers'], 1)
+        self.assertEqual(log['guardian_ready_markers'], 1)
+        self.assertEqual(log['guardian_auth_markers'], 1)
+        self.assertNotIn('secret', repr(result))
+
     def test_workflow_checks_availability_and_uses_only_tested_guarded_client(self):
         workflow = Path(__file__).with_name('workflow.yml')
         if not workflow.exists():
