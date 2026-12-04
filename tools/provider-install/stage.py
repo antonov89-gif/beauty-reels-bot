@@ -8,7 +8,7 @@ for name,pin in pins.items():
  data=(base/name).read_bytes();assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==pin,name
  (out/name).write_bytes(data)
 for name in ('opencode-admission-fence.py','opencode-skill-backup-scope.py','opencode-catalog-consistency.py','opencode-catalog-preflight.py',
-             'opencode-state-diff-isolated.py','opencode-state-diff.py','opencode-managed-transition.py'):
+             'opencode-state-diff-isolated.py','opencode-state-diff.py','opencode-managed-transition.py','opencode-catalog-run-report.py'):
  shutil.copyfile(review/'scripts'/name,out/name)
 def module(name):
  spec=importlib.util.spec_from_file_location(name,review/'scripts'/(name+'.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
@@ -16,7 +16,7 @@ scope=module('patch-opencode-skill-scope');catalog=module('patch-opencode-catalo
 scope.patch(out/'opencode-bootstrap-maintenance.py')
 shutil.copyfile(out/'opencode-bootstrap-maintenance.py',out/'opencode-bootstrap-approved.py')
 catalog.bootstrap(out/'opencode-bootstrap-maintenance.py')
-for name in ('storage.py','extension.py','candidate_cold.py'):shutil.copyfile(review/'tools/provider-install'/name,out/name)
+for name in ('storage.py','extension.py','candidate_cold.py','postflight.py'):shutil.copyfile(review/'tools/provider-install'/name,out/name)
 preflight=out/'opencode-catalog-preflight.py';cold=preflight.read_text()
 assert cold.count("shutil.copyfile(folder/'seed.db',database)")==1
 cold='import storage\n'+cold.replace("shutil.copyfile(folder/'seed.db',database)","shutil.copyfile(storage.seed_path(folder),database)")

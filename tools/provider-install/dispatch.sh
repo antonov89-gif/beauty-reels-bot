@@ -75,6 +75,8 @@ PY
         # Native tools only; one retained diagnostic session, no model generation.
         gh codespace ssh -c "$CODESPACE_NAME" -- \
           "set -eu; umask 077; directory=\"\$HOME/.local/state/opencode-provider-inputs/$GITHUB_RUN_ID\"; python3 -B \"\$directory/e2e_provider.py\" ${GITHUB_RUN_ID}9 $GITHUB_RUN_ID >\"\$directory/native-e2e.log\" 2>&1"
+        gh codespace ssh -c "$CODESPACE_NAME" -- \
+          "set -eu; umask 077; directory=\"\$HOME/.local/state/opencode-provider-inputs/$GITHUB_RUN_ID\"; python3 -B \"\$directory/postflight.py\" ${GITHUB_RUN_ID}8 $GITHUB_RUN_ID >\"\$directory/postflight.log\" 2>&1"
         exit ;;
     esac
   fi

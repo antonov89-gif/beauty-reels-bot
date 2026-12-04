@@ -43,7 +43,7 @@ jobs:
           while IFS= read -r path; do
             expected="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$tested" --jq .sha)"
             test "$(git hash-object "$path")" = "$expected"
-          done < <(git ls-files tools/provider-install scripts/opencode-admission-fence.py scripts/opencode-skill-backup-scope.py scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py scripts/patch-opencode-skill-scope.py scripts/patch-opencode-catalog-consistency.py tools/final-validation/e2e.py .github/workflows/opencode-provider-controlled-install.yml)
+          done < <(git ls-files tools/provider-install scripts/opencode-admission-fence.py scripts/opencode-skill-backup-scope.py scripts/opencode-catalog-consistency.py scripts/opencode-catalog-preflight.py scripts/opencode-state-diff-isolated.py scripts/opencode-state-diff.py scripts/opencode-managed-transition.py scripts/opencode-catalog-run-report.py scripts/patch-opencode-skill-scope.py scripts/patch-opencode-catalog-consistency.py tools/final-validation/e2e.py .github/workflows/opencode-provider-controlled-install.yml)
           mkdir "$RUNNER_TEMP/approved"
           for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"

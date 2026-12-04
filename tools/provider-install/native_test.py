@@ -127,6 +127,14 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
     print(cp.stdout[-1500:],cp.stderr[-2000:]);raise AssertionError('Actual signed native e2e failed')
    native=json.loads((home/'.local/state/opencode-archive-diagnostics'/(run+'9')/'report.json').read_text());assert native['status']=='passed' and native['original_sessions']==136 and native['shell_seconds']>=89
    shutil.copyfile(home/'.local/state/opencode-archive-diagnostics'/(run+'9')/'report.json',output/'native-long-task-report.json')
+   cp=subprocess.run([sys.executable,'-B',str(stage/'postflight.py'),run+'8',run],env=env,cwd=project,capture_output=True,text=True,timeout=90)
+   private=home/'.local/state/opencode-archive-diagnostics'/(run+'8')/'report.json'
+   if not private.exists():raise AssertionError('Synthetic postflight failed before saving evidence: '+cp.stderr[-1000:])
+   post=json.loads(private.read_text());shutil.copyfile(private,output/'native-postflight-report.json')
+   # The CI fixture intentionally has no routers/gateway. Never label their
+   # absence as success or replace the real services with fake production tools.
+   assert cp.returncode==1 and post['status']=='core-passed-router-degraded',post.get('private_error')
+   assert post['original_sessions']==136 and post['current_sessions']==137
    m.graceful_stop(current)
    cp=subprocess.run([str(home/'.local/bin/opencode-guardian.sh')],env={**env,'OPENCODE_PROJECT_DIR':str(project),'OPENCODE_HOST':'127.0.0.1'},capture_output=True,text=True,timeout=45)
    if cp.returncode:print(cp.stdout[-1000:],cp.stderr[-2000:]);raise AssertionError('Existing guardian restart fixture failed')
