@@ -1,0 +1,21 @@
+import unittest
+from unittest.mock import patch
+import ram_input as r
+class MemorySafety(unittest.TestCase):
+ def test_host_memory_required(self):
+  with self.assertRaisesRegex(ValueError,'available RAM'):r.memory_gate('MemAvailable: 1048576 kB\n','max',0)
+ def test_cgroup_limit_required(self):
+  with self.assertRaisesRegex(ValueError,'cgroup'):r.memory_gate('MemAvailable: 8388608 kB\n',str(4*1024**3),2*1024**3)
+ def test_unknown_memory_fails_closed(self):
+  with self.assertRaises(ValueError):r.memory_gate('MemTotal: 8388608 kB\n','max',0)
+ def test_no_extra_resource_allocation(self):
+  value=r.memory_gate('MemAvailable: 8388608 kB\n','max',2*1024**3)
+  self.assertEqual(value['tmpfs_limit'],256*1024**2);self.assertEqual(value['required_headroom'],3*1024**3)
+ def test_exact_run_boundary(self):
+  for run in ('','../root','1/2','１２','1'*21):
+   with self.subTest(run=run),self.assertRaises(ValueError):r.target(run)
+ def test_existing_input_never_reused(self):
+  with patch.object(r,'memory_gate',return_value={}),patch.object(r.os,'geteuid',return_value=0),patch.object(r.Path,'mkdir',side_effect=FileExistsError),patch.object(r.subprocess,'run') as command:
+   with self.assertRaises(FileExistsError):r.prepare('123',1000,1000)
+   command.assert_not_called()
+if __name__=='__main__':unittest.main()

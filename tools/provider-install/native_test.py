@@ -9,16 +9,16 @@ def sha(p):
 assert sha(control)==OLD and sha(candidate)==NEW and sha(stock)==STOCK
 assert sha(fixture)=='536b0a704c69f4d2be37fb10f6ef8e4be02ae9bc00e6bc4f281cb2942eb720f0'
 subprocess.run(['mount','--make-rprivate','/'],check=True)
-# Match the observed Codespace topology: HOME, /workspaces and /var/tmp share
-# one filesystem, so a private fresh-backup seed can use the same inode.
+# Match the observed bind-mount topology, including cross-mount seed access.
 subprocess.run(['mount','-t','tmpfs','-o','mode=0700,size=2g','tmpfs','/var/tmp'],check=True)
 for path,name in (('/home/codespace','fixture-home'),('/workspaces','fixture-workspaces')):
  Path(path).mkdir(exist_ok=True);source=Path('/var/tmp')/name;source.mkdir(mode=0o700)
  subprocess.run(['mount','--bind',str(source),path],check=True)
 subprocess.run(['ip','link','set','lo','up'],check=True)
-incoming=Path(tempfile.mkdtemp(prefix='provider-input-fixture-',dir='/var/tmp'))
-subprocess.run(['mount','-t','tmpfs','-o','size=256m,mode=0700,nosuid,nodev','tmpfs',str(incoming)],check=True)
+sys.path.insert(0,str(Path(__file__).parent));import ram_input
+ram_record=ram_input.prepare('900000000000000',0,0);incoming=Path(ram_record['path'])
 shutil.copyfile(candidate,incoming/'opencode');(incoming/'opencode').chmod(0o700);assert sha(incoming/'opencode')==NEW
+ram_input.verify('900000000000000',ram_record)
 home=Path('/home/codespace');project=home/'youtube-factory';results=[]
 def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);sys.modules[name]=m;spec.loader.exec_module(m);return m
@@ -40,7 +40,7 @@ def setup():
   if p.is_dir():shutil.rmtree(p)
   else:p.unlink()
  project.mkdir();m=load('provider_bootstrap_test',stage/'opencode-bootstrap-maintenance.py');r=m.r
- for tail in ('.local/state/opencode-startup','.local/state/opencode-rollout','.local/share/opencode-managed','.local/share/opencode','.config/opencode','.local/bin','.cache/opencode'):
+ for tail in ('.local/state/opencode-startup','.local/state/opencode-rollout','.local/state/opencode-archive-diagnostics','.local/share/opencode-managed','.local/share/opencode','.config/opencode','.local/bin','.cache/opencode'):
   p=home/tail;p.mkdir(mode=0o700,parents=True,exist_ok=True);p.chmod(0o700)
  for p in (home/'.local/state/opencode-startup/startup.lock',home/'.local/state/opencode-rollout/controller.lock',home/'.local/state/opencode-guardian.lock'):p.touch(mode=0o600)
  target=home/'.local/share/opencode-managed/opencode';shutil.copyfile(control,target);target.chmod(0o755)
