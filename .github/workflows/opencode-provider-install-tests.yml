@@ -1,0 +1,67 @@
+name: opencode-provider-install-tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-provider-install-tests.yml]
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+jobs:
+  isolated:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-install-extension-tests]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Stage the immutable reviewed controller with only the necessary extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/approved"
+          for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
+          done
+          python3 tools/provider-install/stage.py "$RUNNER_TEMP/approved" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/staged"
+          python3 tools/provider-install/test_storage.py -v
+      - name: Read and verify existing signed binaries; no build or deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47318627591" | jq -e '.conclusion=="success" and .head_sha=="7a9402a82b407614ac5b14dcce0c3d00204bb21f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47320315609" | jq -e '.conclusion=="success" and .head_sha=="0f36c0b034a1805336c115376c2977ec19f835fe"' >/dev/null
+          gh run download 47318627591 --repo "$GITHUB_REPOSITORY" --name opencode-linux-x64-1.19.6-provider-alias-candidate-47318627591 --dir "$RUNNER_TEMP/candidate"
+          gh run download 46990012307 --repo "$GITHUB_REPOSITORY" --name opencode-linux-x64-1.19.6 --dir "$RUNNER_TEMP/control"
+          printf '%s  %s\n' f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf "$RUNNER_TEMP/candidate/opencode" | sha256sum -c -
+          printf '%s  %s\n' 938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478 "$RUNNER_TEMP/control/opencode" | sha256sum -c -
+          gh attestation verify "$RUNNER_TEMP/candidate/opencode" --bundle "$RUNNER_TEMP/candidate/attestation.sigstore.json" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/opencode-provider-alias-candidate.yml" \
+            --source-digest 7a9402a82b407614ac5b14dcce0c3d00204bb21f --source-ref refs/heads/chatgpt/opencode-archive-diagnostic --deny-self-hosted-runners
+          gh attestation verify "$RUNNER_TEMP/control/opencode" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/opencode-codespace.yml" \
+            --source-digest d224247d3eb13ef52a10d114df48c66631fff440 --source-ref refs/heads/chatgpt/opencode-stability-engine-review --deny-self-hosted-runners
+          curl -fsSL --retry 2 --max-time 180 https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz -o "$RUNNER_TEMP/stock.tgz"
+          printf '%s  %s\n' 47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057 "$RUNNER_TEMP/stock.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/stock"; tar -xzf "$RUNNER_TEMP/stock.tgz" -C "$RUNNER_TEMP/stock" opencode
+          printf '%s  %s\n' aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173 "$RUNNER_TEMP/stock/opencode" | sha256sum -c -
+          chmod 0700 "$RUNNER_TEMP/stock/opencode" "$RUNNER_TEMP/control/opencode" "$RUNNER_TEMP/candidate/opencode"
+      - name: Real isolated signed transition, long native tools, guardian selection and automatic rollback
+        run: |
+          set -euo pipefail
+          sudo -n env -i PATH="$PATH" GITHUB_ACTIONS=true CI=true PYTHONDONTWRITEBYTECODE=1 \
+            unshare --mount --net --pid --fork --kill-child=KILL --mount-proc /usr/bin/python3 -B \
+            "$GITHUB_WORKSPACE/tools/provider-install/native_test.py" "$RUNNER_TEMP/staged" \
+            "$RUNNER_TEMP/control/opencode" "$RUNNER_TEMP/candidate/opencode" "$RUNNER_TEMP/stock/opencode" \
+            "$GITHUB_WORKSPACE/tools/provider-install/guardian-control.sh" "$RUNNER_TEMP/native-results"
+      - name: Preserve only synthetic CI evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: provider-install-extension-tests-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-results/
+          if-no-files-found: ignore
