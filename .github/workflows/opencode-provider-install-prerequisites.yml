@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: contains(github.event.head_commit.message, '[approved-resume-readback]')
+    if: contains(github.event.head_commit.message, '[approved-startup-lock-evidence]')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -18,7 +18,7 @@ jobs:
         with:
           ref: 3ec91ca4ae7377c70083b210238fd58dea62c943
           persist-credentials: false
-      - name: Read only the failed readiness evidence; no lifecycle or install action
+      - name: Identify the existing lock holders read-only; never release or bypass a lock
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
@@ -28,18 +28,35 @@ jobs:
           state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
           echo "Existing host state: $state" >> "$GITHUB_STEP_SUMMARY"
           test "$state" = Available
-          gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
-          import hashlib,json,os,stat,sys
+          gh codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - "$GITHUB_RUN_ID" <<'PYCODE'
+          import hashlib,json,os,stat,sys,time
           from pathlib import Path
-          os.umask(0o077);root=Path.home()/'.local/state/opencode-provider-resume/47401385897'
-          out={'resume_run':'47401385897','live_database_modified':False,'files':{}}
-          for name in ('readiness.log','idle-check.log','resume-ready.json'):
-              p=root/name
-              if not p.exists():out['files'][name]={'present':False};continue
-              s=p.lstat();assert not p.is_symlink() and stat.S_ISREG(s.st_mode) and s.st_uid==os.getuid() and not s.st_mode&0o077
-              raw=p.read_bytes();out['files'][name]={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'tail':raw[-24000:].decode(errors='replace')}
-          folder=Path.home()/'.local/state/opencode-archive-diagnostics'/sys.argv[1];folder.mkdir(mode=0o700)
-          p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600)
-          print('Readiness error evidence preserved privately; no working state changed')
+          os.umask(0o077);home=Path('/home/codespace');paths=[home/'.local/state/opencode-startup/startup.lock',home/'.local/state/opencode-rollout/controller.lock',home/'.local/state/opencode-guardian.lock',home/'.local/share/opencode-managed/.opencode.maintenance.lock']
+          out={'mode':'read-only-startup-lock-ownership','time_ns':time.time_ns(),'paths':{},'holders':[],'live_database_modified':False};identities={}
+          for path in paths:
+              if not path.exists():out['paths'][str(path)]={'present':False};continue
+              x=path.lstat();identities[x.st_dev,x.st_ino]=str(path)
+              out['paths'][str(path)]={'uid':x.st_uid,'mode':oct(stat.S_IMODE(x.st_mode)),'nlink':x.st_nlink,'symlink':path.is_symlink(),'device':x.st_dev,'inode':x.st_ino}
+          for process in Path('/proc').glob('[0-9]*'):
+              try:
+                  matches=[]
+                  for fd in (process/'fd').iterdir():
+                      try:
+                          x=fd.stat();key=(x.st_dev,x.st_ino)
+                          if key in identities:matches.append({'fd':fd.name,'lock':identities[key],'fdinfo':(process/'fdinfo'/fd.name).read_text()})
+                      except OSError:continue
+                  if matches:
+                      raw=(process/'cmdline').read_bytes().split(b'\0');scripts=[os.fsdecode(arg) for arg in raw if arg and len(arg)<512 and arg.startswith(b'/') and arg.endswith((b'.sh',b'.py'))]
+                      out['holders'].append({'pid':int(process.name),'comm':(process/'comm').read_text().strip(),'executable':str((process/'exe').resolve()),'uid':process.stat().st_uid,'cwd':str((process/'cwd').resolve()),'stat':(process/'stat').read_text(),'script_paths':scripts,'fd_matches':matches})
+              except OSError:continue
+          out['kernel_locks']=Path('/proc/locks').read_text()
+          out['launch_sources']={}
+          for path in (Path('/workspaces/.opencode-recovery/start-opencode.sh'),home/'.local/bin/opencode-guardian.sh'):
+              if path.is_file():
+                  raw=path.read_bytes();out['launch_sources'][str(path)]={'sha256':hashlib.sha256(raw).hexdigest(),'lock_lines':[{'line':n,'text':line} for n,line in enumerate(raw.decode(errors='replace').splitlines(),1) if any(token in line for token in ('flock','startup.lock','>&-','close_fds','FD_CLOEXEC','opencode-guardian.sh'))]}
+          folder=home/'.local/state/opencode-archive-diagnostics'/sys.argv[1];folder.mkdir(mode=0o700)
+          owner=home.stat();os.chown(folder,owner.st_uid,owner.st_gid)
+          p=folder/'report.json';p.write_text(json.dumps(out));p.chmod(0o600);os.chown(p,owner.st_uid,owner.st_gid)
+          print('Lock owner metadata saved privately; no lock released or process stopped')
           PYCODE
           gh codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
