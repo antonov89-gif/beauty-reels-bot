@@ -6,32 +6,34 @@ HEADROOM=3*1024**3
 BASE=Path('/var/tmp')
 
 def cgroup_limits(root=Path('/sys/fs/cgroup'),membership=Path('/proc/self/cgroup'),mounts=Path('/proc/self/mountinfo')):
- maximum=root/'memory.max';current=root/'memory.current'
- if maximum.exists():return maximum.read_text().strip(),int(current.read_text())
- # The root cgroup v2 has no memory.max by kernel design. Prove both the
- # process membership and the mounted hierarchy root before using this case.
- rows=[row.split() for row in mounts.read_text().splitlines()]
- unified_root=any(row[3]=='/' and row[4]==str(root) and row[row.index('-')+1]=='cgroup2' for row in rows)
- if (membership.read_text().strip()=='0::/' and unified_root
-     and 'memory' in (root/'cgroup.controllers').read_text().split()):
-  return 'max',int(current.read_text())
- # Standard hosted Linux runners may still use the legacy memory controller.
- # Resolve its actual membership against its mounted root, then account for
- # every visible ancestor limit. Missing/unreadable evidence still blocks.
  groups=[row.split(':',2) for row in membership.read_text().splitlines()]
- memory=[row[2] for row in groups if len(row)==3 and 'memory' in row[1].split(',')]
- controllers=[row for row in rows if row[row.index('-')+1]=='cgroup' and 'memory' in row[row.index('-')+3].split(',')]
- if len(memory)==len(controllers)==1:
-  mount=controllers[0];origin=Path(mount[3]);member=Path(memory[0]);base=Path(mount[4])
-  if not member.is_absolute() or '..' in member.parts or not member.is_relative_to(origin):raise ValueError('Ambiguous legacy memory membership')
-  node=base/member.relative_to(origin);limits=[]
-  while True:
-   limit=int((node/'memory.limit_in_bytes').read_text());used=int((node/'memory.usage_in_bytes').read_text());limits.append((limit-used,limit,used))
-   if node==base:break
-   node=node.parent
-  _,limit,used=min(limits)
-  return str(limit),used
- raise ValueError('Cannot prove the effective memory limit; installation blocked')
+ rows=[row.split() for row in mounts.read_text().splitlines()]
+ unified=[row[2] for row in groups if len(row)==3 and row[:2]==['0','']]
+ controllers=[row for row in rows if row[row.index('-')+1]=='cgroup2' and row[4]==str(root)]
+ version=2
+ if len(unified)==len(controllers)==1:member=Path(unified[0]);mount=controllers[0]
+ else:
+  legacy=[row[2] for row in groups if len(row)==3 and 'memory' in row[1].split(',')]
+  controllers=[row for row in rows if row[row.index('-')+1]=='cgroup' and 'memory' in row[row.index('-')+3].split(',')]
+  if len(legacy)!=1 or len(controllers)!=1:raise ValueError('Cannot prove the effective memory controller')
+  version=1;member=Path(legacy[0]);mount=controllers[0]
+ origin=Path(mount[3]);base=Path(mount[4])
+ if not member.is_absolute() or '..' in member.parts or not member.is_relative_to(origin):raise ValueError('Ambiguous memory controller membership')
+ node=base/member.relative_to(origin);leaf=node;limits=[]
+ while True:
+  maximum=node/('memory.max' if version==2 else 'memory.limit_in_bytes')
+  current=node/('memory.current' if version==2 else 'memory.usage_in_bytes')
+  if maximum.exists():
+   value=maximum.read_text().strip();used=int(current.read_text())
+   if value!='max':limits.append((int(value)-used,int(value),used))
+  elif not (version==2 and node==base and origin==Path('/') and 'memory' in (base/'cgroup.controllers').read_text().split()):
+   raise ValueError('Missing effective memory limit evidence')
+  if node==base:break
+  node=node.parent
+ if limits:
+  _,limit,used=min(limits);return str(limit),used
+ # Root v2 has no memory.max by kernel design; every child above was checked.
+ return 'max',int((leaf/'memory.current').read_text())
 
 def memory_gate(meminfo=None,maximum=None,current=None):
  if meminfo is None:meminfo=Path('/proc/meminfo').read_text()

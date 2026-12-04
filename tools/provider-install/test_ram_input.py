@@ -30,7 +30,9 @@ class MemorySafety(unittest.TestCase):
  def test_finite_limit_never_replaced_with_unlimited(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);(root/'memory.max').write_text('4096');(root/'memory.current').write_text('2048')
-   self.assertEqual(r.cgroup_limits(root),('4096',2048))
+   membership=root/'membership';membership.write_text('0::/')
+   mounts=root/'mounts';mounts.write_text('1 0 0:1 / '+str(root)+' rw - cgroup2 cgroup rw\n')
+   self.assertEqual(r.cgroup_limits(root,membership,mounts),('4096',2048))
  def test_legacy_ancestor_headroom_is_not_ignored(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);base=root/'memory';leaf=base/'runner';leaf.mkdir(parents=True)
@@ -39,4 +41,13 @@ class MemorySafety(unittest.TestCase):
    membership=root/'membership';membership.write_text('2:cpu:/\n3:memory:/runner\n')
    mounts=root/'mounts';mounts.write_text('1 0 0:1 / '+str(base)+' rw - cgroup cgroup rw,memory\n')
    self.assertEqual(r.cgroup_limits(root/'unified',membership,mounts),('4096',4000))
+ def test_actual_v2_service_membership_and_parent_limit(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);base=root/'cgroup';leaf=base/'system.slice/hosted-compute-agent.service';leaf.mkdir(parents=True)
+   (base/'cgroup.controllers').write_text('cpu memory');(base/'memory.current').write_text('10000')
+   for p,limit,used in ((leaf.parent,4096,4000),(leaf,2048,256)):
+    (p/'memory.max').write_text(str(limit));(p/'memory.current').write_text(str(used))
+   membership=root/'membership';membership.write_text('0::/system.slice/hosted-compute-agent.service')
+   mounts=root/'mounts';mounts.write_text('1 0 0:1 / '+str(base)+' rw - cgroup2 cgroup rw\n')
+   self.assertEqual(r.cgroup_limits(base,membership,mounts),('4096',4000))
 if __name__=='__main__':unittest.main()
