@@ -1,5 +1,5 @@
 """Narrow extension of the reviewed bootstrap transaction, not a new controller."""
-import contextlib,copy,fcntl,gzip,hashlib,importlib.util,json,os,shutil,stat,subprocess,sys,time
+import contextlib,copy,fcntl,gzip,hashlib,importlib.util,json,os,shutil,stat,subprocess,sys,tempfile,time
 from pathlib import Path
 import storage
 OLD='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478'
@@ -36,13 +36,17 @@ def activate(m,folder):
  def preflight(lease,module,current,contexts,tx):
   original(lease,module,current,contexts,tx)
   scratch=Path(lease.manifest['preflight_folder']);cfg=json.loads((scratch/'input.json').read_text())
+  probe=Path(tempfile.mkdtemp(prefix='candidate-cold-',dir='/var/tmp'))
+  for path in scratch.glob('*.py'):shutil.copyfile(path,probe/path.name)
+  shutil.copyfile(scratch/'seed-reference.json',probe/'seed-reference.json')
   candidate=Path(sys.argv[2]).with_name('opencode');assert digest(candidate)==NEW
   cfg.update(candidate=str(candidate),candidate_sha256=NEW,catalog_sha256=lease.sha)
-  m.catalog_consistency.d.private_save(scratch/'input.json',cfg)
+  m.catalog_consistency.d.private_save(probe/'input.json',cfg)
+  lease.manifest['candidate_preflight_folder']=str(probe);lease.save()
   with (Path(tx)/'candidate-cold-preflight.log').open('ab') as log:
-   cp=subprocess.run(['sudo','-n','unshare','--mount','--net','--pid','--fork','--kill-child=KILL','--mount-proc',sys.executable,'-B',str(scratch/'candidate_cold.py'),str(scratch)],stdout=log,stderr=log,timeout=150)
+   cp=subprocess.run(['sudo','-n','unshare','--mount','--net','--pid','--fork','--kill-child=KILL','--mount-proc',sys.executable,'-B',str(probe/'candidate_cold.py'),str(probe)],stdout=log,stderr=log,timeout=150)
   if cp.returncode:raise m.r.Gate('Private candidate/literal preflight failed; working server remains running')
-  cold=storage.read(scratch/'candidate-cold-result.json');control=json.loads((scratch/'cold-result.json').read_text())['projects']
+  cold=storage.read(probe/'candidate-cold-result.json');control=json.loads((scratch/'cold-result.json').read_text())['projects']
   warm,_=module.project_state(current,contexts);expected=copy.deepcopy(warm)
   raw=json.loads(lease.snapshot.read_text());collisions={}
   for provider in raw.values():

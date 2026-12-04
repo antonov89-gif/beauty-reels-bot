@@ -136,6 +136,13 @@ for index,scenario in enumerate(('positive','after-switch-rollback','unexpected-
    for name in ('candidate-cold-preflight.log','catalog-preflight.log','fence.log'):
     source=folder/name
     if source.is_file():print('SYNTHETIC PRIMARY LOG',name,source.read_text(errors='replace')[-5000:],flush=True)
+   manifest=folder/'catalog-manifest.json'
+   if manifest.is_file():
+    value=json.loads(manifest.read_text())
+    for key in ('preflight_folder','candidate_preflight_folder'):
+     if value.get(key):
+      for source in Path(value[key]).glob('*.log'):
+       shutil.copyfile(source,evidence/(key+'-'+source.name));print('SYNTHETIC CHILD LOG',source.name,source.read_text(errors='replace')[-3000:],flush=True)
   sys.argv=saved_argv;m.project_state=original_state;cleanup(m,log)
 (output/'native-summary.json').write_text(json.dumps({'status':'passed','production_codespace_access':False,'model_inference_calls':0,'scenarios':results},indent=2))
 subprocess.run(['umount',str(incoming)],check=True)
