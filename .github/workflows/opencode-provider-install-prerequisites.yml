@@ -11,38 +11,29 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-one-resume]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[approved-resume-readback]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Perform at most the one owner-approved resume; never stop or change billing
+      - name: Read back existing host readiness only; the single resume request is already consumed
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
-          ALLOW_ONE_RESUME: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[approved-one-resume]') && github.run_attempt == 1 }}
         run: |
           set -euo pipefail
           record="$(gh api "/user/codespaces/$CODESPACE_NAME")"
           test "$(jq -r .billable_owner.login <<< "$record")" = antonov89-gif
           state="$(jq -r .state <<< "$record")"
           echo "Existing Codespace state: $state" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$state" = Shutdown ]; then
-            test "$ALLOW_ONE_RESUME" = true
-            echo 'Using the owner-confirmed $0/Usage blocked limit and existing free quota; no financial or machine changes.' >> "$GITHUB_STEP_SUMMARY"
-            # Exactly one POST. A lost response is resolved by GET, never a blind retry.
-            if ! gh api -X POST "/user/codespaces/$CODESPACE_NAME/start" --silent; then
-              state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
-              case "$state" in Available|Starting|Queued) ;; *) echo '::error::Resume refused or unconfirmed; no paid fallback.'; exit 1;; esac
-            fi
-            echo 'One authorized resume requested; no stop call or keepalive.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # Read-only continuation after the acknowledged start in 47323955378.
+          # No POST, restart, stop, machine change, billing mutation or keepalive.
           for check in $(seq 1 90); do
             state="$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
             [ "$state" != Available ] || break
-            case "$state" in Starting|Queued|Created) sleep 4;; *) echo "::error::Unexpected host state $state; no second resume."; exit 1;; esac
+            case "$state" in Starting|Queued|Created|Shutdown) sleep 4;; *) echo "::error::Unexpected host state $state; no second resume."; exit 1;; esac
           done
           test "$state" = Available
           bash scripts/codespace-control.sh ssh-ready
