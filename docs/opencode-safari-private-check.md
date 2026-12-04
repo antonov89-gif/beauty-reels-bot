@@ -1,53 +1,52 @@
-# Safe owner check on iPhone Safari — current installation only
+# Безопасная проверка с iPhone в Safari
 
-The new provider-alias candidate is **not installed**. This check exercises the
-existing signed package 46990012307. A future candidate needs a separate owner
-installation approval before it can be tested on the phone.
+Новый кандидат **не установлен**. Эта проверка относится к действующему пакету
+46990012307. Проверить новый кандидат на телефоне можно будет только после
+отдельно согласованной установки.
 
-No port, password, privacy/security setting or financial limit should change.
-Do not use the expired 4097 public-gateway window. Use the existing private URL:
+Адрес существующего приватного OpenCode:
 
 https://special-halibut-777qqxv64w662xqgv-4096.app.github.dev/
 
-1. Check the existing Codespace's state in GitHub. If it is naturally stopped,
-   record **pending normal host startup**; this build-only procedure does not
-   start, stop or keep the Codespace alive.
-2. In Safari open the exact HTTPS address above. Complete GitHub authentication
-   and the existing OpenCode Basic authentication if requested. Never send a
-   password, login code, cookie or authorization header to this chat or Actions.
-   Do not reset credentials or make 4096/4097 public if access fails.
-3. Verify that the OpenCode interface and session list load. Open an existing
-   session read-only; preferably the retained diagnostic session titled
-   `OpenCode native stability verification 47228210240`. Do not send a model
-   prompt, rerun an old tool or change its history. The UI may show a paginated
-   subset; that is not a session-deletion test.
-4. Switch from Wi-Fi to mobile data, then return to the same page. Verify the
-   list/history remains readable after reconnection. This is a browser/transport
-   observation, not proof of model generation or a newly installed candidate.
-5. Background Safari for about a minute and return. If a normal idle shutdown
-   occurs, report the host state separately; do not alter Codespaces timeouts or
-   add keepalive. Do not refresh/replay a request with unknown acceptance state.
-6. Report only: **UI opened / session opened / reconnection worked**, or the
-   visible HTTP/error classification and time. No screenshot is required.
+1. Убедитесь в GitHub, что существующий Codespace уже работает. Если он штатно
+   остановлен, отметьте «проверка ожидает запуска». Процедура сборки не запускает,
+   не останавливает и не удерживает Codespace активным.
+2. Откройте адрес в Safari. Используйте существующую авторизацию GitHub, затем
+   прежнюю авторизацию OpenCode, если появится запрос. Пароль, коды входа,
+   cookies и заголовки авторизации никуда присылать не нужно.
+3. Проверьте загрузку интерфейса и списка сессий. Откройте историю существующей
+   диагностической сессии `OpenCode native stability verification 47228210240`.
+   Не отправляйте запрос модели и не повторяйте прежний tool call. Список может
+   быть разбит на страницы — показ части сессий не означает удаления остальных.
+4. Переключитесь с Wi-Fi на мобильную сеть и вернитесь на ту же страницу.
+   Проверьте, что история остаётся доступной после переподключения.
+5. Сверните Safari примерно на минуту, затем вернитесь. При штатной остановке
+   Codespace отмечайте состояние хоста отдельно. Не меняйте idle timeout и не
+   добавляйте keepalive. Не повторяйте запрос, если неизвестно, был ли он принят.
+6. Сообщите только: «интерфейс открылся / история открылась / переподключение
+   работает» либо видимую ошибку, HTTP-код и время. Скриншот не требуется.
 
-Optional terminal check, only on the retained diagnostic context and with no
-active work: open a new owned terminal, execute a single `printf` with a unique
-marker, reconnect, confirm the same output and terminal rather than replaying the
-command, then close only that test terminal. Never close another terminal or
-press a button that repeats a model request. This is optional; it is not required
-for the initial read-only Safari access check.
+Не открывайте порты публично, не сбрасывайте пароль и не отключайте защиту
+Safari. Старое окно доступа через 4097 истекло; продлевать его для этого теста
+не нужно.
 
-## Failure classification
+Дополнительный тест терминала необязателен. Его можно выполнить только в своём
+новом терминале диагностического контекста, при отсутствии активной работы:
+один `printf` с уникальной меткой, переподключение, проверка того же вывода и
+того же терминала. Закрывайте только собственный тестовый терминал. Не нажимайте
+повторное выполнение модельного запроса или чужой команды.
 
-* GitHub sign-in/access page: verify the existing owner's GitHub session. Do not
-  bypass the private tunnel or request wider repository permissions.
-* 401 with OpenCode login prompt: the existing application authentication still
-  applies. No password reset is part of this test.
-* 404/503 or a disconnected tunnel: compare host state and time with existing
-  read-only server evidence before attributing the problem to OpenCode.
-* UI loads but reconnect fails: record whether history still opens. Do not rerun
-  an accepted tool call or clear sessions/site data as a first response.
+## Как различать ошибки
 
-Server-side health, simulated WebSocket clients, a desktop WebKit test and this
-checklist are not an actual owner iPhone Safari result. Leave the device result
-**unverified** until the owner reports it.
+- Страница входа GitHub: проверить текущую сессию владельца, не обходить приватный
+  tunnel и не расширять права репозитория.
+- 401 и запрос OpenCode: действует прежняя авторизация. Сброс пароля не входит
+  в проверку.
+- 404/503 либо потерянный tunnel: сначала сопоставить время со статусом Codespace
+  и серверными журналами; не приписывать это автоматически OpenCode.
+- Интерфейс загрузился, но связь не восстановилась: записать, открывается ли
+  история. Не удалять сессии или данные сайта и не повторять принятый tool call.
+
+Серверный health check, автоматизированный WebSocket-клиент, эмуляция WebKit и
+этот чек-лист не являются результатом реальной проверки на iPhone. До ответа
+владельца результат Safari остаётся **непроверенным**.

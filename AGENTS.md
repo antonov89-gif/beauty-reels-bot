@@ -24,3 +24,7 @@
 - No Codespace access, installation, extra stop/start, financial change or content-factory integration is included. Run full regressions on isolated synthetic state; do not transfer a private database or credentials to runners.
 - Sign and publish only after all mandatory regression gates pass. Preserve control artifact 46990012307 and its original attestation unchanged. The Safari checklist applies to the current installation; it is not evidence that a candidate was installed or tested on the owner's phone.
 
+- Separate candidate built and signed successfully by run 47318627591, build commit 7a9402a82b407614ac5b14dcce0c3d00204bb21f; ELF SHA-256 f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf; artifact 15831394560, attestation 76323404. It is NOT installed or authorized for installation. Do not put this hash into the live managed policy without separate owner approval.
+- Full opencode/core source trees passed (3659/1097), 44 controller units and 11 prior Python regressions passed; 28 upstream skips plus one TODO remain. Real compiled synthetic preservation, PTY/SSE/WebSocket/MCP/catalog/auth tests passed. Owner Safari and live candidate provider preservation remain unverified.
+- Build-only test environment fixes (real built UI assets, pinned ripgrep and approved controller fixtures) do not change production semantics. Do not reapply schema-2, Skill or managed hard-link repairs or replay the consumed Codespace stop/start. See docs/opencode-provider-candidate-results.md for signed evidence and exact limits.
+
