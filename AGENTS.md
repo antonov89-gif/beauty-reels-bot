@@ -29,3 +29,9 @@
 - Build-only test environment fixes (real built UI assets, pinned ripgrep and approved controller fixtures) do not change production semantics. Do not reapply schema-2, Skill or managed hard-link repairs or replay the consumed Codespace stop/start. See docs/opencode-provider-candidate-results.md for signed evidence and exact limits.
 - Independent download/signature/source-manifest verification passed in run 47320315609, verification commit 0f36c0b034a1805336c115376c2977ec19f835fe, evidence artifact 15832901608. No further build or full regression rerun is needed unless a new technical defect/change justifies it. Candidate installation, a further Codespace stop/start and factory integrations remain outside the current authorization.
 
+
+## One controlled provider candidate installation authorized by the owner
+
+- The latest owner instruction explicitly authorizes one protected installation of run 47318627591 / artifact 15831394560, ELF SHA-256 f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf, independently verified by 47320315609. This supersedes the prior build-only restriction only for this installation.
+- Require existing locks/admission fence, all-project idleness, adequate free space, fresh complete verified backup, full model/catalog/price/config comparisons and automatic rollback preserving the old signed 46990012307 package. Preserve all 136 sessions and any later work.
+- No additional Codespace stop/start, no rebuild absent a proven defect, no Arena integration, paid API, new public port, auth reset, security weakening or data deletion. Do not auto-start a stopped host. The seven historical tool records remain read-only.
