@@ -1,0 +1,83 @@
+{
+  "ci_run": "47397774538",
+  "source_commit": "f8687f2c2d4648ab7423ff0b8ba04b001c29e577",
+  "artifact_id": 15875863126,
+  "artifact_sha256": "c2d64452b124b9de53229c6ebe0fef470393f27379df0037d43d6d46106ebabd",
+  "targeted_tests": {
+    "preserved_controller_gates": 3,
+    "lossless_private_evidence": 9,
+    "bounded_ram_input": 10
+  },
+  "native": {
+    "status": "passed",
+    "production_codespace_access": false,
+    "model_inference_calls": 0,
+    "scenarios": [
+      {
+        "scenario": "positive",
+        "status": "passed",
+        "long_native_shell_seconds": 90.037,
+        "original_sessions_preserved": 136,
+        "guardian_selected_signed_candidate": true
+      },
+      {
+        "scenario": "after-switch-rollback",
+        "status": "passed",
+        "old_signed_binary_restored": true,
+        "database_equal": true,
+        "error_class": "Gate"
+      },
+      {
+        "scenario": "unexpected-state-rollback",
+        "status": "passed",
+        "old_signed_binary_restored": true,
+        "database_equal": true,
+        "error_class": "Gate"
+      },
+      {
+        "scenario": "keeper-eof-rollback",
+        "status": "passed",
+        "old_signed_binary_restored": true,
+        "database_equal": true,
+        "error_class": "RuntimeError"
+      }
+    ]
+  },
+  "long_shell_seconds": 90.037,
+  "command_probes": 30,
+  "command_all_200": true,
+  "command_max_seconds": 0.0025,
+  "sse_reconnections": 3,
+  "websocket": {
+    "first": {
+      "status": 101,
+      "marker": true
+    },
+    "reconnect": {
+      "status": 101,
+      "marker": true
+    },
+    "reused_ticket": {
+      "status": 403,
+      "marker": false
+    },
+    "same_pid": true
+  },
+  "original_sessions": 136,
+  "current_sessions": 137,
+  "postflight_status": "core-passed-router-degraded",
+  "protected_files_equal": true,
+  "all_original_history_equal": true,
+  "router_fixture_absence_explicit": {
+    "20128": {
+      "error": "ConnectionRefusedError"
+    },
+    "3001": {
+      "error": "ConnectionRefusedError"
+    }
+  },
+  "model_inference_calls": 0,
+  "production_codespace_access": false,
+  "candidate_sha256": "f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf",
+  "control_sha256": "938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478"
+}
