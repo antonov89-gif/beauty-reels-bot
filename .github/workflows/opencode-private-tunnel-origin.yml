@@ -1,0 +1,76 @@
+name: opencode-private-tunnel-origin
+'on':
+  workflow_dispatch: {}
+  push:
+    branches:
+    - chatgpt/opencode-archive-diagnostic
+    paths:
+    - .github/workflows/opencode-private-tunnel-origin.yml
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - name: Require the existing Codespace to be running
+      env:
+        GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+      run: "set -euo pipefail\nstate=\"$(gh api \"/user/codespaces/$CODESPACE_NAME\"\
+        \ --jq .state)\"\nif [ \"$state\" != Available ]; then\n  echo \"::error::Codespace\
+        \ is $state; passive verification will not start it.\"\n  exit 1\nfi\n"
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '24'
+    - name: Isolated security and diagnostic redaction tests
+      run: 'python3 scripts/test-tunnel-origin-probe.py -v
+
+        python3 tests/opencode_gateway_origin.py -v
+
+        '
+    - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+      with:
+        go-version: 1.22.12
+        cache: false
+    - name: Build and test the existing GitHub CLI with automatic host start blocked
+      run: 'set -euo pipefail
+
+        curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58
+        -o "$RUNNER_TEMP/gh-src.tar.gz"
+
+        echo ''2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  ''"$RUNNER_TEMP/gh-src.tar.gz"
+        | sha256sum -c -
+
+        mkdir "$RUNNER_TEMP/gh-src"
+
+        tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+
+        cd "$RUNNER_TEMP/gh-src"
+
+        patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+
+        cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+
+        go test -buildvcs=false ./internal/codespaces -run ''^TestPassiveNoStart$''
+        -count=1
+
+        go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+
+        mkdir "$RUNNER_TEMP/no-start-bin"
+
+        cp "$RUNNER_TEMP/gh-passive" "$RUNNER_TEMP/no-start-bin/gh"
+
+        echo "$RUNNER_TEMP/no-start-bin" >> "$GITHUB_PATH"
+
+        '
+    - name: Read-only private tunnel Origin/auth/cookie matrix
+      env:
+        GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+      run: python3 scripts/diagnose-tunnel-origin.py
