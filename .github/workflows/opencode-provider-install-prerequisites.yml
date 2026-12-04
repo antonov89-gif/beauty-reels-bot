@@ -21,6 +21,7 @@ jobs:
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
         run: |
           set -euo pipefail
+          # Fresh current-source observation before any request for another resume.
           record="$(gh api "/user/codespaces/$CODESPACE_NAME")"
           test "$(jq -r .billable_owner.login <<< "$record")" = antonov89-gif
           jq '{name,state,last_used_at,machine:.machine.name,billable_owner:.billable_owner.login}' <<< "$record" | tee -a "$GITHUB_STEP_SUMMARY"
