@@ -1,0 +1,260 @@
+name: opencode-mobile-resume-approved
+'on':
+  workflow_dispatch: {}
+  push:
+    branches:
+    - chatgpt/opencode-archive-diagnostic
+    paths:
+    - .github/workflows/opencode-mobile-resume-approved.yml
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+      CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+      ACTION: open-public
+      PUBLIC_MINUTES: '120'
+      APPROVAL: I-APPROVE-PUBLIC-4097
+      GATEWAY_ORIGIN: https://special-halibut-777qqxv64w662xqgv-4097.app.github.dev
+      GATEWAY_HASH: de814acaeddfee10b1853eb379b4a7fd1afa6e6f
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - name: Require the existing Codespace to be running
+      env:
+        GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+      run: "set -euo pipefail\nstate=\"$(gh api \"/user/codespaces/$CODESPACE_NAME\"\
+        \ --jq .state)\"\nif [ \"$state\" != Available ]; then\n  echo \"::error::Codespace\
+        \ is $state; passive verification will not start it.\"\n  exit 1\nfi\n"
+    - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+      with:
+        go-version: 1.22.12
+        cache: false
+    - name: Build and test the existing GitHub CLI with automatic host start blocked
+      run: 'set -euo pipefail
+
+        curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58
+        -o "$RUNNER_TEMP/gh-src.tar.gz"
+
+        echo ''2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  ''"$RUNNER_TEMP/gh-src.tar.gz"
+        | sha256sum -c -
+
+        mkdir "$RUNNER_TEMP/gh-src"
+
+        tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+
+        cd "$RUNNER_TEMP/gh-src"
+
+        patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+
+        cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+
+        go test -buildvcs=false ./internal/codespaces -run ''^TestPassiveNoStart$''
+        -count=1
+
+        go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+
+        mkdir "$RUNNER_TEMP/no-start-bin"
+
+        cp "$RUNNER_TEMP/gh-passive" "$RUNNER_TEMP/no-start-bin/gh"
+
+        echo "$RUNNER_TEMP/no-start-bin" >> "$GITHUB_PATH"
+
+        '
+    - name: Verify Codespace and that 4096 stays private
+      run: "set -euo pipefail\ntest -n \"$GH_TOKEN\" || { echo \"::error::CODESPACES_PAT\
+        \ missing\"; exit 1; }\n# An explicitly approved public launch must also wake\
+        \ a stopped Codespace.\n# Validate approval and duration before waking it;\
+        \ status remains read-only.\nif [ \"$ACTION\" = open-public ]; then\n  test\
+        \ \"$APPROVAL\" = I-APPROVE-PUBLIC-4097 || { echo \"::error::Explicit owner\
+        \ approval required\"; exit 1; }\n  [[ \"$PUBLIC_MINUTES\" =~ ^[1-9][0-9]{0,3}$\
+        \ ]] && [ \"$PUBLIC_MINUTES\" -ge 5 ] && [ \"$PUBLIC_MINUTES\" -le 1440 ]\
+        \ || { echo \"::error::Public access limited to 5-1440 minutes\"; exit 1;\
+        \ }\nfi\n\nstate=\"$(gh api \"/user/codespaces/$CODESPACE_NAME\" --jq .state)\"\
+        \ || { echo \"::error::Cannot read Codespace state\"; exit 1; }\necho \"Codespace\
+        \ state: $state\" >> \"$GITHUB_STEP_SUMMARY\"\nif [ \"$state\" != Available\
+        \ ]; then echo \"::error::Codespace state is $state, expected Available\"\
+        ; exit 1; fi\nports=\"$(gh codespace ports -c \"$CODESPACE_NAME\" --json sourcePort,visibility)\"\
+        \necho \"$ports\" | jq -e 'type==\"array\" and all(.[]; (.sourcePort|type)==\"\
+        number\" and (.visibility|type)==\"string\")' >/dev/null\necho \"$ports\"\
+        \ | jq -r '[.[]|select(.sourcePort==4096 or .sourcePort==4097)]' >> \"$GITHUB_STEP_SUMMARY\"\
+        \nvis4096=\"$(echo \"$ports\" | jq -r '.[] | select(.sourcePort==4096) | .visibility')\"\
+        \nif { [ \"$ACTION\" = start ] || [ \"$ACTION\" = open-public ]; } &&\n  \
+        \ { [ -z \"$vis4096\" ] || [ \"$vis4096\" = private ]; }; then\n  echo \"\
+        Checking local OpenCode independently of its tunnel registration.\"\n  gh\
+        \ codespace ssh -c \"$CODESPACE_NAME\" -- bash -s <<'REMOTE'\nset -euo pipefail\n\
+        envfile=\"$HOME/.config/opencode-server.env\"\nguardian=\"$HOME/.local/bin/opencode-guardian.sh\"\
+        \ntest -f \"$envfile\" || { echo \"BLOCKED: saved OpenCode configuration missing\"\
+        ; exit 1; }\ncode=\"$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:4096/global/health\
+        \ || true)\"\nif [ \"$code\" = 000 ]; then\n  test -x \"$guardian\" || { echo\
+        \ \"BLOCKED: existing guardian missing; no install attempted\"; exit 1; }\n\
+        \  # Do not invoke the guardian if any OpenCode server or port listener already\
+        \ exists.\n  python3 - <<'PY'\nimport os, pathlib, socket\nwith socket.socket()\
+        \ as s:\n    s.settimeout(2)\n    if s.connect_ex((\"127.0.0.1\",4096))==0:\n\
+        \        raise SystemExit(\"BLOCKED: port became occupied\")\nfor p in pathlib.Path(\"\
+        /proc\").iterdir():\n    if not p.name.isdigit(): continue\n    try:\n   \
+        \     if p.stat().st_uid!=os.getuid(): continue\n        a=(p/\"cmdline\"\
+        ).read_bytes().split(b\"\\0\")\n        if len(a)>1 and pathlib.Path(os.fsdecode(a[0])).name==\"\
+        opencode\" and a[1]==b\"serve\":\n            raise SystemExit(\"BLOCKED:\
+        \ existing OpenCode server detected; no restart attempted\")\n    except (OSError,ValueError):\
+        \ pass\nPY\n  echo \"Starting installed OpenCode using existing guardian and\
+        \ saved configuration.\"\n  \"$guardian\" >/dev/null 2>&1 || { echo \"BLOCKED:\
+        \ existing guardian failed\"; exit 1; }\nelif [ \"$code\" != 401 ]; then\n\
+        \  echo \"BLOCKED: local OpenCode unexpected HTTP $code; no restart attempted\"\
+        ; exit 1\nfi\nset -a; . \"$envfile\"; set +a\npython3 - <<'PY'\nimport os,base64,http.client,json\n\
+        pw=os.environ.get(\"OPENCODE_SERVER_PASSWORD\")\nif not pw: raise SystemExit(\"\
+        BLOCKED: saved password unavailable\")\ndef probe(auth=None):\n    c=http.client.HTTPConnection(\"\
+        127.0.0.1\",4096,timeout=8)\n    try:\n        c.request(\"GET\",\"/global/health\"\
+        ,headers={\"Authorization\":auth} if auth else {})\n        r=c.getresponse()\n\
+        \        return r.status,r.read(4096)\n    finally: c.close()\nif probe()[0]!=401:\
+        \ raise SystemExit(\"BLOCKED: local unauthenticated request not denied\")\n\
+        auth=\"Basic \"+base64.b64encode((\"opencode:\"+pw).encode()).decode()\nstatus,body=probe(auth)\n\
+        if status!=200 or json.loads(body).get(\"healthy\") is not True:\n    raise\
+        \ SystemExit(\"BLOCKED: local authenticated health not confirmed\")\nprint(\"\
+        Local OpenCode auth verified: 401/200; no reinstall\")\nPY\nREMOTE\n  if [\
+        \ -z \"$vis4096\" ]; then\n    bash scripts/codespace-control.sh port-wait\
+        \ 4096\n    bash scripts/codespace-control.sh port-set 4096 private --require\n\
+        \    test \"$(bash scripts/codespace-control.sh port-status 4096)\" = \"PRESENT\
+        \ private\"\n    vis4096=private\n    echo \"OpenCode port 4096 registered\
+        \ and confirmed private.\" >> \"$GITHUB_STEP_SUMMARY\"\n  fi\nfi\nif [ \"\
+        $vis4096\" != \"private\" ]; then\n  echo \"::error::Port 4096 (OpenCode)\
+        \ must be private, found '$vis4096'\"; exit 1\nfi\n"
+    - name: Check the front-door secret
+      if: env.ACTION == 'open-public' || env.ACTION == 'start'
+      env:
+        GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+      run: "set -euo pipefail\nif [ \"$ACTION\" = open-public ]; then\n  test \"$APPROVAL\"\
+        \ = I-APPROVE-PUBLIC-4097 || { echo \"::error::Explicit owner approval required\"\
+        ; exit 1; }\n  [[ \"$PUBLIC_MINUTES\" =~ ^[1-9][0-9]{0,3}$ ]] && [ \"$PUBLIC_MINUTES\"\
+        \ -ge 5 ] && [ \"$PUBLIC_MINUTES\" -le 1440 ] || { echo \"::error::Public\
+        \ access limited to 5-1440 minutes\"; exit 1; }\nfi\n# The secret arrives\
+        \ as an environment variable only: it is never pasted into\n# the shell text\
+        \ of this step and never printed.\nif [ -z \"${GATEWAY_PASSWORD:-}\" ]; then\n\
+        \  echo \"::error::Secret GATEWAY_PASSWORD is not set. Create a NEW strong\
+        \ password (>=24 chars) and add it as a repository secret, then re-run. Do\
+        \ not reuse any previously shared password.\"\n  exit 1\nfi\nif [ \"${#GATEWAY_PASSWORD}\"\
+        \ -lt 24 ]; then echo \"::error::GATEWAY_PASSWORD must be at least 24 characters\"\
+        ; exit 1; fi\n# Equality with OPENCODE_SERVER_PASSWORD is enforced inside\
+        \ the Codespace by\n# start-browser-gateway.py, which is the only place both\
+        \ secrets exist.\necho \"Front-door secret present (${#GATEWAY_PASSWORD} chars).\
+        \ The OpenCode password is never used by phones.\"\n"
+    - name: Verify existing mobile credentials without disclosing or changing them
+      env:
+        GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+      run: "set -euo pipefail\n{ printf '%s\\n' \"$GATEWAY_PASSWORD\"; cat <<'PYCODE'\n\
+        import os,shlex,stat,hmac\nfrom pathlib import Path\nhome=Path.home();candidates=[]\n\
+        for path in home.glob('.local/share/opencode-browser-gateway.*/scripts/gateway.env'):\n\
+        \ info=path.lstat()\n if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid()\
+        \ or info.st_mode&0o077 or info.st_size>16384:raise SystemExit('Unsafe saved\
+        \ gateway credentials')\n values={}\n for line in path.read_text().splitlines():\n\
+        \  if '=' not in line:continue\n  key,value=line.split('=',1)\n  parts=shlex.split(value)\n\
+        \  if len(parts)==1:values[key]=parts[0]\n if values.get('GATEWAY_PASSWORD'):candidates.append((info.st_mtime_ns,values['GATEWAY_PASSWORD']))\n\
+        if not candidates:raise SystemExit('No existing gateway front-door credentials\
+        \ found')\nsaved=max(candidates,key=lambda x:x[0])[1]\nif not hmac.compare_digest(saved,os.environ['GATEWAY_PASSWORD']):raise\
+        \ SystemExit('Saved gateway credential differs; no replacement allowed')\n\
+        print('Existing mobile credential preserved; no credential values disclosed')\n\
+        PYCODE\n} | gh codespace ssh -c \"$CODESPACE_NAME\" -- 'IFS= read -r GATEWAY_PASSWORD;\
+        \ export GATEWAY_PASSWORD; python3 -B -'\n"
+    - name: Deploy scripts and start a fresh gateway
+      if: env.ACTION == 'start' || env.ACTION == 'open-public'
+      env:
+        GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+      run: "set -euo pipefail\ntest \"$(git hash-object scripts/opencode-browser-gateway.js)\"\
+        \ = \"$GATEWAY_HASH\" \\\n  || { echo \"::error::gateway hash mismatch (expected\
+        \ $GATEWAY_HASH)\"; exit 1; }\nfor f in scripts/ensure-port.sh scripts/public-guard.sh\
+        \ scripts/close-port.sh \\\n         scripts/self-close.sh scripts/verify-persistence.sh\
+        \ scripts/kill-gateway.py \\\n         scripts/verify-public.py scripts/gateway-watchdog.sh\
+        \ scripts/start-browser-gateway.py; do\n  test -f \"$f\" || { echo \"::error::missing\
+        \ $f\"; exit 1; }\ndone\necho \"GATEWAY_DEPLOYMENT_STARTED=true\" >> \"$GITHUB_ENV\"\
+        \n# A previously running gateway (old code/env) must not survive: it would\
+        \ keep the\n# old password and block the strict launcher with PORT_OCCUPIED/GATEWAY_EXISTS.\n\
+        bash scripts/close-port.sh 4097\n# A short local test window is created only\
+        \ after confirmed private visibility.\ngh codespace ssh -c \"$CODESPACE_NAME\"\
+        \ -- 'umask 077; d=\"$HOME/.config/opencode-browser-gateway\"; mkdir -p \"\
+        $d\" && t=$(mktemp \"$d/.expiry.XXXXXX\") && printf \"EXPIRY=%s\\n\" \"$(($(date\
+        \ +%s)+600))\" > \"$t\" && mv -f \"$t\" \"$d/public_until\"'\nremote=\"$(tar\
+        \ czf - -C scripts opencode-browser-gateway.js start-browser-gateway.py ensure-port.sh\
+        \ public-guard.sh close-port.sh self-close.sh verify-persistence.sh kill-gateway.py\
+        \ verify-public.py gateway-watchdog.sh \\\n  | gh codespace ssh -c \"$CODESPACE_NAME\"\
+        \ -- 'umask 077; d=$(mktemp -d \"$HOME/.local/share/opencode-browser-gateway.XXXXXXXX\"\
+        ) && mkdir -p \"$d/scripts\" && tar xzf - -C \"$d/scripts\" && echo \"$d\"\
+        ' | tail -n1)\"\n[[ \"$remote\" =~ ^/home/codespace/\\.local/share/opencode-browser-gateway\\\
+        .[A-Za-z0-9]{8}$ ]]\necho \"GATEWAY_DIR=$remote\" >> \"$GITHUB_ENV\"\ngh codespace\
+        \ ssh -c \"$CODESPACE_NAME\" -- \"python3 '$remote/scripts/kill-gateway.py'\"\
+        \ || echo \"::warning::previous gateway not stopped (may already be gone)\"\
+        \nsleep 2\n# Front door is passed on stdin (never in argv, never in logs,\
+        \ never in this text).\nprintf '%s\\n' \"$GATEWAY_PASSWORD\" \\\n  | gh codespace\
+        \ ssh -c \"$CODESPACE_NAME\" -- \"IFS= read -r P; export GATEWAY_PASSWORD=\\\
+        \"\\$P\\\"; umask 077; CODESPACE_NAME='$CODESPACE_NAME' GATEWAY_ORIGIN='$GATEWAY_ORIGIN'\
+        \ python3 '$remote/scripts/start-browser-gateway.py'\" \\\n  >\"$RUNNER_TEMP/oc-gateway.json\"\
+        \njq -e '.status==\"LOCAL_GATEWAY_PASS\" and .mobile_health==200 and .mobile_session==200\
+        \ and .mobile_sse==200 and .browser_sse==200 and .unauthenticated_api==401\
+        \ and (.gateway_pid|type)==\"number\"' \"$RUNNER_TEMP/oc-gateway.json\" >/dev/null\n\
+        cat \"$RUNNER_TEMP/oc-gateway.json\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"\
+        GATEWAY_PID=$(jq -r .gateway_pid \"$RUNNER_TEMP/oc-gateway.json\")\" >> \"\
+        $GITHUB_ENV\"\nif [ \"$(jq -r .front_door \"$RUNNER_TEMP/oc-gateway.json\"\
+        )\" != \"gateway_password\" ]; then\n  echo \"::error::Gateway started without\
+        \ the front-door password\"; exit 1\nfi\n"
+    - name: Install the in-Codespace self-close timer (independent of any schedule)
+      if: env.ACTION == 'start' || env.ACTION == 'open-public'
+      run: "set -euo pipefail\nbash -n scripts/self-close.sh\n# CODESPACE_NAME is\
+        \ passed explicitly: the user systemd manager does not inherit\n# the Codespace\
+        \ environment, and self-close.sh writes it into the timer unit.\ngh codespace\
+        \ ssh -c \"$CODESPACE_NAME\" -- \"CODESPACE_NAME='$CODESPACE_NAME' bash '$GATEWAY_DIR/scripts/self-close.sh'\
+        \ install\" \\\n  || { echo \"::error::could not install the self-close timer\
+        \ inside the Codespace\"; exit 1; }\necho \"Self-close timer active inside\
+        \ the Codespace (every 5 min, no Actions needed).\" >> \"$GITHUB_STEP_SUMMARY\"\
+        \n"
+    - name: Verify gateway survives SSH disconnect (same PID required)
+      if: env.ACTION == 'start' || env.ACTION == 'open-public'
+      run: "set -euo pipefail\ntest -n \"${GATEWAY_PID:-}\" || { echo \"::error::GATEWAY_PID\
+        \ is unknown\"; exit 1; }\n# Runs on the runner: it opens a NEW ssh session\
+        \ and requires the SAME pid there.\nGATEWAY_PID=\"$GATEWAY_PID\" PORT=4097\
+        \ ATTEMPTS=6 POLL_DELAY=5 \\\n  bash scripts/verify-persistence.sh | tee -a\
+        \ \"$GITHUB_STEP_SUMMARY\"\n"
+    - name: Register port 4097 in the tunnel (private)
+      if: env.ACTION == 'start' || env.ACTION == 'open-public'
+      run: "set -euo pipefail\nATTEMPTS=24 POLL_DELAY=5 bash scripts/ensure-port.sh\
+        \ 4097 private\n{\n  printf '\\nGateway verified; 4097 registered and PRIVATE.\\\
+        n'\n  printf 'Phones cannot use a private port (GitHub login wall -> 0 KB).\\\
+        n'\n  printf 'To connect the phone: run open-public with the approval phrase.\\\
+        n'\n} >> \"$GITHUB_STEP_SUMMARY\"\n"
+    - name: Open public port with mandatory auth (separate approval)
+      if: env.ACTION == 'open-public'
+      run: "set -euo pipefail\nATTEMPTS=24 POLL_DELAY=5 bash scripts/ensure-port.sh\
+        \ 4097 private\nbash scripts/public-guard.sh open --minutes \"$PUBLIC_MINUTES\"\
+        \ --approval \"$APPROVAL\" \\\n  || { echo \"::error::Public opening refused\
+        \ or failed (public-guard exit code above)\"; exit 1; }\necho \"PUBLIC_URL=https://$CODESPACE_NAME-4097.app.github.dev/\"\
+        \ >> \"$GITHUB_ENV\"\n{ printf '\\n4097 PUBLIC until the approval expires\
+        \ (deadline stored in the Codespace).\\n';\n  printf 'Auth: Basic, front-door\
+        \ password only. Brute force throttled; auto-close on expiry/failure.\\n';\
+        \ } >> \"$GITHUB_STEP_SUMMARY\"\n"
+    - name: External verification exactly as the phone sees it
+      if: env.ACTION == 'open-public'
+      env:
+        GATEWAY_PASSWORD: ${{ secrets.GATEWAY_PASSWORD }}
+      run: 'set -euo pipefail
+
+        python3 scripts/verify-public.py --url "$PUBLIC_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+
+        '
+    - name: Rollback on failure or cancellation (must prove the port is private)
+      if: always() && (failure() || cancelled()) && env.GATEWAY_DEPLOYMENT_STARTED
+        == 'true' && (env.ACTION == 'open-public' || env.ACTION == 'start')
+      run: "set -uo pipefail\ngh codespace ssh -c \"$CODESPACE_NAME\" -- 'rm -f \"\
+        $HOME/.config/opencode-browser-gateway/public_until\"' || echo \"::warning::Local\
+        \ window revocation not confirmed\"\nbash scripts/close-port.sh 4097 | tee\
+        \ -a \"$GITHUB_STEP_SUMMARY\"\nrc=${PIPESTATUS[0]}\nif [ \"$rc\" != \"0\"\
+        \ ]; then\n  echo \"::error::ROLLBACK UNCONFIRMED (close-port rc=$rc): 4097\
+        \ may still be public. Manual: gh codespace ports visibility 4097:private\
+        \ -c $CODESPACE_NAME\"\n  exit 1\nfi\necho \"Rollback verified: 4097 is private/absent.\"\
+        \ >> \"$GITHUB_STEP_SUMMARY\"\n"
+    if: contains(github.event.head_commit.message, '[approved-mobile-120]')
