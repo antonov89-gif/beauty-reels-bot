@@ -1,10 +1,19 @@
 """Real signed binaries and the staged reviewed installer in isolated CI only."""
-import copy,fcntl,hashlib,importlib.util,json,os,shutil,signal,socket,sqlite3,stat,subprocess,sys,tempfile,time
+import atexit,copy,fcntl,hashlib,importlib.util,json,os,shutil,signal,socket,sqlite3,stat,subprocess,sys,tempfile,time
 from pathlib import Path
 assert os.geteuid()==0 and os.getpid()==1 and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('CODESPACES')!='true'
 # Match main() of the real owner-uid controller, including all fixture journals.
 os.umask(0o077)
 stage,control,candidate,stock,fixture,output=map(lambda x:Path(x).resolve(),sys.argv[1:7]);output.mkdir()
+# Only these synthetic reports leave the namespace. Keep 0600/0700, but hand
+# their ownership to the existing runner account so upload-artifact can read.
+report_owner=output.parent.stat()
+def handoff_synthetic_evidence():
+ for path in [*output.rglob('*'),output]:
+  info=path.lstat()
+  if not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):raise ValueError('Unexpected synthetic artifact node')
+  os.chown(path,report_owner.st_uid,report_owner.st_gid,follow_symlinks=False)
+atexit.register(handoff_synthetic_evidence)
 OLD='938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478';NEW='f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf';STOCK='aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173'
 def sha(p):
  with Path(p).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
