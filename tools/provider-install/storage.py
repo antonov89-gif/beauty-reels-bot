@@ -50,6 +50,18 @@ def read(path):
  with gzip.open(target,'rb') as source:data=source.read()
  if hashlib.sha256(data).hexdigest()!=manifest['logical_sha256']:raise ValueError('Logical evidence checksum differs')
  return json.loads(data)
+def seed_path(folder):
+ folder=Path(folder);reference=folder/'seed-reference.json';private_parent(reference)
+ info=reference.lstat()
+ if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_mode&0o077:raise ValueError('Unsafe fresh-seed reference')
+ data=json.loads(reference.read_text());cfg=json.loads((folder/'input.json').read_text());run=data['run_id']
+ if not run.isdigit():raise ValueError('Invalid fresh-backup transaction')
+ expected=Path(cfg['server']['env']['HOME'])/'.local/state/opencode-rollout'/run/'opencode.db'
+ source=Path(data['source']);s=source.lstat()
+ if source!=expected or source.resolve()!=source or not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_nlink!=1 or stat.S_IMODE(s.st_mode)!=0o400:raise ValueError('Seed is not the exact private read-only transaction backup')
+ with source.open('rb') as f:
+  if hashlib.file_digest(f,'sha256').hexdigest()!=data['sha256']:raise ValueError('Fresh seed checksum changed')
+ return source
 def activate(d,a,folder,database):
  folder=Path(folder).resolve();database=Path(database).resolve();fresh=folder/'opencode.db'
  original_save=d.private_save;original_snapshot=a.database_snapshot
@@ -72,8 +84,10 @@ def activate(d,a,folder,database):
   if expected!=original_snapshot(source,None):raise ValueError('Live database changed after fresh online backup; never overwrite backup')
   if is_seed:
    private_parent(backup)
-   os.link(fresh,backup,follow_symlinks=False)
-   if backup.stat().st_ino!=fresh.stat().st_ino or backup.stat().st_dev!=fresh.stat().st_dev:raise ValueError('Private seed is not the verified fresh image')
+   reference=backup.with_name('seed-reference.json')
+   if backup.exists() or reference.exists():raise ValueError('Private seed path already exists')
+   with fresh.open('rb') as f:checksum=hashlib.file_digest(f,'sha256').hexdigest()
+   original_save(reference,{'kind':'fresh-read-only-transaction-backup','run_id':folder.name,'source':str(fresh),'sha256':checksum})
   return expected
  d.private_save=save;a.database_snapshot=snapshot
  return original_save,original_snapshot

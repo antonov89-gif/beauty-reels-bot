@@ -17,6 +17,10 @@ scope.patch(out/'opencode-bootstrap-maintenance.py')
 shutil.copyfile(out/'opencode-bootstrap-maintenance.py',out/'opencode-bootstrap-approved.py')
 catalog.bootstrap(out/'opencode-bootstrap-maintenance.py')
 for name in ('storage.py','extension.py','candidate_cold.py'):shutil.copyfile(review/'tools/provider-install'/name,out/name)
+preflight=out/'opencode-catalog-preflight.py';cold=preflight.read_text()
+assert cold.count("shutil.copyfile(folder/'seed.db',database)")==1
+cold='import storage\n'+cold.replace("shutil.copyfile(folder/'seed.db',database)","shutil.copyfile(storage.seed_path(folder),database)")
+compile(cold,str(preflight),'exec');preflight.write_text(cold)
 p=out/'opencode-bootstrap-maintenance.py';text=p.read_text()
 def replace(old,new):
  global text
@@ -45,8 +49,14 @@ replace('    main()','    with upgrade.startup_lock():\n        main()')
 assert text.count('I-APPROVE-OPENCODE-BOOTSTRAP-46990012307')==1
 text=text.replace('I-APPROVE-OPENCODE-BOOTSTRAP-46990012307','I-APPROVE-OPENCODE-PROVIDER-47318627591')
 assert text.count('count < 135')==2;text=text.replace('count < 135','count < 136')
-# Both installed versions have the PTY fix; legacy HTTP 500 is never admitted.
-assert text.count('not rollback_source')==4;text=text.replace('not rollback_source','False')
+# This argument is only the old PTY-500 exemption, not a rollback decision.
+# Both signed versions already include the PTY fix. Refuse every HTTP 500;
+# all rollback conditions and executable/version checks remain unchanged.
+legacy_call='idle(server, contexts, missing, not rollback_source)'
+assert text.count(legacy_call)==4
+text=text.replace(legacy_call,'idle(server, contexts, missing, legacy=False)')
+replace('idle(current, contexts, missing, bool(rollback_source))','idle(current, contexts, missing, legacy=False)')
+replace('count = idle(server, contexts, missing, True)','count = idle(server, contexts, missing, legacy=False)')
 compile(text,str(p),'exec');p.write_text(text)
 for name in ('opencode-bootstrap-maintenance.py','opencode-admission-fence.py'):
  compile((out/name).read_text(),str(out/name),'exec')

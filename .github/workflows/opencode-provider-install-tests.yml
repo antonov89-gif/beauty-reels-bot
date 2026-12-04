@@ -26,11 +26,14 @@ jobs:
           test -f scripts/opencode-admission-fence.py
           test -f scripts/opencode-state-diff-isolated.py
           test -f tools/final-validation/e2e.py
+          # The private seed uses a verified fresh-backup reference across mounts.
+          # Strict legacy=False affects PTY-500 admission only, never rollback branches.
           mkdir "$RUNNER_TEMP/approved"
           for name in opencode-bootstrap-maintenance opencode-codespace-rollout opencode-state-audit opencode-binary-maintenance; do
             gh api "repos/$GITHUB_REPOSITORY/contents/scripts/$name.py?ref=5715903740a571f8b1fe2452b09d768cd6c5f378" --jq .content | base64 -d > "$RUNNER_TEMP/approved/$name.py"
           done
           python3 tools/provider-install/stage.py "$RUNNER_TEMP/approved" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/staged"
+          python3 tools/provider-install/test_stage_safety.py "$RUNNER_TEMP/approved/opencode-bootstrap-maintenance.py" "$RUNNER_TEMP/staged" -v
           python3 tools/provider-install/test_storage.py -v
       - name: Read and verify existing signed binaries; no build or deployment
         env:

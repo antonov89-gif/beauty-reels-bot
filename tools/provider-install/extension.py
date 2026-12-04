@@ -98,8 +98,11 @@ def prepare_selection(m,server,folder,journal):
  original=json.loads((home/'.local/state/opencode-rollout/47159877326/journal.json').read_text())['source_identity']
  npm=Path(original['path']);s=npm.stat()
  identity={'path':str(npm),'device':s.st_dev,'inode':s.st_ino,'nlink':s.st_nlink,'uid':s.st_uid,'gid':s.st_gid,'mode':stat.S_IMODE(s.st_mode),'sha256':digest(npm)}
- if identity!=original or identity['sha256']!=STOCK or identity['nlink']!=2:raise m.r.Gate('Original npm ELF or its hard links changed')
- journal['managed_selection']=selection;journal['npm_original']=identity;m.save(Path(folder)/'journal.json',journal)
+ # Device/inode identify a file within the current mount/boot, not across
+ # a Codespace resume. Preserve the historical observation and compare the
+ # complete current physical identity again after this same transaction.
+ if any(identity[k]!=original[k] for k in ('path','nlink','uid','gid','mode','sha256')) or identity['sha256']!=STOCK or identity['nlink']!=2:raise m.r.Gate('Original npm ELF or its hard links changed')
+ journal['managed_selection']=selection;journal['npm_original']=identity;journal['historical_npm_observation']=original;m.save(Path(folder)/'journal.json',journal)
 def consume_attempt(m,folder,journal):
  root=Path(journal['server']['env']['HOME'])/'.local/state/opencode-provider-approvals'
  root.mkdir(mode=0o700,exist_ok=True);s=root.lstat()

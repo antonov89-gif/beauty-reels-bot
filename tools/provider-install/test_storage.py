@@ -40,13 +40,15 @@ class Storage(unittest.TestCase):
   def snapshot(source,backup):
    if backup is not None:shutil.copyfile(source,backup)
    with sqlite3.connect(source) as db:return db.execute('select * from session order by id').fetchall()
-  d=SimpleNamespace(private_save=save);a=SimpleNamespace(database_snapshot=snapshot);folder=self.root/'tx';folder.mkdir(mode=0o700)
+  d=SimpleNamespace(private_save=save);a=SimpleNamespace(database_snapshot=snapshot);folder=self.root/'.local/state/opencode-rollout/1234';folder.mkdir(mode=0o700,parents=True)
   s.activate(d,a,folder,live)
   seed=Path(tempfile.mkdtemp(prefix='catalog-preflight-',dir='/var/tmp')) if os.access('/var/tmp',os.W_OK) else None
   if seed is None:self.skipTest('Writable /var/tmp required for the actual seed boundary')
   try:
-   seed.chmod(0o700);expected=a.database_snapshot(live,seed/'seed.db');fresh=folder/'opencode.db'
-   self.assertNotEqual(live.stat().st_ino,fresh.stat().st_ino);self.assertEqual(fresh.stat().st_ino,(seed/'seed.db').stat().st_ino)
+   seed.chmod(0o700);save(seed/'input.json',{'server':{'env':{'HOME':str(self.root)}}})
+   expected=a.database_snapshot(live,seed/'seed.db');fresh=folder/'opencode.db'
+   self.assertNotEqual(live.stat().st_ino,fresh.stat().st_ino);self.assertFalse((seed/'seed.db').exists());self.assertEqual(fresh.stat().st_nlink,1)
+   self.assertEqual(s.seed_path(seed),fresh)
    self.assertEqual(a.database_snapshot(live,fresh),expected)
    before=hashlib.sha256(fresh.read_bytes()).hexdigest()
    with sqlite3.connect(live) as db:db.execute("insert into session values ('later')")

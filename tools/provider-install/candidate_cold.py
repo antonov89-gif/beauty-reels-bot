@@ -13,11 +13,11 @@ def capture(folder):
   for model in provider.get('models',{}).values():
    if 'experimental' in model and isinstance(model['experimental'],dict):model['experimental'].pop('modes',None)
  result={'catalog_sha256':cfg['catalog_sha256'],'candidate_sha256':cfg['candidate_sha256']}
- baseline=ns.m.audit.database_snapshot(folder/'seed.db',None)
+ seed=storage.seed_path(folder);baseline=ns.m.audit.database_snapshot(seed,None)
  for name in ('literal','candidate'):
   database.unlink()
   for suffix in ('-wal','-shm'):Path(str(database)+suffix).unlink(missing_ok=True)
-  shutil.copyfile(folder/'seed.db',database)
+  shutil.copyfile(seed,database)
   with sqlite3.connect(database) as db:db.execute('pragma journal_mode=DELETE');db.execute('pragma journal_mode=WAL')
   if name=='literal':cache.write_text(json.dumps(derived))
   else:
