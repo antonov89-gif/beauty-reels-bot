@@ -169,6 +169,15 @@ def startup_evidence(home):
                 'guardian_ready_markers': tail.count('OK: OpenCode запущен и отвечает JSON'),
                 'guardian_already_running_markers': tail.count('OK: OpenCode уже работает на порту'),
                 'guardian_auth_markers': tail.count('OK: Basic auth активен'),
+                'error_vocabulary': [word for word in re.findall(r'[a-z]+', error_text.lower()) if word in {
+                    'npm', 'error', 'fatal', 'failed', 'failure', 'start', 'server', 'process', 'signal', 'sigterm',
+                    'sigkill', 'sigint', 'killed', 'exit', 'code', 'update', 'upgrade', 'version', 'outdated',
+                    'command', 'option', 'unknown', 'invalid', 'argument', 'usage', 'help', 'config', 'parse',
+                    'syntax', 'bun', 'node', 'listen', 'timeout', 'fetch', 'connect', 'response', 'abort',
+                    'package', 'missing', 'port', 'permission', 'deprecated', 'warning', 'unexpected',
+                    'already', 'running', 'address', 'use', 'pid', 'lock', 'busy', 'interrupted', 'cancelled',
+                    'shutdown', 'closed', 'status', 'log', 'logs', 'found', 'not', 'engine', 'sqlite',
+                }][:160],
                 'error_categories': {name: len(re.findall(pattern, error_text, re.I)) for name, pattern in {
                     'missing_path': r'ENOENT|no such file', 'address_conflict': r'EADDRINUSE',
                     'disk_full': r'ENOSPC|no space left', 'sqlite': r'SQLITE_[A-Z_]+|database is locked',
