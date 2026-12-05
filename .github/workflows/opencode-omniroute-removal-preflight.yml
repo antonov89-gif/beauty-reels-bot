@@ -1,0 +1,101 @@
+name: opencode-omniroute-removal-preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-omniroute-removal-preflight.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Verify removal boundaries and independent FreeLLMAPI route
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - <<'PY'
+          import os, re, json, stat, hashlib, shutil, subprocess, http.client
+          from pathlib import Path
+          h=Path('/home/codespace')
+          def status(port,path):
+              try:
+                  c=http.client.HTTPConnection('127.0.0.1',port,timeout=3)
+                  c.request('GET',path,headers={'Connection':'close'})
+                  v=c.getresponse().status
+                  c.close()
+                  return v
+              except OSError:return 0
+          roots=[p for p in h.iterdir() if p.is_dir() and not p.is_symlink() and p.resolve()==p and 'omniroute' in p.name.lower() and hashlib.sha256(p.name.encode()).hexdigest()[:10]=='4de1456cd3']
+          print('ROOT_MATCH_COUNT',len(roots))
+          for p in roots:
+              print('ROUTER_ROOT',p.name)
+              for name in ('package.json','package-lock.json','pnpm-lock.yaml','yarn.lock','bun.lock','bun.lockb','.git','node_modules'):
+                  print('PACKAGE_ENTRY',name,(p/name).exists())
+              try:
+                  j=json.loads((p/'package.json').read_text())
+                  print('PACKAGE_ID_OMNIROUTE','omniroute' in str(j.get('name','')).lower())
+              except (ValueError,OSError):print('PACKAGE_ID_OMNIROUTE',False)
+          for port,path in ((4096,'/global/health'),(20128,'/v1/models'),(3001,'/api/ping')):
+              print('LOCAL_HTTP',port,status(port,path))
+          # Never print config values, process arguments or credentials.
+          dirs=[h/'.config/opencode',h/'youtube-factory',h/'.local/share/opencode',Path('/workspaces/.arena-shared-memory')]
+          names=('opencode.json','opencode.jsonc','config.json','config.jsonc','AGENTS.md','TOOL_REGISTRY.json')
+          for d in dirs:
+              for name in names:
+                  p=d/name
+                  try:
+                      if not p.is_file() or p.is_symlink() or p.stat().st_size>2*1024*1024:continue
+                      s=p.read_text()
+                      print('CONFIG_ROUTE',d.name,name,'omni',bool(re.search(r'omniroute|20128',s,re.I)),'free',bool(re.search(r'freellmapi|3001',s,re.I)))
+                  except (OSError,UnicodeError):pass
+          for proc in Path('/proc').iterdir():
+              if not proc.name.isdigit():continue
+              try:
+                  cwd=Path(os.readlink(proc/'cwd'))
+                  exe=Path(os.readlink(proc/'exe'))
+                  if any(cwd==p or p in cwd.parents or p in exe.parents for p in roots):
+                      print('ROUTER_PROCESS',proc.name,'comm',(proc/'comm').read_text().strip()[:40])
+              except OSError:pass
+          for p in [h/'.local/bin/omniroute-guardian.sh',h/'.config/systemd/user',Path('/etc/systemd/system'),Path('/etc/cron.d')]:
+              if p.is_file() and not p.is_symlink():
+                  print('GUARDIAN_PRESENT',p.name,hashlib.sha256(p.read_bytes()).hexdigest())
+              elif p.is_dir():
+                  for q in p.iterdir():
+                      if 'omniroute' in q.name.lower():print('ROUTER_STARTUP',p.name,q.name)
+          print('FREE_MiB',shutil.disk_usage(h).free//1048576)
+          print('READ_ONLY: no service or project mutation')
+          PY
