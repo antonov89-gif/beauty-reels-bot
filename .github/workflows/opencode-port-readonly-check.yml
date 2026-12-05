@@ -1,0 +1,69 @@
+name: opencode-port-readonly-check
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-port-readonly-check.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Verify port visibility and external HTTP without credentials
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          echo "CODESPACE_STATE $(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
+          "$RUNNER_TEMP/gh-passive" codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -c '[.[] | select(.sourcePort==4096)]'
+          url="https://$CODESPACE_NAME-4096.app.github.dev"
+          for endpoint in / /global/health; do
+            if code=$(curl -sS --connect-timeout 10 --max-time 20 -o /dev/null -w '%{http_code}' "$url$endpoint"); then
+              echo "EXTERNAL $endpoint $code"
+            else
+              echo "EXTERNAL $endpoint UNREACHABLE"
+            fi
+          done
+          timeout 30 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
+          import http.client
+          for port,path in [(4096,'/global/health'),(3001,'/api/ping')]:
+              try:
+                  c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+                  c.request('GET',path)
+                  print('LOCAL',port,c.getresponse().status)
+                  c.close()
+              except OSError:
+                  print('LOCAL',port,'UNREACHABLE')
+          PY
