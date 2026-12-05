@@ -181,7 +181,7 @@ def main():
  # Version/help commands are local CLI inspection, not Google/model calls.
  import subprocess
  out['agent_cli_capabilities']={}
- for command in [['agy','mcp','--help'],['gemini','mcp','--help'],['mempalace','--version']]:
+ for command in [['agy','mcp','add','--help'],['agy','mcp','list','--help'],['agy','mcp','list'],['agy','--version'],['gemini','mcp','add','--help']]:
   exe=__import__('shutil').which(command[0])
   if not exe:continue
   try:
