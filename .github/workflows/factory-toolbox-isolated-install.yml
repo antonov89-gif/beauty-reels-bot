@@ -1,0 +1,115 @@
+name: factory-toolbox-isolated-install
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/factory-toolbox-isolated-install.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Verify pinned private source
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if ! gh api repos/antonov89-gif/youtube-content-factory/tarball/30c5f606aeeb8146bdefe80f5387f80ee8adf78e > "$RUNNER_TEMP/toolbox-source.tar.gz" 2>"$RUNNER_TEMP/toolbox-download.private.log"; then
+            echo "BLOCKED: current authorized credential cannot retrieve pinned source"
+            exit 1
+          fi
+          python3 -B - "$RUNNER_TEMP/toolbox-source.tar.gz" <<'PY'
+          import tarfile,hashlib,sys
+          from pathlib import PurePosixPath
+          expected={"scripts/setup-toolbox.sh":"f1bf2e42e60f63e5e4260c86b201a7e93552fcbd","toolbox/install_runtime.py":"9636b60f210d09fd1a457b0b2e067ed3c9ad538a","toolbox/paths.py":"4f2baedddfb8e1cae352c748adae508aef9bac00","toolbox/requirements.lock":"2f547edeb733c83d8d282ec1ae6947cca9f84f14"}
+          seen=set();found=set();roots=set();total=0
+          with tarfile.open(sys.argv[1],"r:gz") as tf:
+              for m in tf:
+                  p=PurePosixPath(m.name)
+                  assert not p.is_absolute() and ".." not in p.parts and p.parts
+                  assert m.isfile() or m.isdir()
+                  roots.add(p.parts[0])
+                  rel="/".join(p.parts[1:])
+                  assert rel not in seen
+                  seen.add(rel)
+                  if m.isfile():
+                      total+=m.size
+                      assert total<20*1024*1024 and len(seen)<2000
+                      if rel in expected:
+                          b=tf.extractfile(m).read()
+                          assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()==expected[rel]
+                          found.add(rel)
+          assert len(roots)==1 and next(iter(roots)).endswith("30c5f60")
+          assert found==set(expected)
+          print("PINNED_SOURCE_VERIFIED")
+          PY
+      - name: Install isolated toolbox without live canonical memory or agent configuration changes
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          trap 'rm -f "$RUNNER_TEMP/toolbox-source.tar.gz" "$RUNNER_TEMP/toolbox-download.private.log"' EXIT
+          remote=$(cat <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          test "$(id -un)" = codespace
+          home=/workspaces/.factory-toolbox
+          src=/workspaces/.factory-toolbox-arena-source-30c5f606
+          test ! -e "$home" && test ! -L "$home"
+          test ! -e "$src" && test ! -L "$src"
+          python3 -B -c "import shutil; assert shutil.disk_usage('/workspaces').free >= 2500*1048576"
+          mkdir -m 700 "$home" "$src"
+          tar -xzf - --strip-components=1 --no-same-owner --no-same-permissions -C "$src"
+          cd "$src"
+          log="$home/install.private.log"
+          clean() {
+            env -i HOME="$HOME" USER=codespace PATH="$PATH" LANG=C.UTF-8 TMPDIR=/tmp FACTORY_TOOLBOX_HOME="$home" PIP_CONFIG_FILE=/dev/null PIP_INDEX_URL=https://pypi.org/simple HEADROOM_OFFLINE=1 ANONYMIZED_TELEMETRY=False "$@"
+          }
+          if ! clean bash scripts/setup-toolbox.sh --home "$home" --profile compact --preflight >"$log" 2>&1; then
+            echo "BLOCKED: original disk preflight failed; private log retained"; exit 1
+          fi
+          echo "TOOLBOX_DISK_PREFLIGHT_PASS"
+          if ! clean bash scripts/setup-toolbox.sh --home "$home" --profile compact --no-mine >>"$log" 2>&1; then
+            echo "BLOCKED: original installer or tests failed; private log retained"; exit 1
+          fi
+          echo "ORIGINAL_SETUP_AND_TESTS_PASS"
+          clean "$home/venv/bin/python" -B -c "import importlib.metadata as m; print('HEADROOM',m.version('headroom-ai')); print('MEMPALACE',m.version('mempalace'))"
+          python3 -B -c "import shutil; print('FREE_MiB',shutil.disk_usage('/workspaces').free//1048576)"
+          echo "ISOLATED_RUNTIME_INSTALLED; LIVE_CANONICAL_SYNC_NOT_RUN; AGENT_CONFIGS_UNCHANGED"
+          REMOTE
+          )
+          timeout 1700 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")" < "$RUNNER_TEMP/toolbox-source.tar.gz"
