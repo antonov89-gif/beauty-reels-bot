@@ -1,0 +1,125 @@
+name: opencode-system-space-recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-system-space-recovery.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: System allocation and safe package download cache recovery
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - <<'PY'
+          import os, stat, shutil, subprocess, hashlib, fcntl, re, time
+          from pathlib import Path
+          assert os.geteuid()==0
+          home=Path('/home/codespace')
+          root=Path('/')
+          def free(): return shutil.disk_usage(root).free//1048576
+          def size(p):
+              try:
+                  r=subprocess.run(['du','-skx','--',str(p)],capture_output=True,text=True,timeout=8)
+                  return int(r.stdout.split()[0])//1024 if r.returncode==0 else None
+              except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): return None
+          print('before_free_MiB:',free(),flush=True)
+          # Only package download archives are eligible for deletion; installed
+          # packages, configuration, model caches and all project data are excluded.
+          apt=Path('/var/cache/apt/archives')
+          if apt.is_dir() and apt.resolve()==apt and apt.stat().st_dev==root.stat().st_dev:
+              print('APT download archives MiB:',size(apt),flush=True)
+              active=False
+              for p in Path('/proc').iterdir():
+                  if not p.name.isdigit(): continue
+                  try:
+                      comm=(p/'comm').read_text().strip()
+                      if comm.startswith(('apt','dpkg','unattended-upgr')): active=True
+                  except OSError: pass
+              if not active and (size(apt) or 0)>=10:
+                  # apt-get clean uses its own archive locking. No update, upgrade or uninstall.
+                  a=subprocess.run(['/usr/bin/apt-get','clean','-o','DPkg::Lock::Timeout=0'],capture_output=True,timeout=30)
+                  print('APT_CLEAN rc:',a.returncode,'after_MiB:',size(apt),flush=True)
+              else: print('APT_CLEAN_SKIPPED active_or_small',flush=True)
+          # Root/user cache inventory: show only conventional software directory
+          # names; any unrecognized private path is represented by a digest.
+          known=set('apt archives pip http-v2 http wheels uv archive-v0 go-build huggingface ms-playwright opencode opencode-rollout opencode-bootstrap-inputs opencode-cold-inputs opencode-cold-validation opencode-archive-diagnostics opencode-file-archives opencode-provider-inputs opencode-provider-install opencode-managed opencode-startup opencode-guardian opencode-provider-validation opencode-install opencode-validation opencode-recovery opencode-cache opencode-snapshots antigravity gemini google google-chrome chromium npm node-gyp fontconfig torch triton pnpm yarn bun codex claude .cache .local .npm .cargo .rustup .vscode-remote .vscode-server .nvm .config .gemini .docker .codex .claude .antigravity .bun .sdkman .pyenv youtube-factory .git share state bin lib lib64 src include opt var usr root home workspaces cache logs log docker containerd overlay2 tmp local node_modules python python3 python3.11 python3.12 python3.13 nvm go dotnet microsoft llvm clang cuda build build-cache github-cli playwright .factory-toolbox'.split())
+          for label,base in [('root_cache',Path('/root/.cache')),('user_cache',home/'.cache'),('state',home/'.local/state'),('root_home',Path('/root')),('user_home',home),('var_lib',Path('/var/lib')),('var_cache',Path('/var/cache')),('usr_local',Path('/usr/local')),('opt',Path('/opt'))]:
+              if not base.is_dir(): continue
+              rows=[]
+              for p in base.iterdir():
+                  if p.is_symlink() or p.stat().st_dev!=base.stat().st_dev: continue
+                  if label=='user_home' and p.name in ('.cache','.local','youtube-factory'): continue
+                  n=size(p)
+                  if n is not None and n>=30:
+                      name=p.name if p.name in known else 'other-'+hashlib.sha256(p.name.encode()).hexdigest()[:10]
+                      rows.append((n,name))
+              for n,name in sorted(rows,reverse=True)[:18]: print(f'ALLOC {label}/{name}: {n} MiB',flush=True)
+          # Open-but-unlinked files can explain disappearing space. Read only.
+          deleted={}
+          for proc in Path('/proc').iterdir():
+              if not proc.name.isdigit(): continue
+              try:
+                  comm=(proc/'comm').read_text().strip()
+                  for f in (proc/'fd').iterdir():
+                      try:
+                          s=f.stat()
+                          if s.st_dev==root.stat().st_dev and stat.S_ISREG(s.st_mode) and s.st_nlink==0 and s.st_blocks:
+                              deleted[(s.st_dev,s.st_ino)]=(s.st_blocks*512,comm)
+                      except OSError: pass
+              except OSError: pass
+          print('OPEN_DELETED_MiB:',sum(n for n,_ in deleted.values())//1048576,flush=True)
+          # Count immutable-looking old staging and backup objects by type; no
+          # modification, no link replacement, no deletion of rollback history.
+          for name in ('opencode-rollout','opencode-bootstrap-inputs','opencode-cold-validation','opencode-file-archives'):
+              base=home/'.local/state'/name
+              totals={}
+              if not base.is_dir() or base.is_symlink(): continue
+              for d,dirs,files in os.walk(base,followlinks=False):
+                  dirs[:]=[n for n in dirs if not (Path(d)/n).is_symlink()]
+                  for n in files:
+                      try: s=(Path(d)/n).lstat()
+                      except OSError: continue
+                      if not stat.S_ISREG(s.st_mode): continue
+                      kind='binary' if n=='opencode' else 'db' if n.endswith(('.db','.sqlite','.sqlite3')) else 'tar' if n.endswith(('.tar','.tar.gz','.tgz')) else 'other'
+                      totals[kind]=totals.get(kind,0)+s.st_blocks*512
+              print('BACKUP_ALLOCATION',name,','.join(f'{k}={v//1048576}MiB' for k,v in sorted(totals.items())),flush=True)
+          print('after_free_MiB:',free(),flush=True)
+          print('No project, model, dependency, backup or service changes',flush=True)
+          PY
