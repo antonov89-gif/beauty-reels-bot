@@ -1,0 +1,106 @@
+name: opencode-old-binary-preservation-plan
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-old-binary-preservation-plan.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Plan lossless archiving of known old OpenCode package copies only
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - <<'PY'
+          import os, stat, hashlib, gzip, shutil, json, time
+          from pathlib import Path
+          assert os.geteuid()==0
+          h=Path('/home/codespace')
+          root=h/'.local/state'
+          allowed={'938cf18046d56d445f7478cde3ebee3e7218094a5a84cc4472e9bcdcce496478','aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173','14d32b958639856404960d8428c6e1024652d3612240a79cc565ec28758c88de'}
+          current='f11ae45d77fb9f222b54a391f928dd1fd0743f8c571495f055fc5224566180cf'
+          managed=h/'.local/share/opencode-managed/opencode'
+          with managed.open('rb') as f: installed=hashlib.file_digest(f,'sha256').hexdigest()
+          print('managed_binary_matches_expected:',installed==current,flush=True)
+          print('before_free_MiB:',shutil.disk_usage(h).free//1048576,flush=True)
+          # Scope strictly limited to historic technical rollout directories;
+          # no traversal of factory, user assets, live databases or agent memory.
+          candidates=[]
+          for base_name in ('opencode-rollout','opencode-bootstrap-inputs'):
+              base=root/base_name
+              if not base.is_dir() or base.resolve()!=base: continue
+              for run in base.iterdir():
+                  if not run.name.isdigit() or not run.is_dir() or run.is_symlink(): continue
+                  result=root/'opencode-rollout'/run.name/'result.json'
+                  try:
+                      if result.is_symlink() or result.stat().st_size>2*1048576: continue
+                      status=json.loads(result.read_text()).get('status')
+                  except (OSError,ValueError): continue
+                  if status not in ('passed','rolled-back','blocked-or-rolled-back'): continue
+                  for d,dirs,files in os.walk(run,followlinks=False):
+                      dirs[:]=[x for x in dirs if not (Path(d)/x).is_symlink() and x not in ('workspace','workspaces','skills','memory','assets','projects','sessions')]
+                      for name in files:
+                          p=Path(d)/name
+                          try: s=p.lstat()
+                          except OSError: continue
+                          if not stat.S_ISREG(s.st_mode) or s.st_nlink!=1 or s.st_size<32*1048576 or p.resolve()!=p: continue
+                          if os.listxattr(p,follow_symlinks=False): continue
+                          with p.open('rb') as f:
+                              if f.read(4)!=b'\x7fELF': continue
+                              f.seek(0); digest=hashlib.file_digest(f,'sha256').hexdigest()
+                          if digest in allowed and digest!=installed: candidates.append((p,s,digest))
+          class Counter:
+              def __init__(self): self.n=0
+              def write(self,b): self.n+=len(b); return len(b)
+              def flush(self): pass
+          # Compression is measured without writing archives anywhere.
+          estimated=0;checked=0;start=time.monotonic()
+          for p,s,digest in candidates:
+              if time.monotonic()-start>120: break
+              out=Counter()
+              with gzip.GzipFile(fileobj=out,mode='wb',compresslevel=1,mtime=0) as z,p.open('rb') as f:
+                  shutil.copyfileobj(f,z,length=1024*1024)
+              a=p.lstat()
+              if (a.st_ino,a.st_size,a.st_mtime_ns)!=(s.st_ino,s.st_size,s.st_mtime_ns): continue
+              saved=max(0,s.st_blocks*512-out.n-65536)
+              print(f'OLD_PACKAGE run={next((x for x in p.parts if x.isdigit()),"unknown")} sha={digest[:12]} allocated_MiB={s.st_blocks*512//1048576} compressed_estimate_MiB={out.n//1048576} gain_MiB={saved//1048576}',flush=True)
+              checked+=1;estimated+=saved
+          print('candidates_found:',len(candidates),'measured:',checked,'potential_gain_MiB:',estimated//1048576,flush=True)
+          print('READ_ONLY: all original files retained; no factory, Kimi, Arena, models, live history or settings modified',flush=True)
+          PY
