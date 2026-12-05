@@ -40,17 +40,44 @@ jobs:
           cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
           go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
           go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
-      - name: Verify pinned private source
+      - name: Use only existing Codespace authorization and install isolated toolbox
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
         run: |
           set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          remote=$(cat <<'REMOTE'
+          set -euo pipefail
           umask 077
-          if ! gh api repos/antonov89-gif/youtube-content-factory/tarball/30c5f606aeeb8146bdefe80f5387f80ee8adf78e > "$RUNNER_TEMP/toolbox-source.tar.gz" 2>"$RUNNER_TEMP/toolbox-download.private.log"; then
-            echo "BLOCKED: current authorized credential cannot retrieve pinned source"
-            exit 1
+          test "$(id -un)" = codespace
+          home=/workspaces/.factory-toolbox
+          src=/workspaces/.factory-toolbox-arena-source-30c5f606
+          test ! -e "$home" && test ! -L "$home"
+          test ! -e "$src" && test ! -L "$src"
+          python3 -B -c "import shutil; assert shutil.disk_usage('/workspaces').free >= 2500*1048576"
+          commit=30c5f606aeeb8146bdefe80f5387f80ee8adf78e
+          scratch=$(mktemp -d /tmp/factory-toolbox-source.XXXXXXXX)
+          trap 'rm -rf -- "$scratch"' EXIT
+          archive="$scratch/source.tar.gz"
+          found=0
+          for d in "$HOME/youtube-factory" /workspaces/youtube-content-factory /workspaces/youtube-factory; do
+            if [ -d "$d" ] && git -C "$d" cat-file -e "$commit^{commit}" 2>/dev/null; then
+              if git -C "$d" archive --format=tar.gz --prefix=source-30c5f60/ "$commit" >"$archive" 2>"$scratch/access.log"; then
+                found=1
+                echo "SOURCE_FROM_EXISTING_LOCAL_GIT_OBJECT"
+                break
+              fi
+            fi
+          done
+          if [ "$found" -eq 0 ]; then
+            if ! GH_PROMPT_DISABLED=1 gh api "repos/antonov89-gif/youtube-content-factory/tarball/$commit" >"$archive" 2>"$scratch/access.log"; then
+              echo "BLOCKED: existing Codespace authorization cannot retrieve pinned private source"
+              exit 1
+            fi
+            echo "SOURCE_FROM_EXISTING_CODESPACE_AUTHORIZATION"
           fi
-          python3 -B - "$RUNNER_TEMP/toolbox-source.tar.gz" <<'PY'
+          python3 -B - "$archive" <<'PY'
           import tarfile,hashlib,sys
           from pathlib import PurePosixPath
           expected={"scripts/setup-toolbox.sh":"f1bf2e42e60f63e5e4260c86b201a7e93552fcbd","toolbox/install_runtime.py":"9636b60f210d09fd1a457b0b2e067ed3c9ad538a","toolbox/paths.py":"4f2baedddfb8e1cae352c748adae508aef9bac00","toolbox/requirements.lock":"2f547edeb733c83d8d282ec1ae6947cca9f84f14"}
@@ -75,25 +102,8 @@ jobs:
           assert found==set(expected)
           print("PINNED_SOURCE_VERIFIED")
           PY
-      - name: Install isolated toolbox without live canonical memory or agent configuration changes
-        env:
-          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
-          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
-        run: |
-          set -euo pipefail
-          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
-          trap 'rm -f "$RUNNER_TEMP/toolbox-source.tar.gz" "$RUNNER_TEMP/toolbox-download.private.log"' EXIT
-          remote=$(cat <<'REMOTE'
-          set -euo pipefail
-          umask 077
-          test "$(id -un)" = codespace
-          home=/workspaces/.factory-toolbox
-          src=/workspaces/.factory-toolbox-arena-source-30c5f606
-          test ! -e "$home" && test ! -L "$home"
-          test ! -e "$src" && test ! -L "$src"
-          python3 -B -c "import shutil; assert shutil.disk_usage('/workspaces').free >= 2500*1048576"
           mkdir -m 700 "$home" "$src"
-          tar -xzf - --strip-components=1 --no-same-owner --no-same-permissions -C "$src"
+          tar -xzf "$archive" --strip-components=1 --no-same-owner --no-same-permissions -C "$src"
           cd "$src"
           log="$home/install.private.log"
           clean() {
@@ -112,4 +122,4 @@ jobs:
           echo "ISOLATED_RUNTIME_INSTALLED; LIVE_CANONICAL_SYNC_NOT_RUN; AGENT_CONFIGS_UNCHANGED"
           REMOTE
           )
-          timeout 1700 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")" < "$RUNNER_TEMP/toolbox-source.tar.gz"
+          timeout 1700 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
