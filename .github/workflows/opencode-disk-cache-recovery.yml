@@ -1,0 +1,118 @@
+name: opencode-disk-cache-recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-disk-cache-recovery.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Identify caches and conditionally clear only idle Go build cache
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
+          import os, stat, shutil, subprocess, re, hashlib
+          from pathlib import Path
+          home=Path.home()
+          root=Path('/')
+          cache=home/'.cache'
+          def free(): return shutil.disk_usage(root).free//1048576
+          def size(p):
+              try:
+                  r=subprocess.run(['du','-skx','--',str(p)],capture_output=True,text=True,timeout=10)
+                  return int(r.stdout.split()[0])//1024 if r.returncode==0 else None
+              except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): return None
+          print('before_free_MiB:',free(),flush=True)
+          known={'go-build','uv','pip','npm','huggingface','torch','ms-playwright','puppeteer','chromium','google-chrome','selenium','node-gyp','pnpm','yarn','fontconfig','mesa_shader_cache','mesa_shader_cache_db','nvidia','blender','remotion','whisper','modelscope','matplotlib','pre-commit','ruff','mypy','ccache','sccache','vscode','vscode-cpptools','vscode-server','deno','bun','pypoetry','pdm','httpx','thumbnails','gstreamer-1.0','gyp','Cypress','playwright','opencode','omniroute','mempalace','headroom','triton','onnx','transformers','pipx','antigravity','git','gh','typescript','clangd','clang','electron','esbuild','vite','webpack','bazel','ccache','gradle','rust','cargo','npm','huggingface','hf','onnxruntime','kokoro','whisperx'}
+          for label,parent in [('cache',cache),('local_share',home/'.local/share'),('local_state',home/'.local/state'),('home',home)]:
+              if not parent.is_dir(): continue
+              rows=[]
+              for p in parent.iterdir():
+                  if p.is_symlink(): continue
+                  if label=='home' and p.name in ('.cache','.local','youtube-factory'): continue
+                  n=size(p)
+                  if n is not None and n>=30:
+                      name=p.name if p.name in known else 'other-'+hashlib.sha256(p.name.encode()).hexdigest()[:10]
+                      rows.append((n,name))
+              for n,name in sorted(rows,reverse=True)[:25]: print(f'{label}/{name}: {n} MiB',flush=True)
+          # Never remove model caches, dependency trees, user files or unknown entries.
+          # Only use the official Go cache cleaner on the canonical default cache,
+          # if its actual on-disk format matches Go's content-addressed layout.
+          p=cache/'go-build'
+          if free()>=5120:
+              print('GO_CLEAN_SKIP: already >= 5 GiB free')
+          elif not p.is_dir() or p.is_symlink() or cache.is_symlink():
+              print('GO_CLEAN_SKIP: no real default Go cache')
+          elif p.stat().st_uid!=os.getuid() or p.stat().st_dev!=root.stat().st_dev:
+              print('GO_CLEAN_SKIP: wrong owner or filesystem')
+          elif not shutil.which('go'):
+              print('GO_CLEAN_SKIP: official go tool unavailable')
+          else:
+              ok=True
+              for item in p.iterdir():
+                  if item.is_symlink(): ok=False; break
+                  if item.name in ('README','trim.txt') and item.is_file(): continue
+                  if not item.is_dir() or not re.fullmatch('[0-9a-f]{2}',item.name):
+                      ok=False; break
+                  for f in item.iterdir():
+                      if f.is_symlink() or not f.is_file() or not re.fullmatch('[0-9a-f]{64}-[ad]',f.name):
+                          ok=False; break
+                  if not ok: break
+              active=False
+              for proc in Path('/proc').iterdir():
+                  if not proc.name.isdigit(): continue
+                  try:
+                      comm=(proc/'comm').read_text().strip()
+                      if comm in ('go','compile','asm','link','cgo','gccgo','gofmt'): active=True; break
+                  except OSError: pass
+              if not ok or active:
+                  print(f'GO_CLEAN_SKIP: recognized_layout={ok} active_compiler={active}')
+              else:
+                  n=size(p)
+                  if n is None or n<100:
+                      print('GO_CLEAN_SKIP: size unproven or negligible')
+                  else:
+                      env=dict(os.environ,GOCACHE=str(p),GOTOOLCHAIN='local',GOPROXY='off',GOSUMDB='off',GOENV='off')
+                      r=subprocess.run(['go','clean','-cache'],cwd='/tmp',env=env,capture_output=True,timeout=90)
+                      print(f'GO_CLEAN: rc={r.returncode} before_MiB={n} after_MiB={size(p)}',flush=True)
+                      if r.returncode: raise SystemExit('official cache cleanup failed')
+          print('after_free_MiB:',free(),flush=True)
+          print('Protected: sessions, factory, models, skills, agent configs, packages, VPN; no service restart',flush=True)
+          PY
