@@ -5,7 +5,7 @@ on:
       action:
         description: Existing Codespace private-source handoff stage
         type: choice
-        options: [prepare, install, complete, audit]
+        options: [prepare, install, complete, integrate, audit]
         default: prepare
       envelope:
         description: Recipient-encrypted one-time download capability
@@ -111,6 +111,32 @@ jobs:
             timeout 150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
             timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
             test "$install_rc" = 0
+          elif [ "$TRANSFER_ACTION" = integrate ]; then
+            integrate=$(base64 -w0 scripts/factory-toolbox-integrate.py)
+            probe=$(base64 -w0 scripts/factory-toolbox-mcp-probe.py)
+            remote=$(cat <<REMOTE
+          set -euo pipefail
+          umask 077
+          d=\$(mktemp -d /tmp/toolbox-integrate.XXXXXXXX)
+          trap 'rm -f "\$d/integrate.py" "\$d/probe.py"; rmdir "\$d"' EXIT
+          printf %s '$integrate' | base64 -d >"\$d/integrate.py"
+          printf %s '$probe' | base64 -d >"\$d/probe.py"
+          export FACTORY_TOOLBOX_HOME=/workspaces/.factory-toolbox
+          export FACTORY_TOOL_RESULTS_DIR=/workspaces/.factory-toolbox/tool-results
+          export HEADROOM_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
+          cd /workspaces/.factory-toolbox-arena-source-30c5f606
+          /workspaces/.factory-toolbox/venv/bin/python -B "\$d/integrate.py" '$GITHUB_RUN_ID' "\$d/probe.py" > /workspaces/.factory-toolbox/integration.private.log 2>&1
+          REMOTE
+          )
+            set +e
+            timeout 900 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+            integrate_rc=$?
+            set -e
+            helper=$(base64 -w0 scripts/factory-toolbox-live.py)
+            remote="printf %s '$helper' | base64 -d | python3 -B - $GITHUB_RUN_ID"
+            timeout 150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+            timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
+            test "$integrate_rc" = 0
           elif [ "$TRANSFER_ACTION" = audit ]; then
             helper=$(base64 -w0 scripts/factory-toolbox-live.py)
             remote="printf %s '$helper' | base64 -d | python3 -B - $GITHUB_RUN_ID"

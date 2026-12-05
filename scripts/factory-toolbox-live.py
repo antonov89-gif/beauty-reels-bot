@@ -64,6 +64,7 @@ def main():
   if p.is_file() and p.stat().st_size<131072:out['private_context'][str(p)]=p.read_text(errors='replace')
  shared=P('/workspaces/.arena-shared-memory')
  out['shared_top_entries']=[str(p.relative_to(shared)) for p in shared.iterdir()] if shared.is_dir() else []
+ out['free_mib']=__import__('shutil').disk_usage('/workspaces').free//1048576
  out['executables']={x:__import__('shutil').which(x) for x in ['mempalace','headroom','codex','agy','gemini','rtk','bun','node']}
  out['memory_databases']=[]
  for root in [P.home()/'.mempalace',P.home()/'.config/mempalace',P.home()/'.local/share/mempalace']:
@@ -147,6 +148,10 @@ def main():
  if not run.isdigit() or len(run)>20:raise ValueError('invalid report id')
  folder=P.home()/'.local/state/opencode-archive-diagnostics'/run
  folder.mkdir(mode=0o700,parents=True,exist_ok=False)
+ out['toolbox_integrations']=[]
+ for receipt in STATE.glob('integration-*/result.private.json'):
+  data=json.loads(receipt.read_text())
+  out['toolbox_integrations'].append({'path':str(receipt),'result':data})
  (folder/'report.json').write_text(json.dumps(out,sort_keys=True))
  print('LIVE_TOOLBOX_SUMMARY='+json.dumps({
   'sessions':out.get('database',{}).get('sessions'),'services':out['services'],
