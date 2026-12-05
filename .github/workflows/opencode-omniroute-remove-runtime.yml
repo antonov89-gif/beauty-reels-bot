@@ -58,7 +58,7 @@ jobs:
               if not ok: raise RuntimeError(msg)
           def run(args,timeout=15):
               return subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=timeout,check=True).stdout
-          def http(port,path):
+          def probe_http(port,path):
               c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
               try:
                   c.request('GET',path,headers={'Connection':'close'})
@@ -114,8 +114,8 @@ jobs:
           # No state-like payloads are removed without a verified complete private rollback archive.
           mount_check()
           require(shutil.rmtree.avoids_symlink_attacks,'safe recursive removal unavailable')
-          require(http(4096,'/global/health')==401,'OpenCode auth/readiness changed')
-          require(http(3001,'/api/ping')==200,'FreeLLMAPI not independently available')
+          require(probe_http(4096,'/global/health')==401,'OpenCode auth/readiness changed')
+          require(probe_http(3001,'/api/ping')==200,'FreeLLMAPI not independently available')
           before=shutil.disk_usage(h).free
           require(not connections().strip(),'router has active connections')
           pids=set(int(x) for x in re.findall(r'pid=(\d+)',listener()))
@@ -158,12 +158,12 @@ jobs:
               require(not listener().strip(),'router did not stop; no force kill')
               stopped=True
               require(not references(),'dependency files still in use')
-              require(http(4096,'/global/health')==401 and http(3001,'/api/ping')==200,'independent endpoints changed')
+              require(probe_http(4096,'/global/health')==401 and probe_http(3001,'/api/ping')==200,'independent endpoints changed')
               mount_check()
               # No factory, model, DB, session, Skills or provider configuration path is touched.
               shutil.rmtree(target)
               require(not target.exists(),'dependency removal incomplete')
-              require(http(4096,'/global/health')==401 and http(3001,'/api/ping')==200,'post-removal endpoints changed')
+              require(probe_http(4096,'/global/health')==401 and probe_http(3001,'/api/ping')==200,'post-removal endpoints changed')
               require(not listener().strip(),'router restarted unexpectedly')
           except BaseException:
               # Restore the full dependencies if removal began; do not overwrite untouched files.
