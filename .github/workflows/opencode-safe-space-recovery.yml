@@ -1,0 +1,159 @@
+name: opencode-safe-space-recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-safe-space-recovery.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Guarded UV prune and immutable backup inventory
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 300 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
+          import os, shutil, subprocess, time, stat, hashlib, re
+          from pathlib import Path
+          home=Path.home()
+          root=Path('/')
+          uid=os.getuid()
+          def free(): return shutil.disk_usage(root).free//1048576
+          def size(p):
+              try:
+                  r=subprocess.run(['du','-skx','--',str(p)],capture_output=True,text=True,timeout=10)
+                  return int(r.stdout.split()[0])//1024 if r.returncode==0 else None
+              except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): return None
+          print('before_free_MiB:',free(),flush=True)
+          uv=shutil.which('uv')
+          cache=home/'.cache/uv'
+          try:
+              if not uv or not cache.is_dir() or cache.resolve()!=cache or cache.stat().st_uid!=uid or cache.stat().st_dev!=root.stat().st_dev:
+                  raise ValueError('UV cache identity not established')
+              env={k:v for k,v in os.environ.items() if not k.startswith('UV_')}
+              env.update(UV_CACHE_DIR=str(cache),UV_OFFLINE='1',UV_NO_PROGRESS='1')
+              print('UV version:',subprocess.check_output([uv,'--version'],text=True,timeout=5).strip(),flush=True)
+              for p in cache.iterdir():
+                  if re.fullmatch('[a-zA-Z0-9_.-]{1,60}',p.name) and not p.is_symlink():
+                      n=size(p)
+                      if n is not None and n>=1: print(f'UV bucket {p.name}: {n} MiB',flush=True)
+              # A cache can hold uvx or centralized project environments: preserve them.
+              # Also reject actual symlink references to the cache, and incompletely scanned roots.
+              deadline=time.monotonic()+60
+              refs=0; errors=0; envs=0; active=0; seen=set()
+              def onerr(e):
+                  global errors
+                  errors+=1
+              for p in Path('/proc').iterdir():
+                  if not p.name.isdigit(): continue
+                  try:
+                      if (p/'comm').read_text().strip() in ('uv','uvx'): active+=1
+                      for field in ('exe','cwd'):
+                          try:
+                              if os.readlink(p/field).startswith(str(cache)+'/'): active+=1
+                          except OSError: pass
+                  except OSError: pass
+              # Scan relevant installations without following directory symlinks.
+              for base in (home,Path('/workspaces'),Path('/usr/local'),Path('/opt'),Path('/tmp'),Path('/var/tmp')):
+                  if not base.is_dir(): continue
+                  for d,dirs,files in os.walk(base,followlinks=False,onerror=onerr):
+                      if time.monotonic()>deadline: raise TimeoutError('bounded symlink audit timed out')
+                      p=Path(d)
+                      try:
+                          st=p.stat(); key=(st.st_dev,st.st_ino)
+                      except OSError: errors+=1; dirs[:]=[]; continue
+                      if key in seen: dirs[:]=[]; continue
+                      seen.add(key)
+                      if p==cache or cache in p.parents:
+                          if 'pyvenv.cfg' in files: envs+=1
+                      for name in dirs+files:
+                          q=p/name
+                          if q.is_symlink():
+                              try:
+                                  dest=q.resolve(strict=False)
+                                  if p!=cache and cache not in p.parents and (dest==cache or cache in dest.parents): refs+=1
+                              except (OSError,RuntimeError): errors+=1
+              print(f'UV safety: cache_envs={envs} external_symlinks={refs} scan_errors={errors} active={active}',flush=True)
+              if envs or refs or errors or active:
+                  raise ValueError('protected UV environment or incomplete safety proof')
+              if free()<5120:
+                  before=size(cache)
+                  # Standard prune only. No blanket clean, no --ci.
+                  result=subprocess.run([uv,'cache','prune','--offline'],env=env,cwd='/tmp',capture_output=True,timeout=60)
+                  print(f'UV_PRUNE: rc={result.returncode} before_MiB={before} after_MiB={size(cache)}',flush=True)
+                  if result.returncode: print('UV_PRUNE failed; no retry',flush=True)
+          except (OSError,ValueError,TimeoutError,subprocess.SubprocessError) as e:
+              print('UV_PRUNE_SKIPPED:',type(e).__name__,flush=True)
+          # Identify exact duplicate large binary/backup bytes; never alter historical backups.
+          state=home/'.local/state'
+          roots=('opencode-rollout','opencode-bootstrap-inputs','opencode-cold-inputs','opencode-cold-validation','opencode-archive-diagnostics','opencode-provider-install','opencode-provider-inputs','opencode-file-archives')
+          candidates=[]
+          for name in roots:
+              base=state/name
+              if not base.is_dir() or base.is_symlink(): continue
+              print(f'STATE {name}: {size(base)} MiB',flush=True)
+              for d,dirs,files in os.walk(base,followlinks=False):
+                  dirs[:]=[n for n in dirs if not (Path(d)/n).is_symlink()]
+                  for n in files:
+                      p=Path(d)/n
+                      try: s=p.lstat()
+                      except OSError: continue
+                      if stat.S_ISREG(s.st_mode) and s.st_size>=32*1048576:
+                          candidates.append((name,p,s))
+          bysize={}
+          for name,p,s in candidates: bysize.setdefault(s.st_size,[]).append((name,p,s))
+          byhash={}
+          start=time.monotonic()
+          for group in bysize.values():
+              if len(group)<2: continue
+              for name,p,s in group:
+                  if time.monotonic()-start>65: break
+                  try:
+                      with p.open('rb') as f: h=hashlib.file_digest(f,'sha256').hexdigest()
+                      after=p.stat()
+                      if (s.st_ino,s.st_size,s.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns): continue
+                      byhash.setdefault(h,[]).append((name,p,s))
+                  except OSError: pass
+          for group in byhash.values():
+              unique={(s.st_dev,s.st_ino): (name,s) for name,p,s in group}
+              if len(unique)<2: continue
+              sizebytes=sum(s.st_blocks*512 for name,s in unique.values())
+              print(f'DUPLICATE_GROUP copies={len(unique)} logical_each_MiB={group[0][2].st_size//1048576} allocated_total_MiB={sizebytes//1048576} categories={",".join(sorted({name for name,p,s in group}))}',flush=True)
+          print('after_free_MiB:',free(),flush=True)
+          print('No backup deletion, no model removal, no service restart',flush=True)
+          PY
