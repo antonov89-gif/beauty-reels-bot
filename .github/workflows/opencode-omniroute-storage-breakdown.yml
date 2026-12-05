@@ -1,0 +1,96 @@
+name: opencode-omniroute-storage-breakdown
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-omniroute-storage-breakdown.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Identify large router storage and disposable build candidates without changes
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 180 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - <<'PY'
+          import os, stat, hashlib, shutil, subprocess, http.client
+          from pathlib import Path
+          home=Path('/home/codespace')
+          known=set('node_modules .next cache .cache dist build .git logs log backups backup data db database tmp temp src public packages vendor storage models sessions assets skills memory config .turbo .npm downloads artifacts standalone server static .pnpm .output'.split())
+          def mib(p):
+              try:
+                  a=subprocess.run(['du','-skx','--',str(p)],capture_output=True,text=True,timeout=12)
+                  return int(a.stdout.split()[0])//1024 if a.returncode==0 else -1
+              except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): return -1
+          def label(n): return n if n in known else 'other-'+hashlib.sha256(n.encode()).hexdigest()[:10]
+          for path in (home,Path('/workspaces'),Path('/tmp')):
+              print('FILESYSTEM',str(path),'free_MiB',shutil.disk_usage(path).free//1048576,'device',path.stat().st_dev,flush=True)
+          roots=[]
+          for p in home.iterdir():
+              if p.is_symlink() or not p.is_dir() or p.resolve()!=p: continue
+              if 'omniroute' in p.name.lower() or hashlib.sha256(p.name.encode()).hexdigest()[:10]=='4de1456cd3':
+                  roots.append(p)
+          for p in roots:
+              is_router='omniroute' in p.name.lower()
+              print('LARGE_ROOT router_name_match',is_router,'size_MiB',mib(p),flush=True)
+              if not is_router:
+                  print('Unidentified directory: protected; no content scan',flush=True)
+                  continue
+              rows=[]
+              for q in p.iterdir():
+                  if q.is_symlink() or q.stat().st_dev!=p.stat().st_dev: continue
+                  n=mib(q)
+                  if n>=5: rows.append((n,q))
+              for n,q in sorted(rows,key=lambda x:x[0],reverse=True)[:20]:
+                  print('ROUTER_STORAGE',label(q.name),n,'MiB',flush=True)
+                  if q.name in ('.next','.cache','cache','build','dist','backups','backup','node_modules') and q.is_dir() and q.resolve()==q:
+                      for v in q.iterdir():
+                          if v.name not in known or v.is_symlink() or v.stat().st_dev!=q.stat().st_dev: continue
+                          k=mib(v)
+                          if k>=10: print('ROUTER_SUBDIR',label(q.name)+'/'+label(v.name),k,'MiB',flush=True)
+              print('ROUTER_STORAGE_CLASSIFICATION_ONLY: no cache or dependency is approved for deletion',flush=True)
+          for port,path in ((4096,'/global/health'),(20128,'/'),(3001,'/api/ping')):
+              try:
+                  c=http.client.HTTPConnection('127.0.0.1',port,timeout=3)
+                  c.request('GET',path,headers={'Connection':'close'})
+                  r=c.getresponse()
+                  print('LOCAL_HTTP',port,r.status,flush=True)
+                  c.close()
+              except OSError: print('LOCAL_HTTP',port,'unavailable',flush=True)
+          print('READ_ONLY: no restart, deletion, authorization or port changes',flush=True)
+          PY
