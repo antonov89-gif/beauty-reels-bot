@@ -1,0 +1,68 @@
+name: opencode-old-package-archive
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-old-package-archive.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Test existing archival worker and strict duplicate selection
+        run: |
+          set -euo pipefail
+          sudo -n python3 -B tools/disk-recovery/test_file_pack.py -v
+          python3 -B - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,'tools/disk-recovery')
+          import archive_old_packages as a
+          old=Path('/test/old'); keep=Path('/test/keep'); middle=Path('/test/middle'); latest=Path('/test/latest')
+          items=[('47161220197',old,a.ORIGINAL),('47222285305',keep,a.ORIGINAL),('47222285305',middle,a.PATCHED),('47406879305',latest,a.PATCHED)]
+          assert a.choose(items)==[(old,keep,a.ORIGINAL),(middle,latest,a.PATCHED)]
+          assert a.choose(items[:1])==[]
+          assert a.choose([items[2]])==[]
+          assert len(a.choose(items+[('47161220197',Path('/test/extra'),a.ORIGINAL)]))==1
+          print('Strict duplicate selection PASS')
+          PY
+      - name: Archive only verified older duplicate packages
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          tar -C tools -cf - disk-recovery/archive_old_packages.py disk-recovery/file_pack.py diagnostic-archive/scripts/archive_diagnostics.py diagnostic-archive/scripts/stream_verify.py |
+            timeout 480 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "sudo -n bash -c 'set -eu; umask 077; d=\$(mktemp -d /tmp/oc-archive-code.XXXXXXXX); trap \"rm -rf -- \\\"\$d\\\"\" EXIT; tar -xf - -C \"\$d\"; python3 -B \"\$d/disk-recovery/archive_old_packages.py\"'"
