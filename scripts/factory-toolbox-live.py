@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only live inventory for the existing toolbox deployment."""
-import hashlib,http.client,json,os,pathlib,sqlite3,stat,time,urllib.request
+import hashlib,http.client,json,os,pathlib,sqlite3,stat,time,urllib.request,sys
 P=pathlib.Path
 STATE=P.home()/'.local/state/factory-toolbox-transfer-30c5f606'
 HOME=P('/workspaces/.factory-toolbox')
@@ -76,15 +76,26 @@ def main():
    tables={}
    for table in ['session','message','part']:
     tables[table]=[x[0] for x in con.execute('SELECT id FROM '+table)]
-   (STATE/'history-ids.before.private.json').write_text(json.dumps(tables))
+   
+   ids=STATE/'history-ids.before.private.json'
+   if not ids.exists():ids.write_text(json.dumps(tables))
  if (HOME/'install.private.log').exists():
   text=(HOME/'install.private.log').read_text(errors='replace')
   out['installer']={'log_bytes':len(text),'sha256':hashfile(HOME/'install.private.log'),
       'tests':[l.strip() for l in text.splitlines() if l.startswith('Ran ') or l in ['OK','FAILED'] or l.startswith('FAILED (')],
       'error_classes':sorted(set(w for w in ['ModuleNotFoundError','RuntimeError','HTTPError','AssertionError','ENOSPC','ERROR:'] if w in text)),
       'last_stage':next((l.strip() for l in reversed(text.splitlines()) if l.startswith(('==','Installing pinned batch','Index mining skipped'))),None)}
- (STATE/'live-inventory.private.json').write_text(json.dumps(out,sort_keys=True))
- print('LIVE_TOOLBOX_INVENTORY='+json.dumps(out,sort_keys=True))
+ if (HOME/'install.private.log').exists():
+  out['installer_private_tail']=(HOME/'install.private.log').read_text(errors='replace')[-32000:]
+ run=sys.argv[1]
+ if not run.isdigit() or len(run)>20:raise ValueError('invalid report id')
+ folder=P.home()/'.local/state/opencode-archive-diagnostics'/run
+ folder.mkdir(mode=0o700,parents=True,exist_ok=False)
+ (folder/'report.json').write_text(json.dumps(out,sort_keys=True))
+ print('LIVE_TOOLBOX_SUMMARY='+json.dumps({
+  'sessions':out.get('database',{}).get('sessions'),'services':out['services'],
+  'opencode':out.get('opencode'),'memory_roots':out['memory_roots'],
+  'root_candidates':len(out['roots']),'installer':out.get('installer')},sort_keys=True))
 
 if __name__=='__main__':
  try:main()
