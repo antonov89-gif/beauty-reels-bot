@@ -31,6 +31,7 @@ def store(name, data):
 
 def prepare():
     key=STATE/'recipient.pem'
+    if key.is_symlink(): raise ValueError('symlink recipient key')
     if not key.exists():
         command(['openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:3072','-out',str(key)])
         key.chmod(0o600)
@@ -120,7 +121,12 @@ def receive():
     store('source-receipt.json',json.dumps(receipt,sort_keys=True).encode())
     # Atomic install under the transfer lock. Destination cannot be raced by
     # another invocation of this handoff.
-    os.rename(stage,SOURCE)
+    import ctypes, errno
+    libc=ctypes.CDLL(None,use_errno=True)
+    rename=getattr(libc,'renameat2',None)
+    if rename is None:raise ValueError('atomic no-replace rename unavailable')
+    if rename(-100,os.fsencode(stage),-100,os.fsencode(SOURCE),1):
+        raise OSError(ctypes.get_errno(),'no-replace source publication failed')
     print('PINNED_SOURCE_RECEIVED='+json.dumps(receipt,sort_keys=True))
 
 def main():

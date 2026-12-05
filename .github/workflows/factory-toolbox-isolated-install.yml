@@ -5,7 +5,7 @@ on:
       action:
         description: Existing Codespace private-source handoff stage
         type: choice
-        options: [prepare, install, complete, integrate, audit]
+        options: [prepare, install, complete, integrate, agents, audit]
         default: prepare
       envelope:
         description: Recipient-encrypted one-time download capability
@@ -137,6 +137,18 @@ jobs:
             timeout 150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
             timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
             test "$integrate_rc" = 0
+          elif [ "$TRANSFER_ACTION" = agents ]; then
+            helper=$(base64 -w0 scripts/factory-toolbox-agents.py)
+            remote="printf %s '$helper' | base64 -d | /workspaces/.factory-toolbox/venv/bin/python -B - $GITHUB_RUN_ID > /workspaces/.factory-toolbox/agents-integration.private.log 2>&1"
+            set +e
+            timeout 700 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+            agents_rc=$?
+            set -e
+            helper=$(base64 -w0 scripts/factory-toolbox-live.py)
+            remote="printf %s '$helper' | base64 -d | python3 -B - $GITHUB_RUN_ID"
+            timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+            timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
+            test "$agents_rc" = 0
           elif [ "$TRANSFER_ACTION" = audit ]; then
             helper=$(base64 -w0 scripts/factory-toolbox-live.py)
             remote="printf %s '$helper' | base64 -d | python3 -B - $GITHUB_RUN_ID"

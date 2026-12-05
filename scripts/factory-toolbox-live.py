@@ -190,6 +190,9 @@ def main():
    r=subprocess.run([exe]+command[1:],capture_output=True,text=True,env=child_env,timeout=25)
    out['agent_cli_capabilities'][' '.join(command)]={'exit':r.returncode,'private_output':(r.stdout+r.stderr)[-14000:]}
   except Exception as e:out['agent_cli_capabilities'][' '.join(command)]={'error_class':type(e).__name__}
+ out['toolbox_agent_integrations']=[]
+ for receipt in STATE.glob('agents-*/result.private.json'):
+  out['toolbox_agent_integrations'].append({'path':str(receipt),'result':json.loads(receipt.read_text())})
  out['toolbox_integrations']=[]
  for receipt in STATE.glob('integration-*/result.private.json'):
   data=json.loads(receipt.read_text())
