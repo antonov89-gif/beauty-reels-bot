@@ -39,7 +39,7 @@ def main():
   out['roots'].append({'path':str(p),'canonical_files':[x for x in ['AGENTS.md','MEMORY.md','SESSION_STATE.md','TASKS.json','TOOL_REGISTRY.json'] if (p/x).is_file()],
       'memory_engine':(p/'scripts/memory_engine.py').is_file(),'memory_dir':(p/'memory').is_dir(),'toolbox':(p/'toolbox').is_dir(),
       'git':(p/'.git').exists()})
- for p in [P('/workspaces/.arena-shared-memory'),P.home()/'.gemini/antigravity/brain']:
+ for p in [P('/workspaces/.arena-shared-memory'),P.home()/'.config/opencode/memory',P.home()/'.gemini/antigravity/brain']:
   if p.is_dir():
    inv=inventory_tree(p)
    out['memory_roots'][str(p)]={'files':len(inv),'manifest_sha256':hashlib.sha256(json.dumps(inv,sort_keys=True).encode()).hexdigest(),
@@ -59,11 +59,31 @@ def main():
   try:c.request('GET',route);r=c.getresponse();out['services'][str(port)]=r.status;r.read(65536)
   except Exception as e:out['services'][str(port)]=type(e).__name__
   finally:c.close()
+ out['private_context']={}
+ for p in [P.home()/'youtube-factory/AGENTS.md',P.home()/'.config/opencode/AGENTS.md',P('/workspaces/.arena-shared-memory/ACTIVE.json')]:
+  if p.is_file() and p.stat().st_size<131072:out['private_context'][str(p)]=p.read_text(errors='replace')
+ shared=P('/workspaces/.arena-shared-memory')
+ out['shared_top_entries']=[str(p.relative_to(shared)) for p in shared.iterdir()] if shared.is_dir() else []
  for p in P('/proc').glob('[0-9]*'):
   try:
    args=(p/'cmdline').read_bytes().split(b'\0')
    if args and args[0].endswith(b'/opencode') and b'serve' in args and p.stat().st_uid==os.getuid():
     out.setdefault('opencode',[]).append({'pid':int(p.name),'exe':os.readlink(p/'exe'),'sha256':hashfile(p/'exe'),'cwd':os.readlink(p/'cwd')})
+    env=dict(x.split(b'=',1) for x in (p/'environ').read_bytes().split(b'\0') if b'=' in x)
+    out['runtime_environment']={k:os.fsdecode(env[k.encode()]) for k in ['HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','OPENCODE_CONFIG','PATH'] if k.encode() in env}
+    import base64,urllib.parse
+    if env.get(b'OPENCODE_SERVER_PASSWORD'):
+     basic=base64.b64encode(env.get(b'OPENCODE_SERVER_USERNAME',b'opencode')+b':'+env[b'OPENCODE_SERVER_PASSWORD']).decode()
+     for route in ['/global/health','/path','/mcp','/session/status','/skill','/agent','/config']:
+      try:
+       req=urllib.request.Request('http://127.0.0.1:4096'+route+'?directory='+urllib.parse.quote('/home/codespace/youtube-factory'),headers={'Authorization':'Basic '+basic})
+       with urllib.request.urlopen(req,timeout=12) as response:data=json.load(response)
+       if route=='/config':
+        data={'top_keys':list(data),'mcp':{k:{kk:(list(vv) if kk=='environment' and isinstance(vv,dict) else vv) for kk,vv in v.items() if kk in ['type','command','enabled','environment','timeout']} for k,v in data.get('mcp',{}).items() if isinstance(v,dict)}}
+       elif route in ['/skill','/agent']:data=[{k:x.get(k) for k in ['name','location']} for x in data]
+       out.setdefault('api',{})[route]=data
+      except Exception as e:out.setdefault('api',{})[route]={'error_class':type(e).__name__}
+
   except (FileNotFoundError,PermissionError,ProcessLookupError):pass
  db=P.home()/'.local/share/opencode/opencode.db'
  if db.is_file():

@@ -5,7 +5,7 @@ on:
       action:
         description: Existing Codespace private-source handoff stage
         type: choice
-        options: [prepare, install, audit]
+        options: [prepare, install, complete, audit]
         default: prepare
       envelope:
         description: Recipient-encrypted one-time download capability
@@ -61,15 +61,27 @@ jobs:
           remote="set -eu; umask 077; d=\$(mktemp -d /tmp/toolbox-handoff.XXXXXXXX); trap 'rm -f \"\$d/receiver.py\"; rmdir \"\$d\"' EXIT; printf %s '$helper' | base64 -d >\"\$d/receiver.py\"; python3 -B \"\$d/receiver.py\""
           if [ "$TRANSFER_ACTION" = prepare ]; then
             timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote prepare")"
-          elif [ "$TRANSFER_ACTION" = install ]; then
+          elif [ "$TRANSFER_ACTION" = install ] || [ "$TRANSFER_ACTION" = complete ]; then
+            if [ "$TRANSFER_ACTION" = install ]; then
             test -n "$TRANSFER_ENVELOPE"
             printf %s "$TRANSFER_ENVELOPE" | timeout 180 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote receive")"
+            fi
             remote=$(cat <<'REMOTE'
           set -euo pipefail
           umask 077
           home=/workspaces/.factory-toolbox
           src=/workspaces/.factory-toolbox-arena-source-30c5f606
           test -f "$src/scripts/setup-toolbox.sh"
+          python3 -B - "$src" <<'VERIFY'
+          import hashlib,sys
+          from pathlib import Path
+          expected={"scripts/setup-toolbox.sh":"f1bf2e42e60f63e5e4260c86b201a7e93552fcbd","toolbox/install_runtime.py":"9636b60f210d09fd1a457b0b2e067ed3c9ad538a","toolbox/paths.py":"4f2baedddfb8e1cae352c748adae508aef9bac00","toolbox/requirements.lock":"2f547edeb733c83d8d282ec1ae6947cca9f84f14"}
+          for rel,want in expected.items():
+              p=Path(sys.argv[1])/rel
+              assert not p.is_symlink()
+              b=p.read_bytes()
+              assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()==want
+          VERIFY
           test ! -L "$home"
           mkdir -m 700 -p "$home"
           cd "$src"
@@ -81,16 +93,24 @@ jobs:
             echo "BLOCKED: original disk preflight failed; private log retained"; exit 1
           fi
           echo "TOOLBOX_DISK_PREFLIGHT_PASS"
-          if ! clean bash scripts/setup-toolbox.sh --home "$home" --profile compact --no-mine >>"$log" 2>&1; then
+          if ! clean bash scripts/setup-toolbox.sh --home "$home" --profile compact >>"$log" 2>&1; then
             echo "BLOCKED: original installer or tests failed; private log retained"; exit 1
           fi
           echo "ORIGINAL_SETUP_AND_TESTS_PASS"
           clean "$home/venv/bin/python" -B -c "import importlib.metadata as m; print('HEADROOM',m.version('headroom-ai')); print('MEMPALACE',m.version('mempalace'))"
           python3 -B -c "import shutil; print('FREE_MiB',shutil.disk_usage('/workspaces').free//1048576)"
-          echo "ISOLATED_RUNTIME_INSTALLED; LIVE_CANONICAL_SYNC_NOT_RUN; AGENT_CONFIGS_UNCHANGED"
+          echo "ISOLATED_RUNTIME_INSTALLED; ARENA_PINNED_REFERENCE_INDEX_ONLY; AGENT_CONFIGS_UNCHANGED"
           REMOTE
           )
+            set +e
             timeout 1700 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+            install_rc=$?
+            set -e
+            helper=$(base64 -w0 scripts/factory-toolbox-live.py)
+            remote="printf %s '$helper' | base64 -d | python3 -B - $GITHUB_RUN_ID"
+            timeout 150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+            timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - "$GITHUB_RUN_ID" "$PUBLIC_KEY" < scripts/read-opencode-archive-report.py
+            test "$install_rc" = 0
           elif [ "$TRANSFER_ACTION" = audit ]; then
             helper=$(base64 -w0 scripts/factory-toolbox-live.py)
             remote="printf %s '$helper' | base64 -d | python3 -B - $GITHUB_RUN_ID"
