@@ -1,0 +1,158 @@
+# =============================================================================
+# Проверка бесплатных моделей OpenCode Zen по одной, с отдельным job на модель.
+#
+# Статус каждого job (зелёный/красный) читается через API без доступа к логам:
+# зелёный = модель ответила непустым текстом без ошибки.
+#
+# Запуск только вручную. Параметр apply_tuning=true дополнительно ставит
+# предел ожидания chunkTimeout для провайдера opencode (с откатом при ошибке).
+# Секреты: CODESPACES_PAT, OPENCODE_SERVER_PASSWORD (не печатаются).
+# Порт, туннель, OpenCode, сессии, модели, MCP, Skills, токены не меняются.
+# =============================================================================
+name: opencode-model-check
+
+on:
+  push:
+    branches:
+      - arena/a6df2069-beauty-reels-bot
+    paths:
+      - ".github/workflows/opencode-model-check.yml"
+      - "scripts/opencode-model-check.sh"
+      - "scripts/opencode-tune-free.sh"
+  workflow_dispatch:
+    inputs:
+      apply_tuning:
+        description: "Применить chunkTimeout для провайдера opencode (с откатом)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+
+env:
+  CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+  OPENCODE_PORT: "4096"
+
+jobs:
+  tune:
+    # Применение: вручную (apply_tuning) или коммит с меткой [apply-tuning] в сообщении
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply_tuning) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[apply-tuning]') || contains(github.event.head_commit.message, '[revert-tuning]'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+    steps:
+      - name: Проверка секретов
+        env:
+          CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$CODESPACES_PAT" ] || { echo "::error::Не задан CODESPACES_PAT"; exit 1; }
+          [ -n "$OPENCODE_SERVER_PASSWORD" ] || { echo "::error::Не задан OPENCODE_SERVER_PASSWORD"; exit 1; }
+          echo "OK: секреты заданы."
+
+      - uses: actions/checkout@v4
+
+      - name: Готовность Codespace и SSH (без изменения порта)
+        run: |
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+
+      - name: Копирование скриптов в Codespace
+        run: |
+          set -euo pipefail
+          REMOTE_DIR="$(tar czf - scripts/opencode-guardian.sh scripts/opencode-tune-free.sh scripts/opencode-model-check.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-tune.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
+            | tail -n1)"
+          case "$REMOTE_DIR" in /tmp/oc-tune.*) ;; *) echo "::error::Неожиданный путь: $REMOTE_DIR"; exit 1 ;; esac
+          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
+
+      - name: Применить chunkTimeout (с откатом при ошибке) или вернуть исходный конфиг ([revert-tuning])
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          ARG=""
+          if [[ "$COMMIT_MSG" == *"[revert-tuning]"* ]]; then ARG="--revert"; fi
+          echo "режим: ${ARG:-apply}"
+          publish() {
+            # Краткая сводка в аннотации (без секретов), читается через API без логов
+            local name="$1" rc="$2" out="$3" sum
+            sum="$(printf '%s\n' "$out" | grep -v '^\s*$' | tail -n 40 \
+              | sed -E 's/(sk-|nvapi-|Bearer )[A-Za-z0-9._~+\/=-]+/\1***/g; s/(password|token|secret)[^ ]*/\1***/Ig' \
+              | tr '\n' '|' | cut -c1-3900)"
+            if [ "$rc" -eq 0 ]; then echo "::notice title=$name rc=$rc::${sum:-пусто}"; else echo "::error title=$name rc=$rc::${sum:-пусто}"; fi
+          }
+          set +e
+          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-tune-free.sh' $ARG" 2>&1)"
+          RC=$?
+          printf '%s\n' "$OUT"
+          publish "tune" "$RC" "$OUT"
+          [ "$RC" -eq 0 ] || exit "$RC"
+
+      - name: Очистка
+        if: ${{ always() && env.REMOTE_DIR != '' }}
+        run: gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" || true
+
+  check:
+    needs: [tune]
+    if: ${{ always() && needs.tune.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: deepseek-v4.1-flash-free,      mode: plain,   sync: "300" }
+          - { model: mimo-v2.6-flash-free,          mode: plain,   sync: "300" }
+          - { model: nemotron-3.5-super-vl-free,    mode: plain,   sync: "300" }
+    name: ${{ matrix.model }} / ${{ matrix.mode }}
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+    steps:
+      - name: Проверка секретов
+        env:
+          CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
+        run: |
+          [ -n "$CODESPACES_PAT" ] || { echo "::error::Не задан CODESPACES_PAT"; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - name: Готовность Codespace и SSH (без изменения порта)
+        run: |
+          bash scripts/codespace-control.sh ensure-available
+          bash scripts/codespace-control.sh ssh-ready
+
+      - name: Копирование скриптов в Codespace
+        run: |
+          set -euo pipefail
+          REMOTE_DIR="$(tar czf - scripts/opencode-guardian.sh scripts/opencode-model-check.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-check.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
+            | tail -n1)"
+          case "$REMOTE_DIR" in /tmp/oc-check.*) ;; *) echo "::error::Неожиданный путь: $REMOTE_DIR"; exit 1 ;; esac
+          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
+
+      - name: Тест ${{ matrix.model }} (${{ matrix.mode }}, предел ${{ matrix.sync }} с)
+        run: |
+          publish() {
+            # Краткая сводка в аннотации (без секретов), читается через API без логов
+            local name="$1" rc="$2" out="$3" sum
+            sum="$(printf '%s\n' "$out" | grep -v '^\s*$' | tail -n 40 \
+              | sed -E 's/(sk-|nvapi-|Bearer )[A-Za-z0-9._~+\/=-]+/\1***/g; s/(password|token|secret)[^ ]*/\1***/Ig' \
+              | tr '\n' '|' | cut -c1-3900)"
+            if [ "$rc" -eq 0 ]; then echo "::notice title=$name rc=$rc::${sum:-пусто}"; else echo "::error title=$name rc=$rc::${sum:-пусто}"; fi
+          }
+          set +e
+          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "SYNC_MAX=${{ matrix.sync }} bash '$REMOTE_DIR/scripts/opencode-model-check.sh' '${{ matrix.model }}' '${{ matrix.mode }}'" 2>&1)"
+          RC=$?
+          printf '%s\n' "$OUT"
+          publish "${{ matrix.model }}/${{ matrix.mode }}" "$RC" "$OUT"
+          exit "$RC"
+
+      - name: Очистка
+        if: ${{ always() && env.REMOTE_DIR != '' }}
+        run: gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" || true

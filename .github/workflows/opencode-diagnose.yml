@@ -1,0 +1,101 @@
+# =============================================================================
+# Диагностика ответов моделей OpenCode (Nemotron, DeepSeek).
+#
+# Только чтение и тестовые запросы: не меняет порт, не переустанавливает OpenCode,
+# не удаляет сессии, модели, MCP, Skills и настройки. Создаёт тестовые сессии
+# с заголовком "DIAG ..." — их можно удалить вручную.
+#
+# Запуск: вручную (workflow_dispatch) либо при изменении файлов диагностики в этой ветке.
+# Секреты: CODESPACES_PAT, OPENCODE_SERVER_PASSWORD (не печатаются).
+# =============================================================================
+name: opencode-diagnose
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/a6df2069-beauty-reels-bot
+    paths:
+      - ".github/workflows/opencode-diagnose.yml"
+      - "scripts/opencode-diagnose*.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+
+env:
+  CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+  OPENCODE_PORT: "4096"
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+
+    steps:
+      - name: Проверка обязательных секретов
+        env:
+          CODESPACES_PAT: ${{ secrets.CODESPACES_PAT }}
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "$CODESPACES_PAT" ] || missing="$missing CODESPACES_PAT"
+          [ -n "$OPENCODE_SERVER_PASSWORD" ] || missing="$missing OPENCODE_SERVER_PASSWORD"
+          if [ -n "$missing" ]; then echo "::error::Не заданы секреты:$missing"; exit 1; fi
+          echo "OK: секреты заданы."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Готовность Codespace (без изменения порта)
+        run: bash scripts/codespace-control.sh ensure-available
+
+      - name: Готовность SSH
+        run: bash scripts/codespace-control.sh ssh-ready
+
+      - name: Копирование диагностических скриптов в Codespace
+        run: |
+          set -euo pipefail
+          REMOTE_DIR="$(tar czf - scripts/opencode-diagnose.sh \
+            | gh codespace ssh -c "$CODESPACE_NAME" -- 'D=$(mktemp -d /tmp/oc-diag.XXXXXX) && tar xzf - -C "$D" && echo "$D"' \
+            | tail -n1)"
+          case "$REMOTE_DIR" in /tmp/oc-diag.*) ;; *) echo "::error::Неожиданный путь: $REMOTE_DIR"; exit 1 ;; esac
+          echo "REMOTE_DIR=$REMOTE_DIR" >> "$GITHUB_ENV"
+
+      - name: Диагностика внутри Codespace (логи, конфиг, провайдеры, локальная генерация)
+        run: |
+          set +e
+          OUT="$(gh codespace ssh -c "$CODESPACE_NAME" -- "bash '$REMOTE_DIR/scripts/opencode-diagnose.sh'" 2>&1)"
+          RC=$?
+          echo "$OUT"
+          echo "--- код возврата удалённой диагностики: $RC"
+          LINE="$(echo "$OUT" | grep '^DIAG_MODELS=' | head -n1 || true)"
+          if [ -n "$LINE" ]; then
+            echo "$LINE" >> "$GITHUB_ENV"
+            echo "Модели для внешнего теста: ${LINE#DIAG_MODELS=}"
+          else
+            echo "::warning::Модели Nemotron/DeepSeek не найдены в списке провайдеров"
+          fi
+
+      - name: Внешний тест через туннель (SSE + синхронный запрос, полный текст)
+        env:
+          OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+        run: |
+          set +e
+          bash scripts/opencode-diagnose-external.sh "https://$CODESPACE_NAME-$OPENCODE_PORT.app.github.dev"
+          RC=$?
+          echo "код возврата внешнего теста: $RC"
+          if [ "$RC" -ne 0 ]; then echo "::error::Внешний тест не получил полноценный ответ модели"; fi
+          exit $RC
+
+      - name: Очистка временного каталога в Codespace
+        if: ${{ always() && env.REMOTE_DIR != '' }}
+        run: |
+          gh codespace ssh -c "$CODESPACE_NAME" -- "rm -rf '$REMOTE_DIR'" \
+            || echo "::warning::Не удалось удалить $REMOTE_DIR"
