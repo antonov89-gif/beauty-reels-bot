@@ -5,15 +5,12 @@ on:
       action:
         description: Existing Codespace private-source handoff stage
         type: choice
-        options: [prepare, install]
+        options: [prepare, install, audit]
         default: prepare
       envelope:
         description: Recipient-encrypted one-time download capability
         type: string
         default: ''
-  push:
-    branches: [chatgpt/opencode-archive-diagnostic]
-    paths: [.github/workflows/factory-toolbox-isolated-install.yml]
 permissions:
   contents: read
 concurrency:
@@ -93,6 +90,10 @@ jobs:
           REMOTE
           )
             timeout 1700 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
+          elif [ "$TRANSFER_ACTION" = audit ]; then
+            helper=$(base64 -w0 scripts/factory-toolbox-live.py)
+            remote="printf %s '$helper' | base64 -d | python3 -B -"
+            timeout 150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "bash -c $(printf '%q' "$remote")"
           else
             echo 'Invalid stage'; exit 1
           fi

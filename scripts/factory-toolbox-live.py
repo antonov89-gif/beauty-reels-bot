@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Read-only live inventory for the existing toolbox deployment."""
+import hashlib,http.client,json,os,pathlib,sqlite3,stat,time,urllib.request
+P=pathlib.Path
+STATE=P.home()/'.local/state/factory-toolbox-transfer-30c5f606'
+HOME=P('/workspaces/.factory-toolbox')
+
+def hashfile(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for block in iter(lambda:f.read(1048576),b''):h.update(block)
+ return h.hexdigest()
+
+def inventory_tree(root):
+ out={}
+ if not root.is_dir():return out
+ for base,dirs,files in os.walk(root,followlinks=False):
+  dirs[:]=[d for d in dirs if not (P(base)/d).is_symlink() and d not in {'.git','node_modules','__pycache__'}]
+  for n in files:
+   p=P(base)/n
+   if not p.is_symlink() and p.is_file():out[str(p)]=hashfile(p)
+ return out
+
+def main():
+ os.umask(0o077)
+ if str(P.home())!='/home/codespace':raise ValueError('wrong host')
+ out={'created':time.time(),'roots':[],'memory_roots':{},'configs':{},'services':{}}
+ roots=[]
+ skip={'.git','node_modules','.cache','.local','.npm','.nvm','.rustup','.cargo','.vscode-remote','.vscode',
+       '.factory-toolbox','.factory-toolbox-arena-source-30c5f606','venv','.venv','__pycache__','snapshots'}
+ for start in ['/workspaces','/home/codespace']:
+  for base,dirs,files in os.walk(start,followlinks=False):
+   rel=P(base).relative_to(start)
+   dirs[:]=[d for d in dirs if len(rel.parts)<4 and d not in skip and not d.startswith(('.opencode-', '.factory-toolbox-source-')) and not (P(base)/d).is_symlink()]
+   if 'memory_engine.py' in files or any(n in files for n in ['AGENTS.md','MEMORY.md','SESSION_STATE.md']):
+    root=P(base).parent if P(base).name=='scripts' and 'memory_engine.py' in files else P(base)
+    if root not in roots:roots.append(root)
+ for p in sorted(roots):
+  out['roots'].append({'path':str(p),'canonical_files':[x for x in ['AGENTS.md','MEMORY.md','SESSION_STATE.md','TASKS.json','TOOL_REGISTRY.json'] if (p/x).is_file()],
+      'memory_engine':(p/'scripts/memory_engine.py').is_file(),'memory_dir':(p/'memory').is_dir(),'toolbox':(p/'toolbox').is_dir(),
+      'git':(p/'.git').exists()})
+ for p in [P('/workspaces/.arena-shared-memory'),P.home()/'.gemini/antigravity/brain']:
+  if p.is_dir():
+   inv=inventory_tree(p)
+   out['memory_roots'][str(p)]={'files':len(inv),'manifest_sha256':hashlib.sha256(json.dumps(inv,sort_keys=True).encode()).hexdigest(),
+      'snapshots':len(list((p/'snapshots').iterdir())) if (p/'snapshots').is_dir() else None}
+   (STATE/('inventory-'+p.name+'.private.json')).write_text(json.dumps(inv,sort_keys=True))
+ for p,top in [(P.home()/'.config/opencode/opencode.json','mcp'),(P.home()/'.gemini/config/mcp_config.json','mcpServers'),(P.home()/'.codex/config.toml','mcp_servers')]:
+  if p.is_file():
+   try:
+    if p.suffix=='.toml':
+     import tomllib
+     x=tomllib.loads(p.read_text())
+    else:x=json.loads(p.read_text())
+    out['configs'][str(p)]={'mcp_keys':list(x.get(top,{})),'sha256':hashfile(p)}
+   except Exception as e:out['configs'][str(p)]={'error_class':type(e).__name__}
+ for port,route in [(4096,'/global/health'),(4097,'/'),(3001,'/v1/models'),(20128,'/api/health')]:
+  c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+  try:c.request('GET',route);r=c.getresponse();out['services'][str(port)]=r.status;r.read(65536)
+  except Exception as e:out['services'][str(port)]=type(e).__name__
+  finally:c.close()
+ for p in P('/proc').glob('[0-9]*'):
+  try:
+   args=(p/'cmdline').read_bytes().split(b'\0')
+   if args and args[0].endswith(b'/opencode') and b'serve' in args and p.stat().st_uid==os.getuid():
+    out.setdefault('opencode',[]).append({'pid':int(p.name),'exe':os.readlink(p/'exe'),'sha256':hashfile(p/'exe'),'cwd':os.readlink(p/'cwd')})
+  except (FileNotFoundError,PermissionError,ProcessLookupError):pass
+ db=P.home()/'.local/share/opencode/opencode.db'
+ if db.is_file():
+  with sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=5) as con:
+   out['database']={'sessions':con.execute('SELECT count(*) FROM session').fetchone()[0],
+        'integrity':con.execute('PRAGMA quick_check').fetchone()[0],
+        'directories':[x[0] for x in con.execute('SELECT DISTINCT directory FROM session')]}
+   # IDs stay in Codespace. This is an additive-preservation baseline, not a
+   # copied private DB and never an authorization to rewrite live history.
+   tables={}
+   for table in ['session','message','part']:
+    tables[table]=[x[0] for x in con.execute('SELECT id FROM '+table)]
+   (STATE/'history-ids.before.private.json').write_text(json.dumps(tables))
+ if (HOME/'install.private.log').exists():
+  text=(HOME/'install.private.log').read_text(errors='replace')
+  out['installer']={'log_bytes':len(text),'sha256':hashfile(HOME/'install.private.log'),
+      'tests':[l.strip() for l in text.splitlines() if l.startswith('Ran ') or l in ['OK','FAILED'] or l.startswith('FAILED (')],
+      'error_classes':sorted(set(w for w in ['ModuleNotFoundError','RuntimeError','HTTPError','AssertionError','ENOSPC','ERROR:'] if w in text)),
+      'last_stage':next((l.strip() for l in reversed(text.splitlines()) if l.startswith(('==','Installing pinned batch','Index mining skipped'))),None)}
+ (STATE/'live-inventory.private.json').write_text(json.dumps(out,sort_keys=True))
+ print('LIVE_TOOLBOX_INVENTORY='+json.dumps(out,sort_keys=True))
+
+if __name__=='__main__':
+ try:main()
+ except Exception as e:print('LIVE_AUDIT_BLOCKED:'+type(e).__name__);raise SystemExit(1)
