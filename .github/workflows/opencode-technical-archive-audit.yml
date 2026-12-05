@@ -1,0 +1,97 @@
+name: opencode-technical-archive-audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-technical-archive-audit.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Read only inventory of historic technical archives
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- "sudo -n python3 -B -" <<'PY'
+          import os, stat, hashlib, shutil, collections, pathlib
+          home=pathlib.Path('/home/codespace')
+          state=home/'.local/state'
+          groups=('opencode-rollout','opencode-bootstrap-inputs','opencode-cold-validation','opencode-file-archives','opencode-archive-diagnostics')
+          blocked=('memory','skills','agents','workspace','project','asset','session','kimi','arena','codex','secret','credential','token','config','database','sqlite')
+          byhash=collections.defaultdict(list)
+          totals=collections.Counter()
+          errors=0
+          print('free_before_MiB:',shutil.disk_usage(home).free//1048576,flush=True)
+          for group in groups:
+              base=state/group
+              if not base.is_dir() or base.resolve()!=base: continue
+              dev=base.stat().st_dev
+              for root, dirs, files in os.walk(base,followlinks=False):
+                  dirs[:]=[n for n in dirs if not any(x in n.lower() for x in blocked) and not (pathlib.Path(root)/n).is_symlink() and (pathlib.Path(root)/n).stat().st_dev==dev]
+                  for name in files:
+                      p=pathlib.Path(root)/name
+                      try:
+                          s=p.lstat()
+                          if not stat.S_ISREG(s.st_mode) or s.st_dev!=dev or s.st_nlink!=1 or s.st_size<8*1048576 or p.resolve()!=p or any(x in name.lower() for x in blocked) or name.lower().endswith(('.db','.db-wal','.db-shm','.sqlite','.sqlite3','.json','.jsonl')): continue
+                          with p.open('rb') as f:
+                              head=f.read(16)
+                              if head.startswith(b'SQLite format'): continue
+                              kind='elf' if head.startswith(b'\x7fELF') else 'gzip' if head.startswith(b'\x1f\x8b') else 'zip' if head.startswith(b'PK\x03\x04') else 'other'
+                              if kind=='other' and not name.lower().endswith(('.tar','.tar.zst','.tgz','.xz','.bz2')): continue
+                              f.seek(0)
+                              h=hashlib.file_digest(f,'sha256').hexdigest()
+                          t=p.lstat()
+                          if (s.st_ino,s.st_size,s.st_mtime_ns)!=(t.st_ino,t.st_size,t.st_mtime_ns): continue
+                          alloc=s.st_blocks*512
+                          totals[(group,kind)]+=alloc
+                          byhash[h].append((group,kind,alloc))
+                      except OSError:
+                          errors+=1
+          for (group,kind),size in sorted(totals.items()):
+              print('TECHNICAL',group,kind,'allocated_MiB',size//1048576)
+          potential=0
+          for h,items in byhash.items():
+              if len(items)>1:
+                  gain=sum(x[2] for x in items)-max(x[2] for x in items)
+                  potential+=gain
+                  print('DUPLICATE sha256_prefix',h[:12],'copies',len(items),'upper_bound_MiB',gain//1048576,'groups',','.join(sorted(set(x[0] for x in items))))
+          print('duplicate_upper_bound_MiB:',potential//1048576)
+          print('read_errors:',errors)
+          print('free_after_MiB:',shutil.disk_usage(home).free//1048576)
+          print('READ_ONLY: no deletion, compression, config change or restart')
+          PY
