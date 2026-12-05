@@ -1,0 +1,77 @@
+name: opencode-disk-pressure-audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-disk-pressure-audit.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Read-only disk allocation summary (no private filenames)
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 240 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
+          import os, shutil, subprocess
+          from pathlib import Path
+          home = Path.home()
+          for label, p in [('root',Path('/')),('workspaces',Path('/workspaces')),('home',home),('tmp',Path('/tmp'))]:
+              if p.exists():
+                  t,u,f=shutil.disk_usage(p)
+                  s=os.statvfs(p)
+                  print(f'filesystem {label}: total_MiB={t//1048576} used_MiB={u//1048576} free_MiB={f//1048576} free_inodes={s.f_favail}',flush=True)
+          paths = [('pip_http_cache',home/'.cache/pip/http-v2'),('pip_legacy_http_cache',home/'.cache/pip/http'),('pip_wheels',home/'.cache/pip/wheels'),('npm_content_cache',home/'.npm/_cacache'),('npm_logs',home/'.npm/_logs'),('user_cache',home/'.cache'),('user_local',home/'.local'),('apt_archives',Path('/var/cache/apt/archives')),('var_logs',Path('/var/log')),('docker_storage',Path('/var/lib/docker')),('tmp',Path('/tmp')),('workspaces',Path('/workspaces')),('factory_root',home/'youtube-factory'),('opencode_data',home/'.local/share/opencode'),('toolbox',Path('/workspaces/.factory-toolbox'))]
+          for label,p in paths:
+              if not p.exists(): print(f'{label}: absent',flush=True); continue
+              try:
+                  r=subprocess.run(['du','-skx','--',str(p)],capture_output=True,text=True,timeout=9)
+                  kb=int(r.stdout.split()[0])
+                  print(f'{label}: MiB={kb//1024} complete={r.returncode==0}',flush=True)
+              except (OSError,ValueError,IndexError,subprocess.TimeoutExpired):
+                  print(f'{label}: unavailable',flush=True)
+          # Aggregate only; no commands, user paths or secrets in logs.
+          print('port_listeners:',flush=True)
+          try:
+              r=subprocess.run(['ss','-H','-ltn'],capture_output=True,text=True,timeout=3)
+              for port in (3001,4096,4097,8790,20128,20131,20132):
+                  present=any(len(row.split())>3 and row.split()[3].rsplit(':',1)[-1]==str(port) for row in r.stdout.splitlines())
+                  print(f'{port}: {present}',flush=True)
+          except (OSError,subprocess.TimeoutExpired): print('listener check unavailable',flush=True)
+          print('READ_ONLY_COMPLETE: no removal or restart',flush=True)
+          PY
