@@ -119,10 +119,17 @@ jobs:
           before=shutil.disk_usage(h).free
           require(not connections().strip(),'router has active connections')
           pids=set(int(x) for x in re.findall(r'pid=(\d+)',listener()))
-          require(len(pids)==1,'router listener ownership ambiguous')
-          pid=pids.pop(); ident=process(pid)
-          require(ident and ident[0]==uid and ident[1].lower().startswith('omniroute') and under(ident[2],root),'listener identity not router')
-          require(set(references())<={pid},'another process uses dependencies')
+          require(len(pids)<=1,'router listener ownership ambiguous')
+          pid=next(iter(pids),None); ident=process(pid) if pid else None
+          require(pid is not None or not listener().strip(),'listener without identifiable process')
+          if pid is not None:
+              require(ident and ident[0]==uid and ident[1].lower().startswith('omniroute') and under(ident[2],root),'listener identity not router')
+          allowed={pid} if pid is not None else set()
+          for i in range(60):
+              remaining=set(references())-allowed
+              if not remaining:break
+              time.sleep(0.5)
+          require(not remaining,'unrelated process still uses dependencies')
           # Lock the existing guardian against concurrent recovery. Never create a new lock.
           lp=h/'.local/state/omniroute-start/guardian.lock'
           lf=None
@@ -132,32 +139,45 @@ jobs:
           # A separate temporary filesystem was verified in the previous audit; retain a full local rollback copy there.
           require(Path('/tmp').stat().st_dev!=target.stat().st_dev,'temporary storage not separate')
           require(shutil.disk_usage('/tmp').free>6*1024**3,'insufficient rollback staging capacity')
-          backup=Path(tempfile.mkdtemp(prefix='omniroute-owner-removal-',dir='/tmp'))
-          archive=backup/'node_modules.tar'
+          candidates=[]
+          for d in Path('/tmp').glob('omniroute-owner-removal-*'):
+              a=d/'node_modules.tar'
+              if d.is_symlink() or not d.is_dir() or d.stat().st_uid!=0 or d.stat().st_mode&0o077:continue
+              if a.is_symlink() or not a.is_file() or a.stat().st_uid!=0 or a.stat().st_nlink!=1 or a.stat().st_mode&0o077:continue
+              if a.stat().st_size>1024**3:candidates.append(a)
+          require(len(candidates)==1,'verified prior archive unavailable or ambiguous')
+          archive=candidates[0]
           print('BEFORE_FREE_MiB',before//1048576,flush=True)
-          print('Temporary private rollback archive: staging',flush=True)
-          subprocess.run(['tar','--acls','--xattrs','--numeric-owner','--one-file-system','-cf',str(archive),'-C',str(root),'node_modules'],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=480,check=True)
-          os.chmod(archive,0o600)
+          print('Revalidating previous private rollback archive',flush=True)
+          import tarfile
+          with tarfile.open(archive,'r:') as tf:
+              archived={m.name.rstrip('/') for m in tf}
+          actual={'node_modules'}
+          for d,dirs,files in os.walk(target,followlinks=False):
+              actual.update(str((Path(d)/n).relative_to(root)) for n in dirs+files)
+          require(archived==actual,'archive membership changed; no removal')
           subprocess.run(['tar','--compare','--acls','--xattrs','--numeric-owner','-f',str(archive),'-C',str(root)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=360,check=True)
           print('ROLLBACK_ARCHIVE_VERIFIED',archive.stat().st_size//1048576,'MiB',flush=True)
           # Preserve manifest, lock, all configuration and state in the original tree.
           # Move only the reviewed guardian aside to prevent automatic restoration.
           disabled=h/'.local/bin/omniroute-guardian.sh.owner-disabled'
           require(not disabled.exists() and not disabled.is_symlink(),'disabled guardian path already exists')
-          require(process(pid)==ident and not connections().strip(),'router busy or process changed')
-          require(set(references())<={pid},'dependencies acquired by another process')
+          require((process(pid)==ident if pid is not None else not listener().strip()) and not connections().strip(),'router busy or process changed')
+          require(set(references())<=allowed,'dependencies acquired by another process')
           require(sha(guard)==expected,'guardian changed')
           mount_check()
           os.rename(guard,disabled)
           stopped=False
           try:
-              os.kill(pid,signal.SIGTERM)
-              for i in range(40):
-                  if not listener().strip():break
-                  time.sleep(0.25)
+              if pid is not None:os.kill(pid,signal.SIGTERM)
+              for i in range(120):
+                  if not listener().strip() and not references():break
+                  time.sleep(0.5)
               require(not listener().strip(),'router did not stop; no force kill')
               stopped=True
-              require(not references(),'dependency files still in use')
+              remaining=references()
+              print('REMAINING_DEPENDENCY_USERS',len(remaining),flush=True)
+              require(not remaining,'dependency files still in use after graceful drain')
               require(probe_http(4096,'/global/health')==401 and probe_http(3001,'/api/ping')==200,'independent endpoints changed')
               mount_check()
               # No factory, model, DB, session, Skills or provider configuration path is touched.
