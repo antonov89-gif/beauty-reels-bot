@@ -148,6 +148,48 @@ def main():
  if not run.isdigit() or len(run)>20:raise ValueError('invalid report id')
  folder=P.home()/'.local/state/opencode-archive-diagnostics'/run
  folder.mkdir(mode=0o700,parents=True,exist_ok=False)
+ # Final verification remains read-only: no service restart, configuration
+ # edit, source re-index, or model inference is performed here.
+ provenance=HOME/'shared-sources.private.json'
+ if provenance.is_file():
+  meta=json.loads(provenance.read_text());changed=[];missing=[]
+  for item in meta['sources'].values():
+   src=P(item['canonical_source'])
+   if not src.is_file() or src.is_symlink():missing.append(str(src))
+   elif hashfile(src)!=item['sha256']:changed.append(str(src))
+  out['shared_index_freshness']={'state':'current' if not (changed or missing) else 'stale','sources':len(meta['sources']),'changed':changed,'missing':missing,'withheld':len(meta['withheld']),'canonical_writes':False}
+ pointer=HOME/'verification-pointer.private.json'
+ if pointer.is_file():
+  import gzip
+  receipt=json.loads(pointer.read_text());index=json.loads((HOME/'tool-results/index.json').read_text())
+  entry=next(x for x in index['objects'] if x['id']==receipt['pointer'])
+  obj=P('/workspaces/.factory-toolbox-arena-source-30c5f606')/entry['object']
+  obj.resolve().relative_to(HOME/'tool-results')
+  with gzip.open(obj,'rb') as f:raw=f.read(32*1048576+1)
+  out['complete_original_readback']={'pass':hashlib.sha256(raw).hexdigest()==receipt['sha256'],'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+ # A fresh context in the real pinned source directory tests plugin discovery
+ # without restarting the server or touching a creative project.
+ if (P.home()/'.config/opencode/plugins/factory-toolbox.js').is_file() and 'basic' in locals():
+  for route in ['/config','/mcp','/skill']:
+   req=urllib.request.Request('http://127.0.0.1:4096'+route+'?directory='+urllib.parse.quote('/workspaces/.factory-toolbox-arena-source-30c5f606'),headers={'Authorization':'Basic '+basic})
+   try:
+    with urllib.request.urlopen(req,timeout=120) as r:data=json.load(r)
+    if route=='/config':data={'factory_mcp_keys':[x for x in data.get('mcp',{}) if x.startswith('factory-')],'plugins':data.get('plugin',[])}
+    if route=='/skill':data=[x['name'] for x in data]
+    out.setdefault('fresh_context',{})[route]=data
+   except Exception as e:out.setdefault('fresh_context',{})[route]={'error_class':type(e).__name__}
+ # Version/help commands are local CLI inspection, not Google/model calls.
+ import subprocess
+ out['agent_cli_capabilities']={}
+ for command in [['agy','mcp','--help'],['gemini','mcp','--help'],['mempalace','--version']]:
+  exe=__import__('shutil').which(command[0])
+  if not exe:continue
+  try:
+   child_env={k:v for k,v in os.environ.items() if k in ['HOME','PATH','LANG','TMPDIR']}
+   child_env['HEADROOM_OFFLINE']='1'
+   r=subprocess.run([exe]+command[1:],capture_output=True,text=True,env=child_env,timeout=25)
+   out['agent_cli_capabilities'][' '.join(command)]={'exit':r.returncode,'private_output':(r.stdout+r.stderr)[-14000:]}
+  except Exception as e:out['agent_cli_capabilities'][' '.join(command)]={'error_class':type(e).__name__}
  out['toolbox_integrations']=[]
  for receipt in STATE.glob('integration-*/result.private.json'):
   data=json.loads(receipt.read_text())
