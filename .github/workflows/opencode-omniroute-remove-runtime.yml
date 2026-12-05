@@ -1,0 +1,183 @@
+name: opencode-omniroute-remove-runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/opencode-omniroute-remove-runtime.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Remove owner-approved OmniRoute runtime only with verified temporary rollback
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 1150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- sudo -n python3 -B - <<'PY'
+          import os,stat,shutil,subprocess,json,hashlib,http.client,signal,time,re,fcntl,tempfile,pwd
+          from pathlib import Path
+          h=Path('/home/codespace'); root=h/'omniroute'; target=root/'node_modules'
+          guard=h/'.local/bin/omniroute-guardian.sh'
+          uid=h.stat().st_uid
+          expected='1b15a000536cb306d8cf4d3683c3137a4298db168f22619ad85c195f7fda4bbc'
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          def run(args,timeout=15):
+              return subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=timeout,check=True).stdout
+          def http(port,path):
+              c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+              try:
+                  c.request('GET',path,headers={'Connection':'close'})
+                  return c.getresponse().status
+              finally:c.close()
+          def listener():
+              return run(['ss','-Hltnp','sport = :20128'])
+          def connections():
+              return run(['ss','-Htn','state','established','( sport = :20128 or dport = :20128 )'])
+          def process(pid):
+              p=Path('/proc')/str(pid)
+              try:
+                  return (p.stat().st_uid,(p/'comm').read_text().strip(),Path(os.readlink(p/'cwd')),(p/'stat').read_text().rsplit(')',1)[1].split()[19])
+              except (OSError,IndexError):return None
+          def under(path,base):
+              return path==base or base in path.parents
+          def references():
+              out=[]
+              for p in Path('/proc').iterdir():
+                  if not p.name.isdigit():continue
+                  try:
+                      links=[p/'cwd',p/'exe',p/'root']+list((p/'fd').iterdir())
+                      hit=any(under(Path(os.readlink(q)),target) for q in links if q.is_symlink())
+                      if not hit:
+                          try:
+                              with (p/'maps').open() as f:hit=any(str(target)+'/' in s for s in f)
+                          except FileNotFoundError:pass
+                      if hit:out.append(int(p.name))
+                  except FileNotFoundError:continue
+                  except PermissionError:raise RuntimeError('cannot inspect process references')
+              return out
+          def mount_check():
+              for s in Path('/proc/self/mountinfo').read_text().splitlines():
+                  fields=s.split()
+                  if len(fields)>4:
+                      p=Path(re.sub(r'\\([0-7]{3})',lambda m:chr(int(m[1],8)),fields[4]))
+                      require(not under(p,target),'nested mount')
+          def sha(p):
+              with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          os.umask(0o077)
+          require(os.geteuid()==0,'root required')
+          for p in (h,root,target,guard):
+              require(p.exists() and p.resolve()==p and not p.is_symlink(),'path identity mismatch')
+          require(target.is_dir() and target.stat().st_uid==uid,'dependency owner mismatch')
+          require(guard.is_file() and guard.stat().st_uid==uid and sha(guard)==expected,'guardian changed')
+          for p in (root/'package.json',root/'package-lock.json'):
+              require(p.is_file() and p.resolve()==p and p.stat().st_size<20*1024*1024,'manifest unavailable')
+          manifest=json.loads((root/'package.json').read_text())
+          lock=json.loads((root/'package-lock.json').read_text())
+          deps={**manifest.get('dependencies',{}),**manifest.get('devDependencies',{}),**manifest.get('optionalDependencies',{})}
+          require(bool(deps) and all('omniroute' in k.lower() for k in deps),'root includes unrelated direct packages')
+          require(any('omniroute' in k.lower() for k in lock.get('packages',{})),'router package not confirmed in lock')
+          # No state-like payloads are removed without a verified complete private rollback archive.
+          mount_check()
+          require(shutil.rmtree.avoids_symlink_attacks,'safe recursive removal unavailable')
+          require(http(4096,'/global/health')==401,'OpenCode auth/readiness changed')
+          require(http(3001,'/api/ping')==200,'FreeLLMAPI not independently available')
+          before=shutil.disk_usage(h).free
+          require(not connections().strip(),'router has active connections')
+          pids=set(int(x) for x in re.findall(r'pid=(\d+)',listener()))
+          require(len(pids)==1,'router listener ownership ambiguous')
+          pid=pids.pop(); ident=process(pid)
+          require(ident and ident[0]==uid and ident[1].lower().startswith('omniroute') and under(ident[2],root),'listener identity not router')
+          require(set(references())<={pid},'another process uses dependencies')
+          # Lock the existing guardian against concurrent recovery. Never create a new lock.
+          lp=h/'.local/state/omniroute-start/guardian.lock'
+          lf=None
+          if lp.exists():
+              require(lp.resolve()==lp and stat.S_ISREG(lp.lstat().st_mode) and lp.stat().st_uid==uid,'guardian lock unsafe')
+              lf=os.open(lp,os.O_RDWR|os.O_NOFOLLOW);fcntl.flock(lf,fcntl.LOCK_EX|fcntl.LOCK_NB)
+          # A separate temporary filesystem was verified in the previous audit; retain a full local rollback copy there.
+          require(Path('/tmp').stat().st_dev!=target.stat().st_dev,'temporary storage not separate')
+          require(shutil.disk_usage('/tmp').free>6*1024**3,'insufficient rollback staging capacity')
+          backup=Path(tempfile.mkdtemp(prefix='omniroute-owner-removal-',dir='/tmp'))
+          archive=backup/'node_modules.tar'
+          print('BEFORE_FREE_MiB',before//1048576,flush=True)
+          print('Temporary private rollback archive: staging',flush=True)
+          subprocess.run(['tar','--acls','--xattrs','--numeric-owner','--one-file-system','-cf',str(archive),'-C',str(root),'node_modules'],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=480,check=True)
+          os.chmod(archive,0o600)
+          subprocess.run(['tar','--compare','--acls','--xattrs','--numeric-owner','-f',str(archive),'-C',str(root)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=360,check=True)
+          print('ROLLBACK_ARCHIVE_VERIFIED',archive.stat().st_size//1048576,'MiB',flush=True)
+          # Preserve manifest, lock, all configuration and state in the original tree.
+          # Move only the reviewed guardian aside to prevent automatic restoration.
+          disabled=h/'.local/bin/omniroute-guardian.sh.owner-disabled'
+          require(not disabled.exists() and not disabled.is_symlink(),'disabled guardian path already exists')
+          require(process(pid)==ident and not connections().strip(),'router busy or process changed')
+          require(set(references())<={pid},'dependencies acquired by another process')
+          require(sha(guard)==expected,'guardian changed')
+          mount_check()
+          os.rename(guard,disabled)
+          stopped=False
+          try:
+              os.kill(pid,signal.SIGTERM)
+              for i in range(40):
+                  if not listener().strip():break
+                  time.sleep(0.25)
+              require(not listener().strip(),'router did not stop; no force kill')
+              stopped=True
+              require(not references(),'dependency files still in use')
+              require(http(4096,'/global/health')==401 and http(3001,'/api/ping')==200,'independent endpoints changed')
+              mount_check()
+              # No factory, model, DB, session, Skills or provider configuration path is touched.
+              shutil.rmtree(target)
+              require(not target.exists(),'dependency removal incomplete')
+              require(http(4096,'/global/health')==401 and http(3001,'/api/ping')==200,'post-removal endpoints changed')
+              require(not listener().strip(),'router restarted unexpectedly')
+          except BaseException:
+              # Restore the full dependencies if removal began; do not overwrite untouched files.
+              # The archive is retained even if rollback fails.
+              if not target.is_dir() or stopped:
+                  if not target.exists():
+                      subprocess.run(['tar','--acls','--xattrs','--numeric-owner','-xf',str(archive),'-C',str(root)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=480,check=True)
+                  else:
+                      print('ROLLBACK_REVIEW_REQUIRED: dependency directory remains; private archive retained',flush=True)
+              if disabled.exists() and not guard.exists():os.rename(disabled,guard)
+              raise
+          print('OMNIROUTE_RUNTIME_REMOVED',flush=True)
+          print('AFTER_FREE_MiB',shutil.disk_usage(h).free//1048576,flush=True)
+          print('OPEN_CODE_AUTH_401_AND_FREELLMAPI_PING_200',flush=True)
+          print('ROUTER_PORT_CLOSED; guardian disabled; package manifests and settings retained',flush=True)
+          print('Rollback archive retained on ephemeral /tmp, not a permanent backup',flush=True)
+          PY
