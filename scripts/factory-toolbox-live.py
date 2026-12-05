@@ -64,6 +64,42 @@ def main():
   if p.is_file() and p.stat().st_size<131072:out['private_context'][str(p)]=p.read_text(errors='replace')
  shared=P('/workspaces/.arena-shared-memory')
  out['shared_top_entries']=[str(p.relative_to(shared)) for p in shared.iterdir()] if shared.is_dir() else []
+ out['executables']={x:__import__('shutil').which(x) for x in ['mempalace','headroom','codex','agy','gemini','rtk','bun','node']}
+ out['memory_databases']=[]
+ for root in [P.home()/'.mempalace',P.home()/'.config/mempalace',P.home()/'.local/share/mempalace']:
+  if not root.exists():continue
+  for base,dirs,files in os.walk(root,followlinks=False):
+   dirs[:]=[d for d in dirs if len(P(base).relative_to(root).parts)<3 and d not in ['venv','cache','node_modules'] and not (P(base)/d).is_symlink()]
+   for name in files:
+    fp=P(base)/name
+    if fp.suffix in ['.db','.sqlite3','.sqlite'] and fp.is_file() and not fp.is_symlink():
+     row={'path':str(fp),'size':fp.stat().st_size}
+     try:
+      with sqlite3.connect(fp.as_uri()+'?mode=ro',uri=True,timeout=5) as con:
+       tables=[x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+       row['tables']=tables
+       if 'documents' in tables:row['documents']=con.execute('SELECT count(*) FROM documents').fetchone()[0]
+     except Exception as e:row['error_class']=type(e).__name__
+     out['memory_databases'].append(row)
+ for path in [P.home()/'.config/opencode/skills/token-saver/SKILL.md']:
+  if path.is_file():out['private_context'][str(path)]=path.read_text()[:18000]
+ if shared.is_dir():
+  for snap in (shared/'snapshots').iterdir():
+   for rel in ['shared_memory/README.md','shared_memory/contract.json']:
+    fp=snap/rel
+    if fp.is_file() and 'cb6767' in snap.name:out['private_context'][str(fp)]=fp.read_text()[:64000]
+  out['snapshot_names']=[p.name for p in (shared/'snapshots').iterdir()]
+ out['config_files']=[]
+ for parent in [P.home()/'.config/opencode',P.home()/'youtube-factory',P('/workspaces/codespaces-blank')]:
+  for name in ['opencode.json','opencode.jsonc']:
+   fp=parent/name
+   if fp.is_file():
+    row={'path':str(fp),'sha256':hashfile(fp)}
+    try:
+     obj=json.loads(fp.read_text());row['json']=True;row['keys']=list(obj);row['mcp_keys']=list(obj.get('mcp',{}));row['plugins']=obj.get('plugin',[])
+    except json.JSONDecodeError:row['json']=False
+    out['config_files'].append(row)
+
  for p in P('/proc').glob('[0-9]*'):
   try:
    args=(p/'cmdline').read_bytes().split(b'\0')
@@ -79,7 +115,7 @@ def main():
        req=urllib.request.Request('http://127.0.0.1:4096'+route+'?directory='+urllib.parse.quote('/home/codespace/youtube-factory'),headers={'Authorization':'Basic '+basic})
        with urllib.request.urlopen(req,timeout=12) as response:data=json.load(response)
        if route=='/config':
-        data={'top_keys':list(data),'mcp':{k:{kk:(list(vv) if kk=='environment' and isinstance(vv,dict) else vv) for kk,vv in v.items() if kk in ['type','command','enabled','environment','timeout']} for k,v in data.get('mcp',{}).items() if isinstance(v,dict)}}
+        data={'top_keys':list(data),'plugins':data.get('plugin',[]),'mcp':{k:{kk:(list(vv) if kk=='environment' and isinstance(vv,dict) else vv) for kk,vv in v.items() if kk in ['type','command','enabled','environment','timeout']} for k,v in data.get('mcp',{}).items() if isinstance(v,dict)}}
        elif route in ['/skill','/agent']:data=[{k:x.get(k) for k in ['name','location']} for x in data]
        out.setdefault('api',{})[route]=data
       except Exception as e:out.setdefault('api',{})[route]={'error_class':type(e).__name__}
