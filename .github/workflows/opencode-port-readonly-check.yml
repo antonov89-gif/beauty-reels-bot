@@ -46,31 +46,93 @@ jobs:
           cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
           go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
           go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
-      - name: Verify port visibility and external HTTP without credentials
+      - name: Restore only port 4096 to private and verify
         if: steps.state.outputs.state == 'Available'
         env:
           GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
           CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
         run: |
           set -euo pipefail
-          echo "CODESPACE_STATE $(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)"
-          "$RUNNER_TEMP/gh-passive" codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -c '[.[] | select(.sourcePort==4096)]'
-          url="https://$CODESPACE_NAME-4096.app.github.dev"
-          for endpoint in / /global/health; do
-            if code=$(curl -sS --connect-timeout 10 --max-time 20 -o /dev/null -w '%{http_code}' "$url$endpoint"); then
-              echo "EXTERNAL $endpoint $code"
-            else
-              echo "EXTERNAL $endpoint UNREACHABLE"
-            fi
-          done
-          timeout 30 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
-          import http.client
-          for port,path in [(4096,'/global/health'),(3001,'/api/ping')]:
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          export GH_BIN="$RUNNER_TEMP/gh-passive" ATTEMPTS=5 POLL_DELAY=2
+          timeout 60 bash scripts/close-port.sh 4096
+          "$GH_BIN" codespace ports -c "$CODESPACE_NAME" --json sourcePort,visibility | jq -ce '[.[] | select(.sourcePort==4096)] | if length == 1 and .[0].visibility == "private" then . else error("4096 private not confirmed") end'
+          echo "PORT_4096_PRIVATE_CONFIRMED"
+      - name: Classify HTTP headers through existing private tunnel
+        if: steps.state.outputs.state == 'Available'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import http.client, json, os, subprocess
+          cs=os.environ['CODESPACE_NAME']
+          cli=os.path.join(os.environ['RUNNER_TEMP'],'gh-passive')
+          def gh(*args):
+              r=subprocess.run([cli,*args],capture_output=True,timeout=20,check=True)
+              return json.loads(r.stdout)
+          try:
+              if gh('api','/user/codespaces/'+cs)['state']!='Available':
+                  raise RuntimeError('not available')
+              ports=gh('codespace','ports','-c',cs,'--json','sourcePort,visibility')
+              if [p['visibility'] for p in ports if p['sourcePort']==4096]!=['private']:
+                  raise RuntimeError('private not confirmed')
+              host=cs+'-4096.app.github.dev'
+              def probe(path,headers,mode):
+                  conn=http.client.HTTPSConnection(host,timeout=12)
+                  try:
+                      conn.request('GET',path,headers={'Accept':'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8','Connection':'close',**headers})
+                      res=conn.getresponse()
+                      mime=res.headers.get_content_type().lower()
+                      if mime not in ('text/html','application/json','text/plain','application/octet-stream','application/xhtml+xml'):
+                          mime='other'
+                      challenge=res.headers.get('WWW-Authenticate','').split(' ',1)[0].lower()
+                      if challenge not in ('basic','bearer','tunnel',''): challenge='other'
+                      disp=res.headers.get_content_disposition()
+                      print(json.dumps({'mode':mode,'path':path,'status':res.status,'content_type':mime,'disposition':disp if disp in ('inline','attachment') else ('other' if res.headers.get('Content-Disposition') else None),'challenge':challenge or None,'redirect_present':res.headers.get('Location') is not None}),flush=True)
+                  except (OSError,http.client.HTTPException) as exc:
+                      print(json.dumps({'mode':mode,'path':path,'transport_error':type(exc).__name__}),flush=True)
+                  finally:
+                      conn.close()
+              for p in ('/','/global/health'): probe(p,{},'no-auth')
+              details=gh('api','/user/codespaces/'+cs+'?internal=true&refresh=true')
+              if details['state']!='Available': raise RuntimeError('not available')
+              token=details.get('connection',{}).get('tunnelProperties',{}).get('connectAccessToken')
+              if not isinstance(token,str) or not token:
+                  print('PRIVATE_TUNNEL_CREDENTIAL_UNAVAILABLE',flush=True)
+                  raise SystemExit(2)
+              for p in ('/','/global/health'):
+                  probe(p,{'X-Tunnel-Authorization':'tunnel '+token},'existing-tunnel-auth')
+              print('HEADERS_COLLECTED_NO_APP_PASSWORD_USED',flush=True)
+          except Exception as exc:
+              print('HEADER_PROBE_BLOCKED '+type(exc).__name__,flush=True)
+              raise SystemExit(2)
+          PY
+      - name: Local port and free disk audit without restarting
+        if: steps.state.outputs.state == 'Available'
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 120 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
+          import http.client,json,shutil
+          for port,path in [(4096,'/'),(4096,'/global/health'),(3001,'/api/ping')]:
               try:
                   c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
                   c.request('GET',path)
-                  print('LOCAL',port,c.getresponse().status)
+                  r=c.getresponse()
+                  mime=r.headers.get_content_type().lower()
+                  if mime not in ('text/html','application/json','text/plain','application/octet-stream','application/xhtml+xml'): mime='other'
+                  disp=r.headers.get_content_disposition()
+                  print(json.dumps({'port':port,'path':path,'status':r.status,'type':mime,'disposition':disp if disp in ('inline','attachment') else None}),flush=True)
                   c.close()
-              except OSError:
-                  print('LOCAL',port,'UNREACHABLE')
+              except (OSError,http.client.HTTPException) as e:
+                  print(json.dumps({'port':port,'path':path,'transport_error':type(e).__name__}),flush=True)
+          for p in ('/','/workspaces','/tmp'):
+              d=shutil.disk_usage(p)
+              print(json.dumps({'filesystem':p,'free_MiB':d.free//1048576,'total_MiB':d.total//1048576}),flush=True)
+          print('LOCAL_READ_ONLY_COMPLETE',flush=True)
           PY
