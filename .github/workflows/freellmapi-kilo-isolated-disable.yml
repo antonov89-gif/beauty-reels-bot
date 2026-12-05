@@ -1,0 +1,110 @@
+name: freellmapi-kilo-isolated-disable
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatgpt/opencode-archive-diagnostic]
+    paths: [.github/workflows/freellmapi-kilo-isolated-disable.yml]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-codespace
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require existing running Codespace
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.22.12'
+          cache: false
+      - name: Build pinned no-start CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 https://codeload.github.com/cli/cli/tar.gz/b54f7a3bde50df3c31fdd68b638a0c0378a0ad58 -o "$RUNNER_TEMP/gh-src.tar.gz"
+          echo '2660a9780516e9eb66640617898ac9c9bcf920c5f3a590f7e57c6af90a161094  '"$RUNNER_TEMP/gh-src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gh-src"
+          tar -xzf "$RUNNER_TEMP/gh-src.tar.gz" -C "$RUNNER_TEMP/gh-src" --strip-components=1
+          cd "$RUNNER_TEMP/gh-src"
+          patch --batch -p1 < "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh.patch"
+          cp "$GITHUB_WORKSPACE/tools/final-validation/no-start-gh_test.go" internal/codespaces/passive_no_start_test.go
+          go test -buildvcs=false ./internal/codespaces -run '^TestPassiveNoStart$' -count=1
+          go build -buildvcs=false -o "$RUNNER_TEMP/gh-passive" ./cmd/gh
+      - name: Disable only Kilo provider through supported local API if authorized
+        env:
+          GH_TOKEN: ${{ secrets.CODESPACES_PAT }}
+          CODESPACE_NAME: special-halibut-777qqxv64w662xqgv
+        run: |
+          set -euo pipefail
+          test "$(gh api "/user/codespaces/$CODESPACE_NAME" --jq .state)" = Available
+          timeout 150 "$RUNNER_TEMP/gh-passive" codespace ssh -c "$CODESPACE_NAME" -- python3 -B - <<'PY'
+          import http.client,json,shutil,re,os
+          from pathlib import Path
+          home=Path.home()
+          root=home/'youtube-factory/vendor/freellmapi'
+          def request(method,path,body=None):
+              c=http.client.HTTPConnection('127.0.0.1',3001,timeout=5)
+              try:
+                  c.request(method,path,body=json.dumps(body).encode() if body is not None else None,headers={'Content-Type':'application/json','Connection':'close'})
+                  r=c.getresponse()
+                  raw=r.read(2097153)
+                  try: obj=json.loads(raw) if len(raw)<=2097152 else None
+                  except ValueError: obj=None
+                  return r.status,obj
+              finally: c.close()
+          print('free_before_MiB:',shutil.disk_usage(home).free//1048576,flush=True)
+          # A cloud provider is not a local model cache. Do not uninstall CLI,
+          # delete package directories, modify SQLite, or touch other services.
+          print('standalone_kilo_executable_present:',bool(shutil.which('kilo')),flush=True)
+          for name in ('.kilo','.kilocode','.config/kilo','.config/kilocode','.local/share/kilo','.local/share/kilocode','.cache/kilo','.cache/kilocode'):
+              p=home/name
+              if p.exists() and not p.is_symlink():
+                  import subprocess
+                  try:
+                      a=subprocess.run(['du','-skx','--',str(p)],capture_output=True,text=True,timeout=5)
+                      if a.returncode==0: print('Kilo local directory',name,'MiB:',int(a.stdout.split()[0])//1024,flush=True)
+                  except (OSError,ValueError,IndexError,subprocess.TimeoutExpired): pass
+          src=root/'server/src/routes/keys.ts'
+          if not src.is_file() or src.is_symlink() or src.stat().st_size>2*1024*1024:
+              print('BLOCKED: installed API source not confirmed; no mutation'); raise SystemExit(0)
+          content=src.read_text()
+          match=re.search(r"""keysRouter\.patch\(['"]/platform/:platform['"]""",content)
+          if not match or 'UPDATE api_keys SET enabled = ? WHERE platform = ?' not in content[match.start():match.start()+6500]:
+              print('BLOCKED: exact platform toggle not confirmed in installed source; no mutation'); raise SystemExit(0)
+          code,data=request('GET','/api/keys/providers')
+          print('providers_http:',code,flush=True)
+          if code!=200:
+              print('BLOCKED: existing dashboard authorization required or API unavailable; no mutation'); raise SystemExit(0)
+          # Only accept the installed API's known list shape and numeric key counts.
+          rows=data if isinstance(data,list) else data.get('providers') if isinstance(data,dict) else None
+          if not isinstance(rows,list) or not rows or any(not isinstance(x,dict) or not isinstance(x.get('platform'),str) or type(x.get('enabledKeyCount')) is not int for x in rows):
+              print('BLOCKED: provider response shape unknown; no mutation'); raise SystemExit(0)
+          before={x['platform']:x['enabledKeyCount'] for x in rows}
+          print('kilo_enabled_before:',before.get('kilo',0),flush=True)
+          if before.get('kilo',0)==0:
+              print('KILO_ALREADY_DISABLED_OR_ABSENT: no mutation'); raise SystemExit(0)
+          if not any(v>0 for k,v in before.items() if k!='kilo'):
+              print('BLOCKED: no other enabled provider; preserve fallback until reviewed'); raise SystemExit(0)
+          code,data=request('PATCH','/api/keys/platform/kilo',{'enabled':False})
+          print('kilo_toggle_http:',code,flush=True)
+          if code!=200 or not isinstance(data,dict) or data.get('success') is not True:
+              print('BLOCKED: toggle not confirmed; no retry'); raise SystemExit(1)
+          code,data=request('GET','/api/keys/providers')
+          rows=data if isinstance(data,list) else data.get('providers') if isinstance(data,dict) else None
+          if code!=200 or not isinstance(rows,list): raise SystemExit('BLOCKED: readback unavailable')
+          after={x['platform']:x['enabledKeyCount'] for x in rows}
+          if after.get('kilo',0)!=0 or {k:v for k,v in before.items() if k!='kilo'}!={k:v for k,v in after.items() if k!='kilo'}:
+              raise SystemExit('BLOCKED: unexpected provider readback; no further changes')
+          print('KILO_DISABLED: other provider enabled counts unchanged; credentials retained',flush=True)
+          print('free_after_MiB:',shutil.disk_usage(home).free//1048576,flush=True)
+          PY
